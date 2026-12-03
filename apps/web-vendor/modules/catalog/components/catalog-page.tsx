@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertCircle, Package, Plus, Pencil, Search, Trash2 } from 'lucide-react'
 import {
   Button,
@@ -170,13 +170,18 @@ function ProductSkeletons() {
   )
 }
 
-export function CatalogPage() {
+/** `show` comes from the URL, so an alert can open the list already filtered. */
+export function CatalogPage({ show }: { show?: string }) {
   const [addOpen, setAddOpen] = useState(false)
   const { data, isLoading, error, refetch } = useCatalog()
   const allProducts = data?.products ?? []
   const [query, setQuery] = useState('')
   // Filters as the vendor types; the whole catalogue is already loaded.
   const [filter, setFilter] = useState<StatusFilter>('all')
+  useEffect(() => {
+    const wanted = FILTERS.find((f) => f.value === show)
+    if (wanted) setFilter(wanted.value)
+  }, [show])
   const counts = statusCounts(allProducts)
   const needle = query.trim().toLowerCase()
   const products = allProducts.filter(

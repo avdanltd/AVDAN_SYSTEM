@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from core.exceptions import AppError, ForbiddenException, NotFoundException, ValidationException
 from services.orders.models import Order, OrderEvent, OrderItem
-from services.orders.schemas import CreateOrderRequest, RejectOrderRequest
+from services.orders.schemas import CreateOrderRequest, OrderItemRequest, RejectOrderRequest
 from services.orders.state_machine import OrderStatus, validate_transition
 
 
@@ -166,18 +166,20 @@ class OrderService:
         if not vendor.is_open:
             raise ValidationException(f"{vendor.name} is closed right now and isn't taking orders.")
 
-        # The same product listed twice in one order is one line: otherwise each line would be
-        # checked against the same stock and together they could exceed it.
-        merged: dict[str, int] = {}
+        # The same product (in the same size) listed twice in one order is one line.
+        merged: dict[tuple[str, str | None], OrderItemRequest] = {}
         for item in data.items:
-            merged[item.product_id] = merged.get(item.product_id, 0) + item.quantity
-        for item in data.items:
-            item.quantity = merged.get(item.product_id, item.quantity)
-        data.items = list({item.product_id: item for item in data.items}.values())
+            item.size = " ".join(item.size.split()).upper() if item.size and item.size.strip() else None
+            key = (item.product_id, item.size)
+            if key in merged:
+                merged[key].quantity += item.quantity
+            else:
+                merged[key] = item
+        data.items = list(merged.values())
 
         # Validate all products and snapshot prices. The rows are locked until this transaction
         # ends, so two customers ordering the last unit at the same moment cannot both succeed.
-        product_ids = sorted(uuid.UUID(item.product_id) for item in data.items)
+        product_ids = sorted({uuid.UUID(item.product_id) for item in data.items})
         products_result = await self.db.execute(
             select(Product).where(
                 Product.id.in_(product_ids),
@@ -188,16 +190,28 @@ class OrderService:
         )
         products_by_id = {str(p.id): p for p in products_result.scalars().all()}
 
+        # Stock is counted per product, so the sizes of one shoe are added together.
+        wanted: dict[str, int] = {}
+        for item in data.items:
+            wanted[item.product_id] = wanted.get(item.product_id, 0) + item.quantity
+
         for item in data.items:
             product = products_by_id.get(item.product_id)
             if not product:
                 raise ValidationException(
                     f"Product {item.product_id} not found, unavailable, or not from this vendor"
                 )
-            if product.stock_qty < item.quantity:
+            if product.stock_qty < wanted[item.product_id]:
                 raise ValidationException(
-                    f"Insufficient stock for '{product.name}' (requested {item.quantity}, available {product.stock_qty})"
+                    f"Insufficient stock for '{product.name}' (requested {wanted[item.product_id]}, available {product.stock_qty})"
                 )
+            if product.sizes:
+                if not item.size:
+                    raise ValidationException(f"Choose a size for '{product.name}'.")
+                if item.size not in product.sizes:
+                    raise ValidationException(f"'{product.name}' isn't available in size {item.size}.")
+            else:
+                item.size = None
 
         # Build order items and compute total
         total_kobo = 0
@@ -212,7 +226,8 @@ class OrderService:
                 {
                     "product": product,
                     "product_id": product.id,
-                    "product_name": product.name,
+                    "product_name": f"{product.name[:240]} (Size {item.size})" if item.size else product.name,
+                    "size": item.size,
                     # Snapshot the primary image with the name and price, so a later catalogue
                     # edit cannot change what an existing order shows.
                     "product_image_url": (product.image_urls or [None])[0],
@@ -274,6 +289,7 @@ class OrderService:
                     order_id=order.id,
                     product_id=item_data["product_id"],
                     product_name=item_data["product_name"],
+                    size=item_data["size"],
                     product_image_url=item_data["product_image_url"],
                     price_kobo=item_data["price_kobo"],
                     vendor_price_kobo=item_data["vendor_price_kobo"],

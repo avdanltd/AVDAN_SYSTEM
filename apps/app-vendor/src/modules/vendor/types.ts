@@ -43,6 +43,7 @@ export interface Product {
   available: boolean
   stock_qty: number
   image_urls: string[]
+  sizes?: string[]
 }
 
 export interface Category {
@@ -52,6 +53,8 @@ export interface Category {
   icon: string | null
   parent_id: string | null
   sort_order: number
+  /** Footwear: show the size boxes. */
+  uses_sizes?: boolean
 }
 
 export interface OrderItem {

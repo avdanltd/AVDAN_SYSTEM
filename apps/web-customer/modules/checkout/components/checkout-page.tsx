@@ -28,7 +28,7 @@ import { Loader2, ShoppingCart } from 'lucide-react'
 import { checkoutSchema, type CheckoutInput } from '../schemas/checkout.schemas'
 import { useCreateOrder, useDeliveryQuote, useInitiatePayment } from '../hooks/use-checkout'
 import type { OrderCreated } from '../services/checkout.service'
-import { useCartStore } from '@/modules/cart/store/cart.store'
+import { lineKey, useCartStore } from '@/modules/cart/store/cart.store'
 import { useSession } from '@/modules/auth/hooks/use-session'
 import { ROUTES } from '@/config/routes'
 
@@ -139,7 +139,7 @@ export function CheckoutPage() {
     try {
       const order = await createOrder({
         vendor_id: vendorId!,
-        items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
+        items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity, size: i.size ?? null })),
         delivery_address: { ...data.delivery_address, phone: data.contact_phone },
       })
       // Order is placed but not yet paid — show the real, confirmed delivery
@@ -355,9 +355,10 @@ export function CheckoutPage() {
             </CardHeader>
             <CardContent className="space-y-3">
               {items.map((item) => (
-                <div key={item.product_id} className="flex justify-between gap-2 text-sm">
+                <div key={lineKey(item)} className="flex justify-between gap-2 text-sm">
                   <span className="text-foreground flex-1 line-clamp-1">
                     {item.name}
+                    {item.size && <span className="ml-1 text-muted-foreground">(Size {item.size})</span>}
                     <span className="ml-1 text-muted-foreground">×{item.quantity}</span>
                   </span>
                   <span className="font-medium shrink-0">{formatPrice(item.price_kobo * item.quantity)}</span>

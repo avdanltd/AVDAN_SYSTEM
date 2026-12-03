@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   EmptyState,
+  SizeChoice,
   Skeleton,
   fonts,
   formatKobo,
@@ -30,6 +31,8 @@ export function ProductDetail({ productId }: { productId: string }) {
   const add = useCartStore((s) => s.add)
   const [quantity, setQuantity] = useState(1)
   const [imageIndex, setImageIndex] = useState(0)
+  const [pickedSize, setPickedSize] = useState<string | null>(null)
+  const [sizeMissing, setSizeMissing] = useState(false)
 
   if (isLoading) {
     return (
@@ -62,9 +65,17 @@ export function ProductDetail({ productId }: { productId: string }) {
   const images = product.image_urls ?? []
   const max = Math.max(product.stock_qty, 1)
 
+  const sizes = product.sizes ?? []
+  const size = pickedSize && sizes.includes(pickedSize) ? pickedSize : null
+
   const handleAdd = () => {
-    add(product, quantity)
-    toast.success('Added to cart', `${quantity} × ${product.name}`)
+    if (sizes.length > 0 && !size) {
+      setSizeMissing(true)
+      toast.error('Choose your size first')
+      return
+    }
+    add(product, quantity, size)
+    toast.success('Added to cart', `${quantity} × ${product.name}${size ? ` (size ${size})` : ''}`)
     router.push('/cart')
   }
 
@@ -138,6 +149,10 @@ export function ProductDetail({ productId }: { productId: string }) {
           >
             {soldOut ? 'Sold out' : `${product.stock_qty} available`}
           </Text>
+
+          {sizes.length > 0 ? (
+            <SizeChoice sizes={sizes} value={size} onChange={setPickedSize} highlight={sizeMissing} />
+          ) : null}
 
           {/* Seller */}
           <Pressable

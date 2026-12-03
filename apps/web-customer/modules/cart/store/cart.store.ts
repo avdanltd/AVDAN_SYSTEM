@@ -8,6 +8,13 @@ export interface CartItem {
   price_kobo: number
   quantity: number
   image_url: string | null
+  /** Footwear: the chosen size. The same shoe in two sizes is two lines. */
+  size?: string | null
+}
+
+/** Identifies a cart line: the product, and its size when it has one. */
+export function lineKey(item: Pick<CartItem, 'product_id' | 'size'>): string {
+  return item.size ? `${item.product_id}|${item.size}` : item.product_id
 }
 
 interface CartStore {
@@ -15,8 +22,8 @@ interface CartStore {
   vendorId: string | null
   vendorName: string | null
   addItem: (item: CartItem & { vendorName: string }) => void
-  removeItem: (product_id: string) => void
-  updateQuantity: (product_id: string, quantity: number) => void
+  removeItem: (key: string) => void
+  updateQuantity: (key: string, quantity: number) => void
   clearCart: () => void
   totalKobo: () => number
   itemCount: () => number
@@ -34,11 +41,11 @@ export const useCartStore = create<CartStore>()(
         // If different vendor, the component must handle the confirmation before calling addItem
         if (state.vendorId && state.vendorId !== item.vendor_id) return
         set((s) => {
-          const existing = s.items.find((i) => i.product_id === item.product_id)
+          const existing = s.items.find((i) => lineKey(i) === lineKey(item))
           if (existing) {
             return {
               items: s.items.map((i) =>
-                i.product_id === item.product_id
+                lineKey(i) === lineKey(item)
                   ? { ...i, quantity: i.quantity + item.quantity }
                   : i,
               ),
@@ -52,9 +59,9 @@ export const useCartStore = create<CartStore>()(
         })
       },
 
-      removeItem: (product_id) =>
+      removeItem: (key) =>
         set((s) => {
-          const items = s.items.filter((i) => i.product_id !== product_id)
+          const items = s.items.filter((i) => lineKey(i) !== key)
           return {
             items,
             vendorId: items.length > 0 ? s.vendorId : null,
@@ -62,13 +69,13 @@ export const useCartStore = create<CartStore>()(
           }
         }),
 
-      updateQuantity: (product_id, quantity) =>
+      updateQuantity: (key, quantity) =>
         set((s) => {
           const items =
             quantity <= 0
-              ? s.items.filter((i) => i.product_id !== product_id)
+              ? s.items.filter((i) => lineKey(i) !== key)
               : s.items.map((i) =>
-                  i.product_id === product_id ? { ...i, quantity } : i,
+                  lineKey(i) === key ? { ...i, quantity } : i,
                 )
           return {
             items,

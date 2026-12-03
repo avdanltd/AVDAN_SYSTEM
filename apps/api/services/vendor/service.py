@@ -378,6 +378,7 @@ class VendorService:
             approval_status="PENDING",
             stock_qty=data.stock_qty,
             image_urls=data.image_urls,
+            sizes=data.sizes,
         )
         self.db.add(product)
         await self.db.flush()
@@ -417,6 +418,9 @@ class VendorService:
             # A rejected product the vendor edited is resubmitted; a live one goes back for review.
             product.approval_status = "PENDING"
             product.rejection_reason = None
+        # Like stock, which sizes are on the shelf is the vendor's call and needs no review.
+        if data.sizes is not None:
+            product.sizes = data.sizes
         if data.stock_qty is not None:
             product.stock_qty = data.stock_qty
         if data.category_id is not None:

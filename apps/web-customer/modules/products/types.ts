@@ -22,6 +22,8 @@ export interface ProductListing {
   available: boolean
   stock_qty: number
   image_urls: string[]
+  /** Footwear sizes on offer; empty or absent = no size choice. */
+  sizes?: string[]
   created_at: string
 }
 

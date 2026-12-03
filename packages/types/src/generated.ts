@@ -2898,6 +2898,11 @@ export interface components {
             description: string | null;
             /** Image Urls */
             image_urls: string[];
+            /**
+             * Sizes
+             * @default []
+             */
+            sizes: string[];
             /** Stock Qty */
             stock_qty: number;
             /** Approval Status */
@@ -3384,6 +3389,11 @@ export interface components {
             sort_order: number;
             /** Active */
             active: boolean;
+            /**
+             * Uses Sizes
+             * @default false
+             */
+            uses_sizes: boolean;
         };
         /** CategoryUpdate */
         CategoryUpdate: {
@@ -3456,6 +3466,8 @@ export interface components {
             image_urls?: string[];
             /** Category Id */
             category_id?: string | null;
+            /** Sizes */
+            sizes?: string[];
         };
         /** DeleteAccountRequest */
         DeleteAccountRequest: {
@@ -3929,6 +3941,8 @@ export interface components {
             product_id: string;
             /** Quantity */
             quantity: number;
+            /** Size */
+            size?: string | null;
         };
         /** OrderItemResponse */
         OrderItemResponse: {
@@ -3946,6 +3960,8 @@ export interface components {
             quantity: number;
             /** Subtotal Kobo */
             subtotal_kobo: number;
+            /** Size */
+            size?: string | null;
         };
         /** OrderProductReview */
         OrderProductReview: {
@@ -4452,6 +4468,11 @@ export interface components {
             stock_qty: number;
             /** Image Urls */
             image_urls: string[];
+            /**
+             * Sizes
+             * @default []
+             */
+            sizes: string[];
         };
         /** ProductReviewInput */
         ProductReviewInput: {
@@ -4527,6 +4548,11 @@ export interface components {
             stock_qty: number;
             /** Image Urls */
             image_urls: string[];
+            /**
+             * Sizes
+             * @default []
+             */
+            sizes: string[];
             /** Created At */
             created_at: string;
         };
@@ -4880,6 +4906,8 @@ export interface components {
             image_urls?: string[] | null;
             /** Category Id */
             category_id?: string | null;
+            /** Sizes */
+            sizes?: string[] | null;
         };
         /** UpdateProfileRequest */
         UpdateProfileRequest: {

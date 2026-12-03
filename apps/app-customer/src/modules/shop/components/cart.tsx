@@ -13,14 +13,15 @@ import {
   useTheme,
 } from '@avdan/mobile'
 
-import { cartTotal, groupByVendor, useCartStore } from '../store/cart.store'
+import { cartTotal, groupByVendor, lineKey, roomFor, useCartStore } from '../store/cart.store'
 import type { CartLine } from '../types'
 
 function Line({ line }: { line: CartLine }) {
   const { colors } = useTheme()
   const setQuantity = useCartStore((s) => s.setQuantity)
   const remove = useCartStore((s) => s.remove)
-  const atMax = line.quantity >= line.stockQty
+  const room = useCartStore((s) => roomFor(s.lines, line))
+  const atMax = line.quantity >= room
 
   return (
     <View style={styles.line}>
@@ -35,6 +36,7 @@ function Line({ line }: { line: CartLine }) {
       <View style={styles.lineBody}>
         <Text style={[styles.lineName, { color: colors.foreground }]} numberOfLines={2}>
           {line.name}
+          {line.size ? ` (Size ${line.size})` : ''}
         </Text>
         <Text style={[styles.linePrice, { color: colors.foreground }]}>
           {formatKobo(line.priceKobo * line.quantity)}
@@ -49,7 +51,7 @@ function Line({ line }: { line: CartLine }) {
       <View style={styles.lineActions}>
         <View style={[styles.stepper, { borderColor: colors.border }]}>
           <Pressable
-            onPress={() => setQuantity(line.productId, line.quantity - 1)}
+            onPress={() => setQuantity(lineKey(line), line.quantity - 1)}
             hitSlop={6}
             accessibilityLabel="Decrease quantity"
             style={styles.stepBtn}
@@ -58,7 +60,7 @@ function Line({ line }: { line: CartLine }) {
           </Pressable>
           <Text style={[styles.qty, { color: colors.foreground }]}>{line.quantity}</Text>
           <Pressable
-            onPress={() => setQuantity(line.productId, line.quantity + 1)}
+            onPress={() => setQuantity(lineKey(line), line.quantity + 1)}
             hitSlop={6}
             disabled={atMax}
             accessibilityLabel="Increase quantity"
@@ -68,7 +70,7 @@ function Line({ line }: { line: CartLine }) {
           </Pressable>
         </View>
         <Pressable
-          onPress={() => remove(line.productId)}
+          onPress={() => remove(lineKey(line))}
           hitSlop={8}
           accessibilityLabel={`Remove ${line.name}`}
         >
@@ -117,7 +119,7 @@ export function Cart() {
             </View>
 
             {g.lines.map((l) => (
-              <Line key={l.productId} line={l} />
+              <Line key={lineKey(l)} line={l} />
             ))}
 
             <View style={[styles.groupFoot, { borderTopColor: colors.border }]}>

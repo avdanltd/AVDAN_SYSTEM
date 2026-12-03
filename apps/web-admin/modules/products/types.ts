@@ -7,6 +7,7 @@ export interface AdminProduct {
   name: string
   description: string | null
   image_urls: string[]
+  sizes?: string[]
   stock_qty: number
   approval_status: 'PENDING' | 'APPROVED' | 'REJECTED'
   rejection_reason: string | null

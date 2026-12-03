@@ -96,6 +96,7 @@ def _product_response(product: object, public: bool = False) -> ProductResponse:
         available=p.available,
         stock_qty=p.stock_qty,
         image_urls=p.image_urls or [],
+        sizes=p.sizes or [],
     )
 
 
@@ -126,6 +127,7 @@ def _public_product_response(product: object) -> PublicProductResponse:
         available=p.available,
         stock_qty=p.stock_qty,
         image_urls=p.image_urls or [],
+        sizes=p.sizes or [],
         created_at=p.created_at.isoformat(),
     )
 

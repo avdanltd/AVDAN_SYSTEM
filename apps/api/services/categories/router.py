@@ -3,13 +3,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from core.dependencies import require_role
+from core.sizes import uses_sizes
 from services.categories.schemas import CategoryCreate, CategoryResponse, CategoryUpdate
 from services.categories.service import CategoryService
 
 router = APIRouter()
 
 
-def _out(cat: object) -> CategoryResponse:
+def _out(cat: object, parent_name: str | None = None) -> CategoryResponse:
     from services.categories.models import Category
     c: Category = cat  # type: ignore[assignment]
     return CategoryResponse(
@@ -21,6 +22,7 @@ def _out(cat: object) -> CategoryResponse:
         parent_id=str(c.parent_id) if c.parent_id else None,
         sort_order=c.sort_order,
         active=c.active,
+        uses_sizes=uses_sizes(c.name, parent_name),
     )
 
 
@@ -30,7 +32,8 @@ def _out(cat: object) -> CategoryResponse:
 async def list_categories(db: AsyncSession = Depends(get_db)) -> list[CategoryResponse]:
     svc = CategoryService(db)
     cats = await svc.list_categories(active_only=True)
-    return [_out(c) for c in cats]
+    names = {c.id: c.name for c in cats}
+    return [_out(c, names.get(c.parent_id)) for c in cats]
 
 
 # ── Admin ─────────────────────────────────────────────────────────────────────

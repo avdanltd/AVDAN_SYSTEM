@@ -78,6 +78,19 @@ export function ProductDetails({ product }: { product: AdminProduct }) {
         )}
       </div>
 
+      {product.sizes && product.sizes.length > 0 && (
+        <div className="space-y-1.5">
+          <Label>Sizes the vendor has</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {product.sizes.map((s) => (
+              <span key={s} className="rounded-md border border-border px-2 py-1 text-xs font-medium">
+                {s}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="space-y-1.5">
         <Label>Category</Label>
         <div className="flex items-center gap-2">

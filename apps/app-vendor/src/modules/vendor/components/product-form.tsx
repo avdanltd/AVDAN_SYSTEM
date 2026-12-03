@@ -22,7 +22,7 @@ import {
   useUpdateProduct,
   useVendorProfile,
 } from '../hooks/use-vendor'
-import { Button, Card, ConfirmDialog, EmptyState, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
+import { Button, Card, ConfirmDialog, EmptyState, SizeChecklist, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
 
 /**
  * Mirrors CreateProductRequest in services/vendor/schemas.py: name 1-255, price_kobo > 0,
@@ -98,6 +98,7 @@ export function ProductForm({ productId }: Props) {
   const [stock, setStock] = useState(existing ? String(existing.stock_qty) : '0')
   const [categoryId, setCategoryId] = useState(existing?.category_id ?? '')
   const [imageUrls, setImageUrls] = useState<string[]>(existing?.image_urls ?? [])
+  const [sizes, setSizes] = useState<string[]>(existing?.sizes ?? [])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [focused, setFocused] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -133,6 +134,8 @@ export function ProductForm({ productId }: Props) {
     )
   }
 
+  const showSizes = (categories ?? []).some((c) => c.id === categoryId && c.uses_sizes)
+
   const handleSubmit = () => {
     const result = productSchema.safeParse({
       name,
@@ -160,6 +163,8 @@ export function ProductForm({ productId }: Props) {
       stock_qty: Number(result.data.stock),
       image_urls: imageUrls,
       category_id: result.data.categoryId,
+      // Moving a product out of footwear drops its sizes; until categories load, leave them alone.
+      sizes: categories ? (showSizes ? sizes : []) : undefined,
     }
 
     if (productId) update.mutate(payload)
@@ -290,6 +295,12 @@ export function ProductForm({ productId }: Props) {
               </View>
             )}
           </Field>
+
+          {showSizes ? (
+            <Field label="Available shoe sizes">
+              <SizeChecklist value={sizes} onChange={setSizes} />
+            </Field>
+          ) : null}
         </Card>
 
         <Button
