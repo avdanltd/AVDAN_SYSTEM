@@ -54,6 +54,8 @@ export { ContactSupport } from './components/contact-support'
 export { AccountLegal } from './components/account-legal'
 export { LegalFooter } from './components/legal-footer'
 export { AttentionBanner, useAlertChime } from './components/attention-alert'
+export { ProblemBanner } from './components/problem-banner'
+export { SizeChecklist, SizeChoice } from './components/size-picker'
 export { NotificationsScreen, useUnreadNotifications } from './components/notifications-screen'
 export { MAPS_AVAILABLE } from './lib/maps'
 export {

@@ -13,7 +13,7 @@ import {
   Button,
   cn,
 } from '@avdan/ui'
-import { useCartStore } from '../store/cart.store'
+import { lineKey, useCartStore } from '../store/cart.store'
 import { ROUTES } from '@/config/routes'
 
 function formatPrice(kobo: number): string {
@@ -83,7 +83,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
           <>
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
               {items.map((item) => (
-                <div key={item.product_id} className="flex gap-3">
+                <div key={lineKey(item)} className="flex gap-3">
                   {/* Thumbnail */}
                   <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-secondary">
                     {item.image_url ? (
@@ -106,9 +106,12 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-medium text-foreground line-clamp-2 leading-tight">
                         {item.name}
+                        {item.size && (
+                          <span className="block text-xs font-normal text-muted-foreground">Size {item.size}</span>
+                        )}
                       </p>
                       <button
-                        onClick={() => removeItem(item.product_id)}
+                        onClick={() => removeItem(lineKey(item))}
                         className="shrink-0 text-muted-foreground hover:text-destructive transition-colors"
                         aria-label="Remove item"
                       >
@@ -123,7 +126,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                       {/* Quantity stepper */}
                       <div className="flex items-center gap-1 rounded-lg border border-border">
                         <button
-                          onClick={() => updateQuantity(item.product_id, item.quantity - 1)}
+                          onClick={() => updateQuantity(lineKey(item), item.quantity - 1)}
                           className={cn(
                             'flex h-7 w-7 items-center justify-center rounded-l-lg',
                             'text-muted-foreground hover:bg-secondary transition-colors',
@@ -134,7 +137,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                         </button>
                         <span className="min-w-6 text-center text-xs font-medium">{item.quantity}</span>
                         <button
-                          onClick={() => updateQuantity(item.product_id, item.quantity + 1)}
+                          onClick={() => updateQuantity(lineKey(item), item.quantity + 1)}
                           className={cn(
                             'flex h-7 w-7 items-center justify-center rounded-r-lg',
                             'text-muted-foreground hover:bg-secondary transition-colors',

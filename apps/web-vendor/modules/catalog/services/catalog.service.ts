@@ -12,6 +12,7 @@ export interface CreateProductPayload {
   available: boolean
   category_id?: string
   image_urls?: string[]
+  sizes?: string[]
 }
 
 export interface UpdateProductPayload {
@@ -22,6 +23,7 @@ export interface UpdateProductPayload {
   available?: boolean
   category_id?: string
   image_urls?: string[]
+  sizes?: string[]
 }
 
 export const catalogService = {

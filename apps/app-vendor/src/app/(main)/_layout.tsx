@@ -7,6 +7,7 @@ import { fonts, useSession, useTheme } from '@avdan/mobile'
 import { useAttention } from '@/modules/vendor/hooks/use-vendor'
 import { PayoutNudge } from '@/modules/vendor/components/payout-nudge'
 import { NewOrderAlert } from '@/modules/vendor/components/new-order-alert'
+import { RejectedProductAlert } from '@/modules/vendor/components/rejected-product-alert'
 
 export default function MainLayout() {
   const { isAuthenticated } = useSession()
@@ -22,6 +23,7 @@ export default function MainLayout() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <PayoutNudge />
       <NewOrderAlert />
+      <RejectedProductAlert />
       <Tabs
         screenOptions={{
           headerShown: false,

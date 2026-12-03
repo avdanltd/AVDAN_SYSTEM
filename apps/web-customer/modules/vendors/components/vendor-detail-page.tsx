@@ -55,6 +55,7 @@ interface StoreProductCardProps {
 function StoreProductCard({ product, vendorId, vendorName }: StoreProductCardProps) {
   const { addItem, vendorId: cartVendorId, vendorName: cartVendorName, clearCart } = useCartStore()
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const router = useRouter()
 
   const inStock = product.available && product.stock_qty > 0
 
@@ -74,6 +75,11 @@ function StoreProductCard({ product, vendorId, vendorName }: StoreProductCardPro
   function handleClick(e: React.MouseEvent) {
     e.preventDefault()
     if (!inStock) return
+    // Footwear needs a size, which is picked on the product page.
+    if (product.sizes?.length) {
+      router.push(ROUTES.product(product.id))
+      return
+    }
     if (cartVendorId && cartVendorId !== vendorId) {
       setConfirmOpen(true)
     } else {
@@ -124,7 +130,7 @@ function StoreProductCard({ product, vendorId, vendorName }: StoreProductCardPro
               className="h-8 gap-1 text-xs"
             >
               <ShoppingCart className="h-3.5 w-3.5" />
-              Add
+              {product.sizes?.length ? 'Size' : 'Add'}
             </Button>
           </div>
         </CardContent>

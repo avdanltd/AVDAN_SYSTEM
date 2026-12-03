@@ -8,12 +8,25 @@ const STORAGE_KEY = 'avdan_cart'
 interface CartState {
   lines: CartLine[]
   hydrated: boolean
-  add: (product: Product, quantity?: number) => void
-  setQuantity: (productId: string, quantity: number) => void
-  remove: (productId: string) => void
+  add: (product: Product, quantity?: number, size?: string | null) => void
+  setQuantity: (key: string, quantity: number) => void
+  remove: (key: string) => void
   clearVendor: (vendorId: string) => void
   clear: () => void
   hydrate: () => Promise<void>
+}
+
+/** Identifies a cart line: the product, and its size when it has one. */
+export function lineKey(line: Pick<CartLine, 'productId' | 'size'>): string {
+  return line.size ? `${line.productId}|${line.size}` : line.productId
+}
+
+/** How many of this line the vendor can still supply: stock is shared between a product's sizes. */
+export function roomFor(lines: CartLine[], line: CartLine): number {
+  const others = lines
+    .filter((l) => l.productId === line.productId && lineKey(l) !== lineKey(line))
+    .reduce((sum, l) => sum + l.quantity, 0)
+  return Math.max(line.stockQty - others, 0)
 }
 
 function persist(lines: CartLine[]) {
@@ -25,44 +38,45 @@ export const useCartStore = create<CartState>((set, get) => ({
   lines: [],
   hydrated: false,
 
-  add: (product, quantity = 1) => {
+  add: (product, quantity = 1, size = null) => {
     const lines = [...get().lines]
-    const i = lines.findIndex((l) => l.productId === product.id)
-    if (i >= 0) {
-      // Never let the cart exceed what the vendor actually has; the server rejects it anyway
-      // and failing at checkout is a worse place to find out.
-      const next = Math.min(lines[i].quantity + quantity, product.stock_qty)
-      lines[i] = { ...lines[i], quantity: next }
-    } else {
-      lines.push({
-        productId: product.id,
-        name: product.name,
-        priceKobo: product.price_kobo,
-        quantity: Math.min(quantity, product.stock_qty),
-        imageUrl: product.image_urls?.[0] ?? null,
-        stockQty: product.stock_qty,
-        vendorId: product.vendor_id,
-        vendorName: product.vendor_name,
-      })
+    const key = lineKey({ productId: product.id, size })
+    const i = lines.findIndex((l) => lineKey(l) === key)
+    const line: CartLine = {
+      ...(i >= 0 ? lines[i] : { quantity: 0 }),
+      productId: product.id,
+      name: product.name,
+      priceKobo: product.price_kobo,
+      imageUrl: product.image_urls?.[0] ?? null,
+      stockQty: product.stock_qty,
+      vendorId: product.vendor_id,
+      vendorName: product.vendor_name,
+      size,
     }
+    // Never let the cart exceed what the vendor actually has; the server rejects it anyway
+    // and failing at checkout is a worse place to find out.
+    line.quantity = Math.min(line.quantity + quantity, roomFor(lines, line))
+    if (line.quantity <= 0) return
+    if (i >= 0) lines[i] = line
+    else lines.push(line)
     set({ lines })
     persist(lines)
   },
 
-  setQuantity: (productId, quantity) => {
+  setQuantity: (key, quantity) => {
     let lines = [...get().lines]
     if (quantity <= 0) {
-      lines = lines.filter((l) => l.productId !== productId)
+      lines = lines.filter((l) => lineKey(l) !== key)
     } else {
-      const i = lines.findIndex((l) => l.productId === productId)
-      if (i >= 0) lines[i] = { ...lines[i], quantity: Math.min(quantity, lines[i].stockQty) }
+      const i = lines.findIndex((l) => lineKey(l) === key)
+      if (i >= 0) lines[i] = { ...lines[i], quantity: Math.min(quantity, roomFor(lines, lines[i])) }
     }
     set({ lines })
     persist(lines)
   },
 
-  remove: (productId) => {
-    const lines = get().lines.filter((l) => l.productId !== productId)
+  remove: (key) => {
+    const lines = get().lines.filter((l) => lineKey(l) !== key)
     set({ lines })
     persist(lines)
   },

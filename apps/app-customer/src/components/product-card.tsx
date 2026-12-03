@@ -17,6 +17,11 @@ export function ProductCard({ product, width }: { product: Product; width?: numb
   const image = product.image_urls?.[0]
 
   const handleAdd = () => {
+    // Footwear needs a size, which is picked on the product screen.
+    if (product.sizes?.length) {
+      router.push(`/products/${product.id}`)
+      return
+    }
     add(product)
     toast.success('Added to cart', product.name)
   }
@@ -87,7 +92,7 @@ export function ProductCard({ product, width }: { product: Product; width?: numb
                 onPress={handleAdd}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={`Add ${product.name} to cart`}
+                accessibilityLabel={product.sizes?.length ? `Choose a size for ${product.name}` : `Add ${product.name} to cart`}
                 style={({ pressed }) => [
                   styles.addBtn,
                   { backgroundColor: colors.primary },

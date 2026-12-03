@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { ShoppingCart, Minus, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { Badge, Button, StarRating, ConfirmDialog, Skeleton } from '@avdan/ui'
+import { Badge, Button, StarRating, ConfirmDialog, SizeChoice, Skeleton } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useProduct } from '../hooks/use-product'
 import { useCartStore } from '@/modules/cart/store/cart.store'
@@ -33,6 +33,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const [quantity, setQuantity] = useState(1)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [activeImage, setActiveImage] = useState(0)
+  const [pickedSize, setPickedSize] = useState<string | null>(null)
+  const [sizeMissing, setSizeMissing] = useState(false)
+  const sizes = product?.sizes ?? []
+  const size = pickedSize && sizes.includes(pickedSize) ? pickedSize : null
 
   function doAddToCart() {
     if (!product) return
@@ -44,12 +48,18 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       price_kobo: product.price_kobo,
       quantity,
       image_url: product.image_urls?.[0] ?? null,
+      size,
     })
-    toast.success(`${product.name} added to cart`)
+    toast.success(`${product.name}${size ? ` (size ${size})` : ''} added to cart`)
   }
 
   function handleAddToCart() {
     if (!product) return
+    if (sizes.length > 0 && !size) {
+      setSizeMissing(true)
+      toast.error('Choose your size first')
+      return
+    }
     if (vendorId && vendorId !== product.vendor_id) {
       setConfirmOpen(true)
       return
@@ -202,6 +212,10 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
             {product.description && (
               <p className="text-sm leading-relaxed text-muted-foreground">{product.description}</p>
+            )}
+
+            {sizes.length > 0 && (
+              <SizeChoice sizes={sizes} value={size} onChange={setPickedSize} highlight={sizeMissing} />
             )}
 
             {/* Quantity stepper */}

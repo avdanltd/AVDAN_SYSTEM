@@ -26,6 +26,8 @@ class DeliveryAddress(BaseModel):
 class OrderItemRequest(BaseModel):
     product_id: str
     quantity: int = Field(ge=1)
+    # Required when the product lists sizes (footwear).
+    size: str | None = Field(default=None, max_length=8)
 
 
 class OrderItemResponse(BaseModel):
@@ -36,6 +38,7 @@ class OrderItemResponse(BaseModel):
     price_kobo: int
     quantity: int
     subtotal_kobo: int
+    size: str | None = None
 
     model_config = {"from_attributes": True}
 

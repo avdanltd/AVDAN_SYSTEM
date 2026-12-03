@@ -39,6 +39,7 @@ def _item_resp(item: object, vendor_view: bool = False) -> OrderItemResponse:
         price_kobo=price,
         quantity=i.quantity,
         subtotal_kobo=price * i.quantity,
+        size=i.size,
     )
 
 
@@ -187,17 +188,17 @@ async def delivery_quote(
     svc = OrderService(db)
     from services.analytics.service import AnalyticsService
 
-    parsed: list[tuple[str, int]] = []
+    quantities: dict[str, int] = {}
     for part in (items or "").split(","):
         if not part.strip():
             continue
         try:
             pid, qty = part.strip().split(":")
             uuid.UUID(pid)
-            parsed.append((pid, max(int(qty), 1)))
+            quantities[pid] = quantities.get(pid, 0) + max(int(qty), 1)
         except ValueError as exc:
             raise ValidationException("Invalid items; use product_id:qty,product_id:qty") from exc
-    quote = await svc.quote_delivery_for_vendor(vendor_id, {"lat": lat, "lng": lng}, parsed)
+    quote = await svc.quote_delivery_for_vendor(vendor_id, {"lat": lat, "lng": lng}, list(quantities.items()))
     min_order = int((await AnalyticsService(db).get_config()).get("min_order_kobo", 0) or 0)
     return DeliveryQuoteResponse(**quote, min_order_kobo=min_order)
 

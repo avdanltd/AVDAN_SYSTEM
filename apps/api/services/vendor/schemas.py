@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from core.address import StructuredAddressFields
+from core.sizes import clean_sizes
 
 # ── Product ──────────────────────────────────────────────────────────────────
 
@@ -25,6 +26,7 @@ class ProductResponse(BaseModel):
     available: bool
     stock_qty: int
     image_urls: list[str]
+    sizes: list[str] = []
 
     model_config = {"from_attributes": True}
 
@@ -63,6 +65,7 @@ class PublicProductResponse(BaseModel):
     available: bool
     stock_qty: int
     image_urls: list[str]
+    sizes: list[str] = []
     created_at: str
 
 
@@ -80,6 +83,12 @@ class CreateProductRequest(BaseModel):
     stock_qty: int = Field(default=0, ge=0)
     image_urls: list[str] = Field(default_factory=list)
     category_id: str | None = None
+    sizes: list[str] = Field(default_factory=list)
+
+    @field_validator("sizes")
+    @classmethod
+    def tidy_sizes(cls, v: list[str]) -> list[str]:
+        return clean_sizes(v)
 
 
 class UpdateProductRequest(BaseModel):
@@ -89,6 +98,12 @@ class UpdateProductRequest(BaseModel):
     stock_qty: int | None = Field(default=None, ge=0)
     image_urls: list[str] | None = None
     category_id: str | None = None
+    sizes: list[str] | None = None
+
+    @field_validator("sizes")
+    @classmethod
+    def tidy_sizes(cls, v: list[str] | None) -> list[str] | None:
+        return None if v is None else clean_sizes(v)
 
 
 class UpdateProductAvailabilityRequest(BaseModel):
