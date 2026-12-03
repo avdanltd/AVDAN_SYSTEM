@@ -43,10 +43,17 @@ def test_shown_price_below_vendor_price_is_refused():
     assert p.approval_status == "PENDING"
 
 
-def test_reject_records_reason():
-    p = _product()
-    run(_admin_with(p).reject_product("x", "Photo is blurry"))
-    assert (p.approval_status, p.rejection_reason) == ("REJECTED", "Photo is blurry")
+def test_reject_records_reason_and_alerts_the_vendor(monkeypatch):
+    sent: list = []
+    monkeypatch.setattr("services.vendor.business._schedule_notice", lambda *a: sent.append(a))
+    p = _product(id=uuid.uuid4(), name="Sneakers", vendor=SimpleNamespace(user_id=uuid.uuid4()))
+    svc = _admin_with(p)
+    added: list = []
+    svc.db = SimpleNamespace(add=added.append)  # type: ignore[assignment]
+    run(svc.reject_product("x", "Photo is blurry."))
+    assert (p.approval_status, p.rejection_reason) == ("REJECTED", "Photo is blurry.")
+    assert added[0].type == "product_rejected" and added[0].user_id == p.vendor.user_id
+    assert sent[0][1] == "Product rejected" and "Sneakers" in sent[0][2]
 
 
 def _wallet_capturing():

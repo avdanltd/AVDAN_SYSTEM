@@ -14,6 +14,8 @@ class CategoryResponse(BaseModel):
     parent_id: str | None = None
     sort_order: int
     active: bool
+    # Footwear: vendors tick the sizes they have when listing a product here.
+    uses_sizes: bool = False
 
     model_config = {"from_attributes": True}
 

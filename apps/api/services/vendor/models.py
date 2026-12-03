@@ -131,6 +131,8 @@ class Product(BaseModel):
     review_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     stock_qty: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     image_urls: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    # Sizes the vendor has in stock (footwear). Empty = the product has no size choice.
+    sizes: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]", nullable=False)
 
     vendor: Mapped["Vendor"] = relationship("Vendor", back_populates="products")
     category: Mapped["Category | None"] = relationship("Category", back_populates="products")

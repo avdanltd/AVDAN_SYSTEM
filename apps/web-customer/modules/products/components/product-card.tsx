@@ -51,6 +51,11 @@ export function ProductCard({ product, badgeLabel }: ProductCardProps) {
     e.preventDefault()
     e.stopPropagation()
     if (!product.available || product.stock_qty === 0 || product.vendor_is_open === false) return
+    // Footwear needs a size, which is picked on the product page.
+    if (product.sizes?.length) {
+      router.push(productHref)
+      return
+    }
     if (vendorId && vendorId !== product.vendor_id) {
       setConfirmOpen(true)
       return
@@ -173,10 +178,10 @@ export function ProductCard({ product, badgeLabel }: ProductCardProps) {
                 disabled={!product.available || product.stock_qty === 0 || product.vendor_is_open === false}
                 onClick={handleAddToCart}
                 className="h-8 w-full shrink-0 gap-1 text-xs sm:w-auto"
-                aria-label={`Add ${product.name} to cart`}
+                aria-label={product.sizes?.length ? `Choose a size for ${product.name}` : `Add ${product.name} to cart`}
               >
                 <ShoppingCart className="h-3.5 w-3.5" />
-                Quick Add
+                {product.sizes?.length ? 'Choose size' : 'Quick Add'}
               </Button>
             </div>
           </CardContent>

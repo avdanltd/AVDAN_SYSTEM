@@ -68,6 +68,8 @@ class OrderItem(BaseModel):
     )
     # Snapshots — price/name/image at order time, never changed
     product_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # The size the customer picked; also written into product_name so every screen shows it.
+    size: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # Nullable: a product may genuinely have no image, and rows predating migration 0015 were
     # backfilled on a best-effort basis from the product's image at that moment.
     product_image_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)

@@ -108,5 +108,5 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  matcher: ['/((?!login|set-password|forgot-password|reset-password|_next|favicon|images|icons|logo.png).*)'],
+  matcher: ['/((?!login|set-password|forgot-password|reset-password|_next|favicon|images|icons|icon.png|apple-icon.png|logo.png).*)'],
 }

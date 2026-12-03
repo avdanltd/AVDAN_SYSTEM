@@ -29,7 +29,7 @@ import {
 import { addressProblem, EMPTY_ADDRESS, type AddressValue } from '@avdan/types'
 
 import { useCheckout, useDeliveryQuote } from '../hooks/use-checkout'
-import { groupByVendor, useCartStore } from '../store/cart.store'
+import { groupByVendor, useCartStore, lineKey } from '../store/cart.store'
 import type { CustomerOrder } from '../types'
 
 // Mirrors DeliveryAddress on the API.
@@ -202,10 +202,11 @@ export function Checkout() {
                 </View>
               ))
             : current.lines.map((l) => (
-                <View key={l.productId} style={styles.sumLine}>
+                <View key={lineKey(l)} style={styles.sumLine}>
                   <Text style={[styles.sumQty, { color: colors.mutedForeground }]}>{l.quantity}×</Text>
                   <Text style={[styles.sumName, { color: colors.foreground }]} numberOfLines={1}>
                     {l.name}
+                    {l.size ? ` (Size ${l.size})` : ''}
                   </Text>
                   <Text style={[styles.sumPrice, { color: colors.mutedForeground }]}>
                     {formatKobo(l.priceKobo * l.quantity)}

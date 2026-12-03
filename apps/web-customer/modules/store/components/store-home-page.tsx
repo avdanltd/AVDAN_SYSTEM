@@ -259,6 +259,9 @@ function HeroCarousel() {
   )
 }
 
+/** Products shown in each home page rail. */
+const HOME_RAIL_SIZE = 20
+
 function SectionHeader({
   title,
   href,
@@ -276,9 +279,9 @@ function SectionHeader({
       <div className="h-px flex-1 bg-border" />
       <Link
         href={href}
-        className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
+        className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 sm:text-base"
       >
-        {linkLabel} <ArrowRight className="h-3.5 w-3.5" />
+        {linkLabel} <ArrowRight className="h-4 w-4" strokeWidth={3} />
       </Link>
     </div>
   )
@@ -321,8 +324,8 @@ function CategoryGrid() {
 }
 
 export function StoreHomePage() {
-  const { data: featuredData, isLoading: loadingFeatured } = useProducts({ sort: 'popular', limit: 8 })
-  const { data: newArrivalsData, isLoading: loadingNew } = useProducts({ sort: 'newest', limit: 8 })
+  const { data: featuredData, isLoading: loadingFeatured } = useProducts({ sort: 'popular', limit: HOME_RAIL_SIZE })
+  const { data: newArrivalsData, isLoading: loadingNew } = useProducts({ sort: 'newest', limit: HOME_RAIL_SIZE })
   const { data: vendorsData, isLoading: loadingVendors, error: vendorsError } = useVendors({ limit: '4', status: 'active' })
 
   return (
@@ -343,7 +346,7 @@ export function StoreHomePage() {
           <SectionHeader title="Popular Right Now" href={ROUTES.products} />
           {loadingFeatured ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-4">
-              {Array.from({ length: 8 }).map((_, i) => <ProductCardSkeleton key={i} />)}
+              {Array.from({ length: HOME_RAIL_SIZE }).map((_, i) => <ProductCardSkeleton key={i} />)}
             </div>
           ) : (
             <ProductGrid products={featuredData?.items} loading={false} cardBadgeLabel="Popular" />
@@ -381,7 +384,7 @@ export function StoreHomePage() {
           <SectionHeader title="New Arrivals" href={`${ROUTES.products}?sort=newest`} />
           {loadingNew ? (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-4">
-              {Array.from({ length: 8 }).map((_, i) => <ProductCardSkeleton key={i} />)}
+              {Array.from({ length: HOME_RAIL_SIZE }).map((_, i) => <ProductCardSkeleton key={i} />)}
             </div>
           ) : (
             <ProductGrid products={newArrivalsData?.items} loading={false} />

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -486,6 +486,19 @@ class AdminService:
         product = await self._get_product(product_id)
         product.approval_status = "REJECTED"
         product.rejection_reason = reason
+
+        # Tell the vendor straight away, worded so it can't be mistaken for a new order.
+        from services.notification.models import Notification
+        from services.vendor.business import _schedule_notice
+
+        title = "Product rejected"
+        body = f"'{product.name}' was not approved: {reason} Open Products to fix and resubmit it."
+        user_id = product.vendor.user_id
+        self.db.add(Notification(
+            user_id=user_id, type="product_rejected", channel="in_app", sent_at=datetime.now(UTC),
+            content={"title": title, "body": body, "product_id": str(product.id)},
+        ))
+        _schedule_notice(user_id, title, body)
         return product
 
     # ── Order management ──────────────────────────────────────────────────────

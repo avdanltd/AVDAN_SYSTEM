@@ -33,6 +33,7 @@ export interface Product {
   available: boolean
   stock_qty: number
   image_urls: string[]
+  sizes?: string[]
 }
 
 export interface VendorWithProducts extends Vendor {

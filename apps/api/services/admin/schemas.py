@@ -16,6 +16,7 @@ class AdminProductResponse(BaseModel):
     name: str
     description: str | None
     image_urls: list[str]
+    sizes: list[str] = []
     stock_qty: int
     approval_status: str
     rejection_reason: str | None

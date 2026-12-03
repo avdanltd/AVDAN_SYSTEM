@@ -20,6 +20,7 @@ export interface CreateProductPayload {
   stock_qty: number
   image_urls: string[]
   category_id?: string | null
+  sizes?: string[]
 }
 
 export const vendorService = {

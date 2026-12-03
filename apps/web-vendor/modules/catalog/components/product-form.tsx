@@ -21,6 +21,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  SizeChecklist,
 } from '@avdan/ui'
 import type { Product } from '../types'
 import { useCreateProduct } from '../hooks/use-create-product'
@@ -42,6 +43,7 @@ const productSchema = z.object({
   available: z.boolean().default(true),
   category_id: z.string().min(1, 'Please select a category'),
   image_urls: z.array(z.string()).max(3, 'Up to 3 images').default([]),
+  sizes: z.array(z.string()).max(40, 'At most 40 sizes').default([]),
 })
 
 type ProductFormValues = z.infer<typeof productSchema>
@@ -68,6 +70,7 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
       available: product?.available ?? true,
       category_id: product?.category_id ?? '',
       image_urls: product?.image_urls ?? [],
+      sizes: product?.sizes ?? [],
     },
   })
 
@@ -81,9 +84,13 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
         available: product.available,
         category_id: product.category_id ?? '',
         image_urls: product.image_urls ?? [],
+        sizes: product.sizes ?? [],
       })
     }
   }, [product, form])
+
+  const categoryId = form.watch('category_id')
+  const showSizes = categories.some((c) => c.id === categoryId && c.uses_sizes)
 
   function onSubmit(values: ProductFormValues) {
     const payload = {
@@ -95,6 +102,8 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
       available: values.available,
       category_id: values.category_id,
       image_urls: values.image_urls,
+      // Moving a product out of footwear drops its sizes; until categories load, leave them alone.
+      sizes: categories.length === 0 ? undefined : showSizes ? values.sizes : [],
     }
 
     if (isEditing && product) {
@@ -150,6 +159,19 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
             </FormItem>
           )}
         />
+
+        {showSizes && (
+          <FormField
+            control={form.control}
+            name="sizes"
+            render={({ field }) => (
+              <FormItem>
+                <SizeChecklist value={field.value} onChange={field.onChange} />
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
 
         <FormField
           control={form.control}

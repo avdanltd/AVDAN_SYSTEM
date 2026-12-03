@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import {
   FlatList,
   Image,
@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { AlertTriangle, ChevronRight, PackagePlus, Search } from 'lucide-react-native'
 
 import { useSetAvailability, useVendorProfile } from '../hooks/use-vendor'
@@ -101,6 +101,14 @@ export function Catalog() {
   const { data: profile, isLoading, isError, isRefetching, refetch } = useVendorProfile()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<StatusFilter>('all')
+  // The rejected-product banner opens this tab already filtered.
+  const { show } = useLocalSearchParams<{ show?: string }>()
+  useEffect(() => {
+    const wanted = FILTERS.find((f) => f.value === show)
+    if (!wanted) return
+    setFilter(wanted.value)
+    router.setParams({ show: undefined })
+  }, [show, router])
   const counts = useMemo(() => statusCounts(profile?.products ?? []), [profile])
 
   const products = useMemo(() => {

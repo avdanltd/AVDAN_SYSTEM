@@ -22,12 +22,35 @@ const GAP = spacing.md
 // rather than relying on percentage widths that drift with the gap.
 const CARD_W = (Dimensions.get('window').width - GUTTER * 2 - GAP) / 2
 
+/** Products shown in each home screen section. */
+const HOME_RAIL_SIZE = 20
+
+function SectionHead({ title, onViewAll }: { title: string; onViewAll: () => void }) {
+  const { colors } = useTheme()
+  return (
+    <View style={styles.sectionHead}>
+      <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{title}</Text>
+      <Pressable
+        onPress={onViewAll}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={`View all: ${title}`}
+        style={({ pressed }) => [styles.viewAll, { backgroundColor: colors.primary }, pressed && { opacity: 0.8 }]}
+      >
+        <Text style={[styles.viewAllText, { color: colors.primaryForeground }]}>View all</Text>
+        <ChevronRight size={16} color={colors.primaryForeground} strokeWidth={3} />
+      </Pressable>
+    </View>
+  )
+}
+
 export function Home() {
   const { colors } = useTheme()
   const router = useRouter()
 
   const { data: categories, isLoading: catsLoading } = useCategories()
-  const newest = useProducts({ sort: 'newest', pageSize: 6 })
+  const popular = useProducts({ sort: 'popular', pageSize: HOME_RAIL_SIZE })
+  const newest = useProducts({ sort: 'newest', pageSize: HOME_RAIL_SIZE })
   const { data: vendors } = useVendors()
 
   const products = useMemo(() => newest.data?.items ?? [], [newest.data])
@@ -38,8 +61,11 @@ export function Home() {
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
-          refreshing={newest.isRefetching}
-          onRefresh={newest.refetch}
+          refreshing={newest.isRefetching || popular.isRefetching}
+          onRefresh={() => {
+            void popular.refetch()
+            void newest.refetch()
+          }}
           tintColor={colors.primary}
         />
       }
@@ -108,13 +134,20 @@ export function Home() {
         <ChevronRight size={18} color={colors.subtleForeground} />
       </Pressable>
 
+      {/* Popular right now */}
+      {popular.data?.items.length ? (
+        <>
+          <SectionHead title="Popular right now" onViewAll={() => router.push('/products')} />
+          <View style={styles.grid}>
+            {popular.data.items.map((p) => (
+              <ProductCard key={p.id} product={p} width={CARD_W} />
+            ))}
+          </View>
+        </>
+      ) : null}
+
       {/* New arrivals */}
-      <View style={styles.sectionHead}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>New arrivals</Text>
-        <Pressable onPress={() => router.push('/products')} hitSlop={8}>
-          <Text style={[styles.sectionLink, { color: colors.primary }]}>See all</Text>
-        </Pressable>
-      </View>
+      <SectionHead title="New arrivals" onViewAll={() => router.push('/products')} />
 
       {newest.isLoading ? (
         <View style={styles.grid}>
@@ -175,7 +208,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   sectionTitle: { fontFamily: fonts.display, fontSize: 20 },
-  sectionLink: { fontFamily: fonts.sansSemiBold, fontSize: 13.5 },
+  viewAll: { flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: radius.full, paddingHorizontal: spacing.md, minHeight: 36 },
+  viewAllText: { fontFamily: fonts.sansSemiBold, fontSize: 14 },
   chipRow: { gap: spacing.sm, paddingVertical: 2 },
   chip: {
     paddingHorizontal: spacing.lg,

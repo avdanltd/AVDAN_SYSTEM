@@ -1,5 +1,6 @@
 import { CatalogPage } from '@/modules/catalog/components/catalog-page'
 
-export default function Page() {
-  return <CatalogPage />
+export default async function Page({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
+  const { show } = await searchParams
+  return <CatalogPage show={show} />
 }

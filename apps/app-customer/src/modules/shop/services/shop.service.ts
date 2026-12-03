@@ -115,7 +115,7 @@ export const shopService = {
 
   createOrder: (payload: {
     vendor_id: string
-    items: { product_id: string; quantity: number }[]
+    items: { product_id: string; quantity: number; size?: string | null }[]
     delivery_address: DeliveryAddress
   }) => apiClient.post<CustomerOrder>('/orders', payload),
 
