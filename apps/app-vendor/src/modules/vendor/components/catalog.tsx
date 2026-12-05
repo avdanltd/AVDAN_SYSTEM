@@ -65,6 +65,14 @@ function ProductRow({ product, onPress }: { product: Product; onPress: () => voi
         <ChevronRight size={16} color={colors.subtleForeground} />
       </Pressable>
 
+      {product.sizes?.length ? (
+        <Text style={[styles.availabilityLabel, { color: colors.mutedForeground }]}>
+          {Object.keys(product.size_stock ?? {}).length > 0
+            ? product.sizes.map((s) => `${s}: ${product.size_stock?.[s] ?? 0}`).join(' · ')
+            : `Sizes ${product.sizes.join(', ')}. Edit to enter how many of each.`}
+        </Text>
+      ) : null}
+
       <View style={[styles.availabilityRow, { borderTopColor: colors.border }]}>
         <Text style={[styles.availabilityLabel, { color: colors.mutedForeground }]}>
           {product.approval_status === 'PENDING'

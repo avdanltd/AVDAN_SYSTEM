@@ -138,9 +138,10 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                         <span className="min-w-6 text-center text-xs font-medium">{item.quantity}</span>
                         <button
                           onClick={() => updateQuantity(lineKey(item), item.quantity + 1)}
+                          disabled={item.max !== undefined && item.quantity >= item.max}
                           className={cn(
                             'flex h-7 w-7 items-center justify-center rounded-r-lg',
-                            'text-muted-foreground hover:bg-secondary transition-colors',
+                            'text-muted-foreground hover:bg-secondary transition-colors disabled:opacity-40',
                           )}
                           aria-label="Increase quantity"
                         >

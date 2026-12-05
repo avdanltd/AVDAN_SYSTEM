@@ -126,7 +126,7 @@ def _live_product():
     return SimpleNamespace(
         name="Rice", description="Good rice", vendor_price_kobo=100_000, price_kobo=120_000,
         approval_status="APPROVED", rejection_reason=None, image_urls=["a.jpg"], stock_qty=5,
-        category_id=None, id=uuid.uuid4(),
+        category_id=None, id=uuid.uuid4(), sizes=[], size_stock={},
     )
 
 

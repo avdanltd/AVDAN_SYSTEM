@@ -10,6 +10,8 @@ export interface CartItem {
   image_url: string | null
   /** Footwear: the chosen size. The same shoe in two sizes is two lines. */
   size?: string | null
+  /** The most that can be bought of this line (stock of the product, or of the size). */
+  max?: number
 }
 
 /** Identifies a cart line: the product, and its size when it has one. */
@@ -21,7 +23,8 @@ interface CartStore {
   items: CartItem[]
   vendorId: string | null
   vendorName: string | null
-  addItem: (item: CartItem & { vendorName: string }) => void
+  /** False when nothing was added: another vendor's cart, or all available are already in it. */
+  addItem: (item: CartItem & { vendorName: string }) => boolean
   removeItem: (key: string) => void
   updateQuantity: (key: string, quantity: number) => void
   clearCart: () => void
@@ -39,24 +42,29 @@ export const useCartStore = create<CartStore>()(
       addItem: ({ vendorName, ...item }) => {
         const state = get()
         // If different vendor, the component must handle the confirmation before calling addItem
-        if (state.vendorId && state.vendorId !== item.vendor_id) return
+        if (state.vendorId && state.vendorId !== item.vendor_id) return false
+        const max = item.max ?? Number.POSITIVE_INFINITY
+        const held = state.items.find((i) => lineKey(i) === lineKey(item))?.quantity ?? 0
+        const quantity = Math.min(held + item.quantity, max)
+        if (quantity <= held) return false
         set((s) => {
           const existing = s.items.find((i) => lineKey(i) === lineKey(item))
           if (existing) {
             return {
               items: s.items.map((i) =>
                 lineKey(i) === lineKey(item)
-                  ? { ...i, quantity: i.quantity + item.quantity }
+                  ? { ...i, quantity, max: item.max }
                   : i,
               ),
             }
           }
           return {
-            items: [...s.items, item],
+            items: [...s.items, { ...item, quantity }],
             vendorId: item.vendor_id,
             vendorName,
           }
         })
+        return true
       },
 
       removeItem: (key) =>
@@ -75,7 +83,7 @@ export const useCartStore = create<CartStore>()(
             quantity <= 0
               ? s.items.filter((i) => lineKey(i) !== key)
               : s.items.map((i) =>
-                  lineKey(i) === key ? { ...i, quantity } : i,
+                  lineKey(i) === key ? { ...i, quantity: Math.min(quantity, i.max ?? quantity) } : i,
                 )
           return {
             items,

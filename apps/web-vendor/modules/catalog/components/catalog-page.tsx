@@ -92,6 +92,13 @@ function ProductCard({ product }: { product: Product }) {
               {product.stock_qty} in stock
             </span>
           </div>
+          {product.sizes && product.sizes.length > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {Object.keys(product.size_stock ?? {}).length > 0
+                ? product.sizes.map((s) => `${s}: ${product.size_stock?.[s] ?? 0}`).join(' · ')
+                : `Sizes ${product.sizes.join(', ')}. Edit to enter how many of each.`}
+            </p>
+          )}
         </CardContent>
 
         <CardFooter className="flex items-center justify-between gap-2 border-t border-border p-3">

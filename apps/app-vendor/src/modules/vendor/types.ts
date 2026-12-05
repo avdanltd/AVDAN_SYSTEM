@@ -44,6 +44,7 @@ export interface Product {
   stock_qty: number
   image_urls: string[]
   sizes?: string[]
+  size_stock?: Record<string, number>
 }
 
 export interface Category {
@@ -53,8 +54,8 @@ export interface Category {
   icon: string | null
   parent_id: string | null
   sort_order: number
-  /** Footwear: show the size boxes. */
-  uses_sizes?: boolean
+  /** Footwear or clothing: stock is entered per size. */
+  size_type?: 'shoe' | 'clothing' | null
 }
 
 export interface OrderItem {

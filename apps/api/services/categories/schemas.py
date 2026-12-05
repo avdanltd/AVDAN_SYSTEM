@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -14,8 +15,8 @@ class CategoryResponse(BaseModel):
     parent_id: str | None = None
     sort_order: int
     active: bool
-    # Footwear: vendors tick the sizes they have when listing a product here.
-    uses_sizes: bool = False
+    # Footwear and clothing: vendors enter stock per size when listing a product here.
+    size_type: Literal["shoe", "clothing"] | None = None
 
     model_config = {"from_attributes": True}
 

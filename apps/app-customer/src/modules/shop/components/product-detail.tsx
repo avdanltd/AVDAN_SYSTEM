@@ -63,10 +63,12 @@ export function ProductDetail({ productId }: { productId: string }) {
   const soldOut = !product.available || product.stock_qty === 0
   const storeClosed = product.vendor_is_open === false
   const images = product.image_urls ?? []
-  const max = Math.max(product.stock_qty, 1)
 
   const sizes = product.sizes ?? []
   const size = pickedSize && sizes.includes(pickedSize) ? pickedSize : null
+  const available = (size ? product.size_stock?.[size] : undefined) ?? product.stock_qty
+  const max = Math.max(available, 1)
+  const wanted = Math.min(quantity, max)
 
   const handleAdd = () => {
     if (sizes.length > 0 && !size) {
@@ -74,8 +76,15 @@ export function ProductDetail({ productId }: { productId: string }) {
       toast.error('Choose your size first')
       return
     }
-    add(product, quantity, size)
-    toast.success('Added to cart', `${quantity} × ${product.name}${size ? ` (size ${size})` : ''}`)
+    const held = useCartStore
+      .getState()
+      .lines.find((l) => l.productId === product.id && (l.size ?? null) === size)?.quantity ?? 0
+    if (held >= available) {
+      toast.error(`All ${available} available are already in your cart`)
+      return
+    }
+    add(product, Math.min(wanted, available - held), size)
+    toast.success('Added to cart', `${Math.min(wanted, available - held)} × ${product.name}${size ? ` (size ${size})` : ''}`)
     router.push('/cart')
   }
 
@@ -151,7 +160,7 @@ export function ProductDetail({ productId }: { productId: string }) {
           </Text>
 
           {sizes.length > 0 ? (
-            <SizeChoice sizes={sizes} value={size} onChange={setPickedSize} highlight={sizeMissing} />
+            <SizeChoice sizes={sizes} stock={product.size_stock} value={size} onChange={setPickedSize} highlight={sizeMissing} />
           ) : null}
 
           {/* Seller */}
@@ -202,16 +211,16 @@ export function ProductDetail({ productId }: { productId: string }) {
         {!soldOut ? (
           <View style={[styles.stepper, { borderColor: colors.border }]}>
             <Pressable
-              onPress={() => setQuantity((q) => Math.max(1, q - 1))}
+              onPress={() => setQuantity(Math.max(1, wanted - 1))}
               hitSlop={6}
               accessibilityLabel="Decrease quantity"
               style={styles.stepBtn}
             >
               <Minus size={16} color={colors.foreground} />
             </Pressable>
-            <Text style={[styles.qty, { color: colors.foreground }]}>{quantity}</Text>
+            <Text style={[styles.qty, { color: colors.foreground }]}>{wanted}</Text>
             <Pressable
-              onPress={() => setQuantity((q) => Math.min(max, q + 1))}
+              onPress={() => setQuantity(Math.min(max, wanted + 1))}
               hitSlop={6}
               accessibilityLabel="Increase quantity"
               style={styles.stepBtn}
