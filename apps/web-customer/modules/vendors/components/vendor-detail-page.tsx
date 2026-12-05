@@ -60,16 +60,18 @@ function StoreProductCard({ product, vendorId, vendorName }: StoreProductCardPro
   const inStock = product.available && product.stock_qty > 0
 
   function doAdd() {
-    addItem({
+    const added = addItem({
       product_id: product.id,
       vendor_id: vendorId,
       name: product.name,
       price_kobo: product.price_kobo,
       quantity: 1,
+      max: product.stock_qty,
       image_url: product.image_urls[0] ?? null,
       vendorName,
     })
-    toast.success(`${product.name} added to cart`)
+    if (added) toast.success(`${product.name} added to cart`)
+    else toast.error(`All ${product.stock_qty} available are already in your cart`)
   }
 
   function handleClick(e: React.MouseEvent) {

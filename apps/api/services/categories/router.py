@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from core.dependencies import require_role
-from core.sizes import uses_sizes
+from core.sizes import size_type
 from services.categories.schemas import CategoryCreate, CategoryResponse, CategoryUpdate
 from services.categories.service import CategoryService
 
@@ -22,7 +22,7 @@ def _out(cat: object, parent_name: str | None = None) -> CategoryResponse:
         parent_id=str(c.parent_id) if c.parent_id else None,
         sort_order=c.sort_order,
         active=c.active,
-        uses_sizes=uses_sizes(c.name, parent_name),
+        size_type=size_type(c.name, parent_name),
     )
 
 

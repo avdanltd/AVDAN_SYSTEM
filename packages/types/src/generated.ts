@@ -2903,6 +2903,13 @@ export interface components {
              * @default []
              */
             sizes: string[];
+            /**
+             * Size Stock
+             * @default {}
+             */
+            size_stock: {
+                [key: string]: number;
+            };
             /** Stock Qty */
             stock_qty: number;
             /** Approval Status */
@@ -3389,11 +3396,8 @@ export interface components {
             sort_order: number;
             /** Active */
             active: boolean;
-            /**
-             * Uses Sizes
-             * @default false
-             */
-            uses_sizes: boolean;
+            /** Size Type */
+            size_type?: ("shoe" | "clothing") | null;
         };
         /** CategoryUpdate */
         CategoryUpdate: {
@@ -3466,8 +3470,10 @@ export interface components {
             image_urls?: string[];
             /** Category Id */
             category_id?: string | null;
-            /** Sizes */
-            sizes?: string[];
+            /** Size Stock */
+            size_stock?: {
+                [key: string]: number;
+            };
         };
         /** DeleteAccountRequest */
         DeleteAccountRequest: {
@@ -4473,6 +4479,13 @@ export interface components {
              * @default []
              */
             sizes: string[];
+            /**
+             * Size Stock
+             * @default {}
+             */
+            size_stock: {
+                [key: string]: number;
+            };
         };
         /** ProductReviewInput */
         ProductReviewInput: {
@@ -4553,6 +4566,13 @@ export interface components {
              * @default []
              */
             sizes: string[];
+            /**
+             * Size Stock
+             * @default {}
+             */
+            size_stock: {
+                [key: string]: number;
+            };
             /** Created At */
             created_at: string;
         };
@@ -4906,8 +4926,10 @@ export interface components {
             image_urls?: string[] | null;
             /** Category Id */
             category_id?: string | null;
-            /** Sizes */
-            sizes?: string[] | null;
+            /** Size Stock */
+            size_stock?: {
+                [key: string]: number;
+            } | null;
         };
         /** UpdateProfileRequest */
         UpdateProfileRequest: {

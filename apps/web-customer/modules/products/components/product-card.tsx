@@ -35,16 +35,18 @@ export function ProductCard({ product, badgeLabel }: ProductCardProps) {
   const productHref = ROUTES.product(product.id)
 
   function doAddToCart() {
-    addItem({
+    const added = addItem({
       product_id: product.id,
       vendor_id: product.vendor_id,
       vendorName: product.vendor_name,
       name: product.name,
       price_kobo: product.price_kobo,
       quantity: 1,
+      max: product.stock_qty,
       image_url: imageUrl,
     })
-    toast.success(`${product.name} added to cart`)
+    if (added) toast.success(`${product.name} added to cart`)
+    else toast.error(`All ${product.stock_qty} available are already in your cart`)
   }
 
   function handleAddToCart(e: React.MouseEvent) {

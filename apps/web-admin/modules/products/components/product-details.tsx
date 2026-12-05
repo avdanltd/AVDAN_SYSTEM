@@ -80,11 +80,12 @@ export function ProductDetails({ product }: { product: AdminProduct }) {
 
       {product.sizes && product.sizes.length > 0 && (
         <div className="space-y-1.5">
-          <Label>Sizes the vendor has</Label>
+          <Label>Sizes and stock</Label>
           <div className="flex flex-wrap gap-1.5">
             {product.sizes.map((s) => (
               <span key={s} className="rounded-md border border-border px-2 py-1 text-xs font-medium">
                 {s}
+                {product.size_stock?.[s] !== undefined && `: ${product.size_stock[s]}`}
               </span>
             ))}
           </div>

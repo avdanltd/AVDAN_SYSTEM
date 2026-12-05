@@ -8,6 +8,7 @@ export interface AdminProduct {
   description: string | null
   image_urls: string[]
   sizes?: string[]
+  size_stock?: Record<string, number>
   stock_qty: number
   approval_status: 'PENDING' | 'APPROVED' | 'REJECTED'
   rejection_reason: string | null

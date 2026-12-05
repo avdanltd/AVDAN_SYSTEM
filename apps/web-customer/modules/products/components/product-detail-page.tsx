@@ -37,20 +37,29 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const [sizeMissing, setSizeMissing] = useState(false)
   const sizes = product?.sizes ?? []
   const size = pickedSize && sizes.includes(pickedSize) ? pickedSize : null
+  // What can still be added: the chosen size's stock (or the product's), less what's in the cart.
+  const available = (size ? product?.size_stock?.[size] : undefined) ?? product?.stock_qty ?? 0
+  const inCart = useCartStore(
+    (s) => s.items.find((i) => i.product_id === product?.id && (i.size ?? null) === size)?.quantity ?? 0,
+  )
+  const room = Math.max(available - inCart, 0)
+  const wanted = Math.min(quantity, Math.max(room, 1))
 
   function doAddToCart() {
     if (!product) return
-    addItem({
+    const added = addItem({
       product_id: product.id,
       vendor_id: product.vendor_id,
       vendorName: product.vendor_name,
       name: product.name,
       price_kobo: product.price_kobo,
-      quantity,
+      quantity: wanted,
+      max: available,
       image_url: product.image_urls?.[0] ?? null,
       size,
     })
-    toast.success(`${product.name}${size ? ` (size ${size})` : ''} added to cart`)
+    if (added) toast.success(`${product.name}${size ? ` (size ${size})` : ''} added to cart`)
+    else toast.error(`All ${available} available are already in your cart`)
   }
 
   function handleAddToCart() {
@@ -215,7 +224,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
             )}
 
             {sizes.length > 0 && (
-              <SizeChoice sizes={sizes} value={size} onChange={setPickedSize} highlight={sizeMissing} />
+              <SizeChoice sizes={sizes} stock={product.size_stock} value={size} onChange={setPickedSize} highlight={sizeMissing} />
             )}
 
             {/* Quantity stepper */}
@@ -223,16 +232,16 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               <span className="text-sm font-medium text-foreground">Quantity</span>
               <div className="flex items-center gap-1 rounded-lg border border-border">
                 <button
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  disabled={quantity <= 1}
+                  onClick={() => setQuantity(Math.max(1, wanted - 1))}
+                  disabled={wanted <= 1}
                   className="flex h-9 w-9 items-center justify-center rounded-l-lg text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
                 >
                   <Minus className="h-4 w-4" />
                 </button>
-                <span className="min-w-8 text-center text-sm font-medium">{quantity}</span>
+                <span className="min-w-8 text-center text-sm font-medium">{wanted}</span>
                 <button
-                  onClick={() => setQuantity((q) => Math.min(product.stock_qty, q + 1))}
-                  disabled={quantity >= product.stock_qty}
+                  onClick={() => setQuantity(wanted + 1)}
+                  disabled={wanted >= room}
                   className="flex h-9 w-9 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
                 >
                   <Plus className="h-4 w-4" />

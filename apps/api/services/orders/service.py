@@ -190,7 +190,8 @@ class OrderService:
         )
         products_by_id = {str(p.id): p for p in products_result.scalars().all()}
 
-        # Stock is counted per product, so the sizes of one shoe are added together.
+        # Lines are already one per product and size; the total per product matters for products
+        # that share one stock figure.
         wanted: dict[str, int] = {}
         for item in data.items:
             wanted[item.product_id] = wanted.get(item.product_id, 0) + item.quantity
@@ -201,10 +202,6 @@ class OrderService:
                 raise ValidationException(
                     f"Product {item.product_id} not found, unavailable, or not from this vendor"
                 )
-            if product.stock_qty < wanted[item.product_id]:
-                raise ValidationException(
-                    f"Insufficient stock for '{product.name}' (requested {wanted[item.product_id]}, available {product.stock_qty})"
-                )
             if product.sizes:
                 if not item.size:
                     raise ValidationException(f"Choose a size for '{product.name}'.")
@@ -212,6 +209,17 @@ class OrderService:
                     raise ValidationException(f"'{product.name}' isn't available in size {item.size}.")
             else:
                 item.size = None
+            if item.size and product.size_stock:
+                left = product.size_stock.get(item.size, 0)
+                if left < item.quantity:
+                    raise ValidationException(
+                        f"Only {left} left of '{product.name}' in size {item.size} (you asked for {item.quantity})."
+                        if left else f"'{product.name}' is sold out in size {item.size}."
+                    )
+            elif product.stock_qty < wanted[item.product_id]:
+                raise ValidationException(
+                    f"Insufficient stock for '{product.name}' (requested {wanted[item.product_id]}, available {product.stock_qty})"
+                )
 
         # Build order items and compute total
         total_kobo = 0
@@ -297,7 +305,7 @@ class OrderService:
                     subtotal_kobo=item_data["subtotal_kobo"],
                 )
             )
-            item_data["product"].stock_qty -= item_data["quantity"]
+            self._move_stock(item_data["product"], item_data["size"], -item_data["quantity"])
 
         # Record creation event
         self.db.add(
@@ -591,6 +599,19 @@ class OrderService:
         if order.vendor_id != v.id:
             raise ForbiddenException("Access denied")
 
+    @staticmethod
+    def _move_stock(product: object, size: str | None, change: int) -> None:
+        """Take units off the shelf (negative) or put them back, for one size when the product
+        counts stock per size."""
+        from services.vendor.models import Product
+        p: Product = product  # type: ignore[assignment]
+        if not p.size_stock:
+            p.stock_qty += change
+        elif size:
+            # Returned units of a size the vendor has since removed bring that size back.
+            p.set_size_stock({**p.size_stock, size: max(p.size_stock.get(size, 0) + change, 0)})
+        # An order from before the product had sizes can't be put back under any of them.
+
     async def _restore_stock(self, order_id: str) -> None:
         """Returns stock to products when an order is cancelled or rejected."""
         from services.vendor.models import Product
@@ -600,8 +621,8 @@ class OrderService:
         items = items_result.scalars().all()
         for item in items:
             product_result = await self.db.execute(
-                select(Product).where(Product.id == item.product_id)
+                select(Product).where(Product.id == item.product_id).with_for_update()
             )
             product = product_result.scalar_one_or_none()
             if product:
-                product.stock_qty += item.quantity
+                self._move_stock(product, item.size, item.quantity)

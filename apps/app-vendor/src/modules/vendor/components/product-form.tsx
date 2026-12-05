@@ -22,7 +22,7 @@ import {
   useUpdateProduct,
   useVendorProfile,
 } from '../hooks/use-vendor'
-import { Button, Card, ConfirmDialog, EmptyState, SizeChecklist, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
+import { Button, Card, ConfirmDialog, EmptyState, SizeStockEditor, Skeleton, completeStock, draftFrom, totalStock, fonts, radius, spacing, useTheme, type SizeStockDraft } from '@avdan/mobile'
 
 /**
  * Mirrors CreateProductRequest in services/vendor/schemas.py: name 1-255, price_kobo > 0,
@@ -98,7 +98,7 @@ export function ProductForm({ productId }: Props) {
   const [stock, setStock] = useState(existing ? String(existing.stock_qty) : '0')
   const [categoryId, setCategoryId] = useState(existing?.category_id ?? '')
   const [imageUrls, setImageUrls] = useState<string[]>(existing?.image_urls ?? [])
-  const [sizes, setSizes] = useState<string[]>(existing?.sizes ?? [])
+  const [sizeDraft, setSizeDraft] = useState<SizeStockDraft>(() => draftFrom(existing?.sizes, existing?.size_stock))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [focused, setFocused] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -134,14 +134,18 @@ export function ProductForm({ productId }: Props) {
     )
   }
 
-  const showSizes = (categories ?? []).some((c) => c.id === categoryId && c.uses_sizes)
+  const sizeType = (categories ?? []).find((c) => c.id === categoryId)?.size_type
+  // A product that already has sizes keeps them editable even if its category no longer asks.
+  const keepsSizes = Boolean(existing?.sizes?.length) && categoryId === existing?.category_id
+  const editorType = sizeType ?? (keepsSizes ? 'clothing' : null)
+  const countedBySize = Boolean(editorType) && Object.keys(sizeDraft).length > 0
 
   const handleSubmit = () => {
     const result = productSchema.safeParse({
       name,
       description: description || undefined,
       priceNaira,
-      stock,
+      stock: countedBySize ? String(totalStock(sizeDraft)) : stock,
       categoryId,
     })
     if (!result.success) {
@@ -151,6 +155,11 @@ export function ProductForm({ productId }: Props) {
         if (typeof key === 'string' && !next[key]) next[key] = issue.message
       }
       setErrors(next)
+      return
+    }
+    const sizeStock = editorType ? completeStock(sizeDraft) : {}
+    if (!sizeStock) {
+      setErrors({ sizes: 'Enter how many you have of every ticked size (0 if sold out).' })
       return
     }
     setErrors({})
@@ -163,8 +172,8 @@ export function ProductForm({ productId }: Props) {
       stock_qty: Number(result.data.stock),
       image_urls: imageUrls,
       category_id: result.data.categoryId,
-      // Moving a product out of footwear drops its sizes; until categories load, leave them alone.
-      sizes: categories ? (showSizes ? sizes : []) : undefined,
+      // Moving a product out of a sized category drops its sizes; until categories load, leave them.
+      size_stock: categories ? sizeStock : undefined,
     }
 
     if (productId) update.mutate(payload)
@@ -238,11 +247,12 @@ export function ProductForm({ productId }: Props) {
               </Field>
             </View>
             <View style={styles.flex1}>
-              <Field label="Stock" error={errors.stock}>
+              <Field label={countedBySize ? 'Stock (all sizes)' : 'Stock'} error={errors.stock}>
                 <View style={fieldStyle('stock')}>
                   <TextInput
                     style={[styles.input, { color: colors.foreground }]}
-                    value={stock}
+                    value={countedBySize ? String(totalStock(sizeDraft)) : stock}
+                    editable={!countedBySize}
                     onChangeText={setStock}
                     onFocus={() => setFocused('stock')}
                     onBlur={() => setFocused(null)}
@@ -296,9 +306,9 @@ export function ProductForm({ productId }: Props) {
             )}
           </Field>
 
-          {showSizes ? (
-            <Field label="Available shoe sizes">
-              <SizeChecklist value={sizes} onChange={setSizes} />
+          {editorType ? (
+            <Field label={editorType === 'shoe' ? 'Shoe sizes and stock' : 'Clothing sizes and stock'} error={errors.sizes}>
+              <SizeStockEditor type={editorType} value={sizeDraft} onChange={setSizeDraft} />
             </Field>
           ) : null}
         </Card>

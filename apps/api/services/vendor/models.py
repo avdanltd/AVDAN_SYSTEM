@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, S
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from core.sizes import ordered
 from models.base import BaseModel
 
 if TYPE_CHECKING:
@@ -131,11 +132,21 @@ class Product(BaseModel):
     review_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     stock_qty: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     image_urls: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
-    # Sizes the vendor has in stock (footwear). Empty = the product has no size choice.
+    # Sizes on offer (footwear and clothing), in display order. Empty = no size choice.
     sizes: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]", nullable=False)
+    # Units per size; when set, stock_qty is always their sum. Empty on a product with sizes only
+    # for ones listed before per-size stock existed, which share stock_qty until the vendor edits.
+    size_stock: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
 
     vendor: Mapped["Vendor"] = relationship("Vendor", back_populates="products")
     category: Mapped["Category | None"] = relationship("Category", back_populates="products")
+
+    def set_size_stock(self, size_stock: dict[str, int]) -> None:
+        """Replace the per-size stock and keep the size list and total in step with it."""
+        # A new dict each time: SQLAlchemy doesn't notice a JSON value changed in place.
+        self.size_stock = dict(size_stock)
+        self.sizes = ordered(list(size_stock))
+        self.stock_qty = sum(size_stock.values())
 
     @property
     def category_name(self) -> str | None:

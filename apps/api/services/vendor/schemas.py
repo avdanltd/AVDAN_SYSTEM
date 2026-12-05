@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from core.address import StructuredAddressFields
-from core.sizes import clean_sizes
+from core.sizes import clean_size_stock
 
 # ── Product ──────────────────────────────────────────────────────────────────
 
@@ -27,6 +27,8 @@ class ProductResponse(BaseModel):
     stock_qty: int
     image_urls: list[str]
     sizes: list[str] = []
+    # Units left per size; empty when the product shares one stock figure.
+    size_stock: dict[str, int] = {}
 
     model_config = {"from_attributes": True}
 
@@ -66,6 +68,8 @@ class PublicProductResponse(BaseModel):
     stock_qty: int
     image_urls: list[str]
     sizes: list[str] = []
+    # Units left per size; empty when the product shares one stock figure.
+    size_stock: dict[str, int] = {}
     created_at: str
 
 
@@ -83,12 +87,13 @@ class CreateProductRequest(BaseModel):
     stock_qty: int = Field(default=0, ge=0)
     image_urls: list[str] = Field(default_factory=list)
     category_id: str | None = None
-    sizes: list[str] = Field(default_factory=list)
+    # Units per size for footwear and clothing. When given, stock_qty is their sum.
+    size_stock: dict[str, int] = Field(default_factory=dict)
 
-    @field_validator("sizes")
+    @field_validator("size_stock")
     @classmethod
-    def tidy_sizes(cls, v: list[str]) -> list[str]:
-        return clean_sizes(v)
+    def tidy_sizes(cls, v: dict[str, int]) -> dict[str, int]:
+        return clean_size_stock(v)
 
 
 class UpdateProductRequest(BaseModel):
@@ -98,12 +103,13 @@ class UpdateProductRequest(BaseModel):
     stock_qty: int | None = Field(default=None, ge=0)
     image_urls: list[str] | None = None
     category_id: str | None = None
-    sizes: list[str] | None = None
+    # Null leaves sizes alone; {} removes them (stock_qty applies again).
+    size_stock: dict[str, int] | None = None
 
-    @field_validator("sizes")
+    @field_validator("size_stock")
     @classmethod
-    def tidy_sizes(cls, v: list[str] | None) -> list[str] | None:
-        return None if v is None else clean_sizes(v)
+    def tidy_sizes(cls, v: dict[str, int] | None) -> dict[str, int] | None:
+        return None if v is None else clean_size_stock(v)
 
 
 class UpdateProductAvailabilityRequest(BaseModel):
