@@ -34,6 +34,7 @@ export interface Product {
   image_urls: string[]
   /** Footwear sizes on offer; empty or absent = no size choice. */
   sizes?: string[]
+  size_stock?: Record<string, number>
   created_at: string
 }
 
@@ -170,6 +171,8 @@ export interface CartLine {
   vendorName: string
   /** Footwear: the chosen size. The same shoe in two sizes is two lines. */
   size?: string | null
+  /** True when stockQty is this size's own stock rather than shared by the product. */
+  perSize?: boolean
 }
 
 /** Mirrors PendingDeliveryCode in services/orders/schemas.py. */

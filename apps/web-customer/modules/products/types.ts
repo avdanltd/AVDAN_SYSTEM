@@ -24,6 +24,7 @@ export interface ProductListing {
   image_urls: string[]
   /** Footwear sizes on offer; empty or absent = no size choice. */
   sizes?: string[]
+  size_stock?: Record<string, number>
   created_at: string
 }
 

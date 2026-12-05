@@ -480,6 +480,7 @@ def _admin_product_response(p: object) -> AdminProductResponse:
         description=product.description,
         image_urls=product.image_urls or [],
         sizes=product.sizes or [],
+        size_stock=product.size_stock or {},
         stock_qty=product.stock_qty,
         approval_status=product.approval_status,
         rejection_reason=product.rejection_reason,

@@ -21,8 +21,9 @@ export function lineKey(line: Pick<CartLine, 'productId' | 'size'>): string {
   return line.size ? `${line.productId}|${line.size}` : line.productId
 }
 
-/** How many of this line the vendor can still supply: stock is shared between a product's sizes. */
+/** How many of this line the vendor can supply. Without per-size stock, a product's sizes share it. */
 export function roomFor(lines: CartLine[], line: CartLine): number {
+  if (line.perSize) return line.stockQty
   const others = lines
     .filter((l) => l.productId === line.productId && lineKey(l) !== lineKey(line))
     .reduce((sum, l) => sum + l.quantity, 0)
@@ -41,6 +42,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   add: (product, quantity = 1, size = null) => {
     const lines = [...get().lines]
     const key = lineKey({ productId: product.id, size })
+    const sizeStock = size ? product.size_stock?.[size] : undefined
     const i = lines.findIndex((l) => lineKey(l) === key)
     const line: CartLine = {
       ...(i >= 0 ? lines[i] : { quantity: 0 }),
@@ -48,7 +50,8 @@ export const useCartStore = create<CartState>((set, get) => ({
       name: product.name,
       priceKobo: product.price_kobo,
       imageUrl: product.image_urls?.[0] ?? null,
-      stockQty: product.stock_qty,
+      stockQty: sizeStock ?? product.stock_qty,
+      perSize: sizeStock !== undefined,
       vendorId: product.vendor_id,
       vendorName: product.vendor_name,
       size,

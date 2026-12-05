@@ -1,57 +1,65 @@
-"""Shoe sizes: which categories ask for them, what a size may look like, and ordering by size."""
+"""Sizes: which categories ask for them, what a size may look like, and stock per size."""
 import uuid
 
 import pytest
 from pydantic import ValidationError
 
 from core.exceptions import ValidationException
-from core.sizes import clean_sizes, uses_sizes
+from core.sizes import clean_size_stock, ordered, size_type
 from services.auth.models import User
 from services.categories.models import Category
 from services.orders.schemas import CreateOrderRequest
 from services.orders.service import OrderService
 from services.vendor.models import Product, Vendor
-from services.vendor.schemas import CreateProductRequest
+from services.vendor.schemas import CreateProductRequest, UpdateProductRequest
+from services.vendor.service import VendorService
 from tests.services.test_subcategories_special_fee import run
 
 
 @pytest.mark.parametrize(
     ("names", "expected"),
     [
-        (("Men's Shoes", "Fashion"), True),
-        (("Sneakers", None), True),
-        (("Kids", "Footwear"), True),
-        (("Men's Wear", "Fashion"), False),
-        (("Bootcamp books", None), False),
+        (("Men's Shoes ", "Fashion"), "shoe"),
+        (("Men's Footwear", "Fashion"), "shoe"),
+        (("Kids", "Footwear"), "shoe"),
+        (("Men's Wear", "Fashion"), "clothing"),
+        (("Shirts", None), "clothing"),
+        (("Bags", "Fashion"), None),
+        (("Kitchenware", "Home"), None),
+        (("Laptops", "Electronics"), None),
     ],
 )
-def test_footwear_categories_use_sizes(names, expected):
-    assert uses_sizes(*names) is expected
+def test_which_categories_use_sizes(names, expected):
+    assert size_type(*names) == expected
 
 
-def test_sizes_are_tidied_and_free_text_is_refused():
-    assert clean_sizes([" 42 ", "42", "uk  9", ""]) == ["42", "UK 9"]
-    with pytest.raises(ValidationError):
-        CreateProductRequest(name="Shoe", price_kobo=100, sizes=["call 08012345678"])
+def test_sizes_are_tidied_ordered_and_free_text_is_refused():
+    assert clean_size_stock({" xl ": 2, "XL": 3, "": 9}) == {"XL": 5}
+    assert ordered(["XXL", "M", "44", "9", "UK 9", "L"]) == ["M", "L", "XXL", "9", "44", "UK 9"]
+    for bad in ({"call 08012345678": 1}, {"42": -1}):
+        with pytest.raises(ValidationError):
+            CreateProductRequest(name="Shoe", price_kobo=100, size_stock=bad)
 
 
-async def _shoe(db, sizes, stock=3):  # type: ignore[no-untyped-def]
+async def _product(db, size_stock, *, sizes=None, stock=0):  # type: ignore[no-untyped-def]
     uid = uuid.uuid4().hex[:8]
     vu = User(role="vendor", email=f"v{uid}@t.io", password_hash="x", name="V", status="active")
     cu = User(role="customer", email=f"c{uid}@t.io", password_hash="x", name="C", status="active")
     db.add_all([vu, cu])
     await db.flush()
     vendor = Vendor(user_id=vu.id, name=f"V{uid}", slug=f"v-{uid}", status="active")
-    cat = Category(name=f"Shoes {uid}", slug=f"shoes-{uid}")
+    cat = Category(name=f"Shirts {uid}", slug=f"shirts-{uid}")
     db.add_all([vendor, cat])
     await db.flush()
     product = Product(
-        vendor_id=vendor.id, category_id=cat.id, name="Sneakers", price_kobo=500_000,
-        stock_qty=stock, sizes=sizes, image_urls=[],
+        vendor_id=vendor.id, category_id=cat.id, name="White shirt", price_kobo=500_000,
+        stock_qty=stock, sizes=sizes or [], image_urls=[],
     )
+    if size_stock:
+        product.set_size_stock(size_stock)
     db.add(product)
     await db.flush()
-    return cu, vendor, product
+    return vu, cu, vendor, product
 
 
 def _order(vendor, product, *lines):  # type: ignore[no-untyped-def]
@@ -62,28 +70,56 @@ def _order(vendor, product, *lines):  # type: ignore[no-untyped-def]
     )
 
 
-@pytest.mark.parametrize("size", [None, "50"])
-def test_a_sized_product_needs_one_of_its_sizes(size):
+@pytest.mark.parametrize(
+    ("size", "quantity", "message"),
+    [(None, 1, "Choose a size"), ("S", 1, "isn't available"), ("M", 3, "Only 2 left"), ("L", 1, "sold out")],
+)
+def test_an_order_cannot_exceed_the_stock_of_its_size(size, quantity, message):
     async def body(db):  # type: ignore[no-untyped-def]
-        cu, vendor, product = await _shoe(db, ["42", "43"])
-        with pytest.raises(ValidationException):
-            await OrderService(db).create_order(str(cu.id), _order(vendor, product, (size, 1)))
+        _, cu, vendor, product = await _product(db, {"M": 2, "L": 0, "XL": 8})
+        with pytest.raises(ValidationException, match=message):
+            await OrderService(db).create_order(str(cu.id), _order(vendor, product, (size, quantity)))
     run(body)
 
 
-def test_each_size_is_its_own_line_and_stock_is_shared():
+def test_ordering_and_cancelling_moves_stock_of_that_size_only():
     async def body(db):  # type: ignore[no-untyped-def]
-        cu, vendor, product = await _shoe(db, ["42", "43"], stock=3)
-        with pytest.raises(ValidationException, match="Insufficient stock"):
-            await OrderService(db).create_order(str(cu.id), _order(vendor, product, ("42", 2), ("43", 2)))
-        order = await OrderService(db).create_order(
-            str(cu.id), _order(vendor, product, ("42", 1), ("43", 1), ("42", 1))
-        )
+        _, cu, vendor, product = await _product(db, {"XXL": 100, "XL": 150, "L": 200, "M": 250})
+        assert (product.stock_qty, product.sizes) == (700, ["M", "L", "XL", "XXL"])
+        svc = OrderService(db)
+        order = await svc.create_order(str(cu.id), _order(vendor, product, ("M", 2), ("XL", 1), ("m", 1)))
         await db.flush()
+        assert product.size_stock == {"M": 247, "L": 200, "XL": 149, "XXL": 100}
+        assert product.stock_qty == 696
         await db.refresh(order, ["items"])
         assert sorted((i.size, i.quantity, i.product_name) for i in order.items) == [
-            ("42", 2, "Sneakers (Size 42)"),
-            ("43", 1, "Sneakers (Size 43)"),
+            ("M", 3, "White shirt (Size M)"),
+            ("XL", 1, "White shirt (Size XL)"),
         ]
-        assert product.stock_qty == 0
+        await svc._restore_stock(str(order.id))
+        await db.flush()
+        assert (product.size_stock["M"], product.size_stock["XL"], product.stock_qty) == (250, 150, 700)
+    run(body)
+
+
+def test_sizes_listed_before_per_size_stock_still_share_the_total():
+    async def body(db):  # type: ignore[no-untyped-def]
+        _, cu, vendor, product = await _product(db, {}, sizes=["42", "43"], stock=3)
+        with pytest.raises(ValidationException, match="Insufficient stock"):
+            await OrderService(db).create_order(str(cu.id), _order(vendor, product, ("42", 2), ("43", 2)))
+        await OrderService(db).create_order(str(cu.id), _order(vendor, product, ("42", 1), ("43", 1)))
+        assert (product.stock_qty, product.size_stock) == (1, {})
+    run(body)
+
+
+def test_vendor_edits_keep_the_total_equal_to_the_sizes():
+    async def body(db):  # type: ignore[no-untyped-def]
+        vu, _, _, product = await _product(db, {"M": 5})
+        svc = VendorService(db)
+        await svc.update_product(str(vu.id), str(product.id), UpdateProductRequest(stock_qty=99))
+        assert product.stock_qty == 5
+        await svc.update_product(str(vu.id), str(product.id), UpdateProductRequest(size_stock={"L": 4, "M": 1}))
+        assert (product.sizes, product.stock_qty) == (["M", "L"], 5)
+        await svc.update_product(str(vu.id), str(product.id), UpdateProductRequest(size_stock={}, stock_qty=9))
+        assert (product.sizes, product.size_stock, product.stock_qty) == ([], {}, 9)
     run(body)

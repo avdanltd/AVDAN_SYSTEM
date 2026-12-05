@@ -378,8 +378,9 @@ class VendorService:
             approval_status="PENDING",
             stock_qty=data.stock_qty,
             image_urls=data.image_urls,
-            sizes=data.sizes,
         )
+        if data.size_stock:
+            product.set_size_stock(data.size_stock)
         self.db.add(product)
         await self.db.flush()
         # Enqueue embedding generation
@@ -419,10 +420,14 @@ class VendorService:
             product.approval_status = "PENDING"
             product.rejection_reason = None
         # Like stock, which sizes are on the shelf is the vendor's call and needs no review.
-        if data.sizes is not None:
-            product.sizes = data.sizes
-        if data.stock_qty is not None:
-            product.stock_qty = data.stock_qty
+        if data.size_stock:
+            product.set_size_stock(data.size_stock)
+        else:
+            if data.size_stock is not None:
+                product.sizes, product.size_stock = [], {}
+            # With per-size stock the total is the sum of the sizes, never set on its own.
+            if data.stock_qty is not None and not product.size_stock:
+                product.stock_qty = data.stock_qty
         if data.category_id is not None:
             product.category_id = uuid.UUID(data.category_id)
 

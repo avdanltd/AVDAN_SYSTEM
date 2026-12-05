@@ -34,6 +34,7 @@ export interface Product {
   stock_qty: number
   image_urls: string[]
   sizes?: string[]
+  size_stock?: Record<string, number>
 }
 
 export interface VendorWithProducts extends Vendor {
