@@ -26,7 +26,12 @@ import {
   SelectValue,
 } from '@avdan/ui'
 import { categoryCreateSchema, type CategoryCreateForm } from '../schemas/category.schemas'
-import { useCategories, useCreateCategory, useUpdateCategory } from '../hooks/use-categories'
+import {
+  useCategories,
+  useCategoryCommissions,
+  useCreateCategory,
+  useUpdateCategory,
+} from '../hooks/use-categories'
 import type { Category } from '../types'
 
 interface CategoryDialogProps {
@@ -43,13 +48,22 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
   // has sub-categories can't itself become one.
   const hasChildren = !!editing && all.some((c) => c.parent_id === editing.id)
   const parents = all.filter((c) => !c.parent_id && c.id !== editing?.id)
+  const { data: commissions = [] } = useCategoryCommissions()
+  const ownPercent = commissions.find((c) => c.category_id === editing?.id)?.own_percent
   const { mutate: create, isPending: creating } = useCreateCategory()
   const { mutate: update, isPending: updating } = useUpdateCategory()
   const isPending = creating || updating
 
   const form = useForm<CategoryCreateForm>({
     resolver: zodResolver(categoryCreateSchema),
-    defaultValues: { name: '', description: '', icon: '', parent_id: 'none', sort_order: 0 },
+    defaultValues: {
+      name: '',
+      description: '',
+      icon: '',
+      parent_id: 'none',
+      sort_order: 0,
+      commission_percent: '',
+    },
   })
 
   useEffect(() => {
@@ -60,16 +74,25 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
         icon: editing.icon ?? '',
         parent_id: editing.parent_id ?? 'none',
         sort_order: editing.sort_order,
+        commission_percent: ownPercent == null ? '' : String(ownPercent),
       })
     } else {
-      form.reset({ name: '', description: '', icon: '', parent_id: defaultParentId ?? 'none', sort_order: 0 })
+      form.reset({
+        name: '',
+        description: '',
+        icon: '',
+        parent_id: defaultParentId ?? 'none',
+        sort_order: 0,
+        commission_percent: '',
+      })
     }
-  }, [editing, defaultParentId, open, form])
+  }, [editing, defaultParentId, open, form, ownPercent])
 
   function handleSubmit(values: CategoryCreateForm) {
-    const { parent_id, ...rest } = values
+    const { parent_id, commission_percent, ...rest } = values
     const payload = {
       ...rest,
+      commission_percent: commission_percent === '' ? null : Number(commission_percent),
       description: values.description || null,
       icon: values.icon || null,
     }
@@ -136,6 +159,24 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
                       This category has sub-categories, so it can&apos;t be placed under another one.
                     </p>
                   )}
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="commission_percent"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Commission (%)</FormLabel>
+                  <FormControl>
+                    <Input type="number" min={0} max={90} placeholder="Leave empty to inherit" {...field} />
+                  </FormControl>
+                  <p className="text-xs text-muted-foreground">
+                    AVDAN&apos;s share of commission-priced products. Empty uses the parent category&apos;s rate, or
+                    the platform default. A new rate applies to products priced from now on.
+                  </p>
                   <FormMessage />
                 </FormItem>
               )}

@@ -15,13 +15,14 @@ import {
   CategoryIcon,
 } from '@avdan/ui'
 import { Plus, MoreHorizontal, Pencil, PowerOff, Tag } from 'lucide-react'
-import { useCategories, useDeactivateCategory } from '../hooks/use-categories'
+import { useCategories, useCategoryCommissions, useDeactivateCategory } from '../hooks/use-categories'
 import { CategoryDialog } from './category-dialog'
 import type { Category } from '../types'
 
 export function CategoriesPage() {
   const { data: categories = [], isLoading, isError, refetch } = useCategories()
   const { mutate: deactivate } = useDeactivateCategory()
+  const { data: commissions = [] } = useCategoryCommissions()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Category | null>(null)
   const [parentForNew, setParentForNew] = useState<string | null>(null)
@@ -68,6 +69,20 @@ export function CategoriesPage() {
           {cat.slug}
         </code>
       ),
+    },
+    {
+      key: 'commission',
+      header: 'Commission',
+      cell: (cat) => {
+        const rate = commissions.find((c) => c.category_id === cat.id)
+        if (!rate) return <span className="text-sm text-muted-foreground">—</span>
+        return (
+          <span className="text-sm tabular-nums">
+            {rate.percent}%
+            {rate.own_percent == null && <span className="ml-1 text-xs text-muted-foreground">inherited</span>}
+          </span>
+        )
+      },
     },
     {
       key: 'sort_order',

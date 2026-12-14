@@ -322,13 +322,23 @@ export function ProductsPage({ vendorId, vendorName, embedded = false }: Product
             </DialogHeader>
             <ProductDetails product={pricing} />
             <div className="space-y-3 border-t border-border pt-4">
-              <p className="text-sm">
-                Vendor price: <span className="font-medium">{naira(pricing.vendor_price_kobo)}</span>
-              </p>
+              {pricing.pricing_model === 'COMMISSION' ? (
+                <p className="text-sm">
+                  <span className="font-medium">Commission product ({pricing.commission_percent}%).</span> The vendor
+                  set the selling price, so it can&apos;t be changed here. The vendor receives{' '}
+                  <span className="font-medium">{naira(pricing.vendor_price_kobo)}</span>; a discount comes out of
+                  AVDAN&apos;s share.
+                </p>
+              ) : (
+                <p className="text-sm">
+                  Vendor price: <span className="font-medium">{naira(pricing.vendor_price_kobo)}</span>
+                </p>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="shown-price">Price customers will see (₦)</Label>
                 <Input
                   id="shown-price"
+                  readOnly={pricing.pricing_model === 'COMMISSION'}
                   type="number"
                   inputMode="decimal"
                   min={pricing.vendor_price_kobo / 100}
