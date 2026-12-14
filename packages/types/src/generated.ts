@@ -1007,6 +1007,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/analytics/revenue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Revenue
+         * @description Revenue per order released on a day, plus the revenue still waiting on held payments.
+         */
+        get: operations["analytics_revenue_admin_analytics_revenue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/analytics/gmv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics Gmv
+         * @description GMV (value of paid orders) split by day, vendor and status; all time unless dates are given.
+         */
+        get: operations["analytics_gmv_admin_analytics_gmv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/riders/online": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Online Riders
+         * @description Riders who are online now, with their contact details and how many deliveries each has.
+         */
+        get: operations["online_riders_admin_riders_online_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/riders/{rider_id}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rider Live
+         * @description One rider: current position, and for each active delivery the distance to the vendor
+         *     (pickup) and to the customer (drop-off).
+         */
+        get: operations["rider_live_admin_riders__rider_id__live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/analytics/vendors/{vendor_id}": {
         parameters: {
             query?: never;
@@ -3198,6 +3279,19 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** Assignment */
+        Assignment: {
+            /** Order Id */
+            order_id: string;
+            /** Status */
+            status: string;
+            /** Created At */
+            created_at: string;
+            vendor: components["schemas"]["Party"];
+            customer: components["schemas"]["Party"];
+            to_vendor: components["schemas"]["Leg"] | null;
+            to_customer: components["schemas"]["Leg"] | null;
+        };
         /**
          * AttentionResponse
          * @description How many items in each admin section are waiting on a person. Drives the badges in the menu.
@@ -3619,6 +3713,56 @@ export interface components {
              */
             email: string;
         };
+        /** GmvBreakdown */
+        GmvBreakdown: {
+            /** Date From */
+            date_from: string | null;
+            /** Date To */
+            date_to: string | null;
+            /** Gmv Kobo */
+            gmv_kobo: number;
+            /** Delivery Kobo */
+            delivery_kobo: number;
+            /** Orders */
+            orders: number;
+            /** Average Order Kobo */
+            average_order_kobo: number;
+            /** By Day */
+            by_day: components["schemas"]["GmvPoint"][];
+            /** By Vendor */
+            by_vendor: components["schemas"]["GmvVendor"][];
+            /** By Status */
+            by_status: components["schemas"]["GmvStatus"][];
+        };
+        /** GmvPoint */
+        GmvPoint: {
+            /** Day */
+            day: string;
+            /** Orders */
+            orders: number;
+            /** Gmv Kobo */
+            gmv_kobo: number;
+        };
+        /** GmvStatus */
+        GmvStatus: {
+            /** Status */
+            status: string;
+            /** Orders */
+            orders: number;
+            /** Gmv Kobo */
+            gmv_kobo: number;
+        };
+        /** GmvVendor */
+        GmvVendor: {
+            /** Vendor Id */
+            vendor_id: string;
+            /** Vendor Name */
+            vendor_name: string | null;
+            /** Orders */
+            orders: number;
+            /** Gmv Kobo */
+            gmv_kobo: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3736,6 +3880,19 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /**
+         * Leg
+         * @description Distance from the rider's current position to a point. `method` says how it was worked
+         *     out: "road" (routing service) or "straight" (as the crow flies, a fallback).
+         */
+        Leg: {
+            /** Distance M */
+            distance_m: number;
+            /** Duration S */
+            duration_s: number | null;
+            /** Method */
+            method: string;
+        };
         /** LinkRequestInfo */
         LinkRequestInfo: {
             /** Id */
@@ -3835,6 +3992,25 @@ export interface components {
             read_at: string | null;
             /** Created At */
             created_at: string;
+        };
+        /** OnlineRider */
+        OnlineRider: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Vehicle Type */
+            vehicle_type: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lng */
+            lng: number | null;
+            /** Last Seen */
+            last_seen: string;
+            /** Active Assignments */
+            active_assignments: number;
         };
         /** OrderDetailResponse */
         OrderDetailResponse: {
@@ -4133,6 +4309,11 @@ export interface components {
             revenue_today_kobo: number;
             /** Gmv Today Kobo */
             gmv_today_kobo: number;
+            /**
+             * Gmv Total Kobo
+             * @default 0
+             */
+            gmv_total_kobo: number;
             /** Orders Today */
             orders_today: number;
             /** Pending Disputes */
@@ -4287,6 +4468,19 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+        };
+        /** Party */
+        Party: {
+            /** Name */
+            name: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Address */
+            address: string | null;
+            /** Lat */
+            lat: number | null;
+            /** Lng */
+            lng: number | null;
         };
         /** PayoutAccountResponse */
         PayoutAccountResponse: {
@@ -4694,6 +4888,42 @@ export interface components {
             /** Refund Amount Kobo */
             refund_amount_kobo?: number | null;
         };
+        /** RevenueBreakdown */
+        RevenueBreakdown: {
+            /** Date */
+            date: string;
+            /** Released Kobo */
+            released_kobo: number;
+            /** Pending Kobo */
+            pending_kobo: number;
+            /** Released Count */
+            released_count: number;
+            /** Pending Count */
+            pending_count: number;
+            /** Rows */
+            rows: components["schemas"]["RevenueRow"][];
+        };
+        /** RevenueRow */
+        RevenueRow: {
+            /** Order Id */
+            order_id: string;
+            /** Vendor Name */
+            vendor_name: string | null;
+            /** State */
+            state: string;
+            /** At */
+            at: string;
+            /** Order Total Kobo */
+            order_total_kobo: number;
+            /** Markup Kobo */
+            markup_kobo: number;
+            /** Commission Kobo */
+            commission_kobo: number;
+            /** Delivery Cut Kobo */
+            delivery_cut_kobo: number;
+            /** Revenue Kobo */
+            revenue_kobo: number;
+        };
         /** ReviewInput */
         ReviewInput: {
             /** Rating */
@@ -4735,6 +4965,16 @@ export interface components {
             distribution: {
                 [key: string]: number;
             };
+        };
+        /** RiderLive */
+        RiderLive: {
+            rider: components["schemas"]["OnlineRider"];
+            /** Online */
+            online: boolean;
+            /** Assignment Count */
+            assignment_count: number;
+            /** Assignments */
+            assignments: components["schemas"]["Assignment"][];
         };
         /** RiderResponse */
         RiderResponse: {
@@ -7200,6 +7440,8 @@ export interface operations {
                 date_to?: string | null;
                 vendor_id?: string | null;
                 customer_id?: string | null;
+                /** @description Only orders that have not reached an end state */
+                active?: boolean;
                 page?: number;
                 page_size?: number;
             };
@@ -7512,6 +7754,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderVolumeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analytics_revenue_admin_analytics_revenue_get: {
+        parameters: {
+            query?: {
+                /** @description Lagos date; default today */
+                date?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevenueBreakdown"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analytics_gmv_admin_analytics_gmv_get: {
+        parameters: {
+            query?: {
+                date_from?: string | null;
+                date_to?: string | null;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GmvBreakdown"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    online_riders_admin_riders_online_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineRider"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rider_live_admin_riders__rider_id__live_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                rider_id: string;
+            };
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderLive"];
                 };
             };
             /** @description Validation Error */
