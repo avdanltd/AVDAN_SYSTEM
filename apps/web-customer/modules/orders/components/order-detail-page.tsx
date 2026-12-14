@@ -5,7 +5,6 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -23,6 +22,7 @@ import { useOrder } from '../hooks/use-order'
 import { useCancelOrder } from '../hooks/use-cancel-order'
 import { useInitiatePayment } from '@/modules/checkout/hooks/use-checkout'
 import { ROUTES } from '@/config/routes'
+import { OrderProgress } from './order-progress'
 
 function formatPrice(kobo: number): string {
   return (kobo / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })
@@ -41,6 +41,7 @@ function formatDate(iso: string): string {
 const IN_TRANSIT_STATUSES = new Set([
   'PICKED_UP',
   'IN_TRANSIT_TO_HUB',
+  'ARRIVED_AT_HUB',
   'AT_HUB',
   'OUT_FOR_DELIVERY',
 ])
@@ -202,44 +203,7 @@ export function OrderDetailPage({ id }: { id: string }) {
 
             <OrderReviewCard orderId={order.id} />
 
-            {/* Status timeline */}
-            {order.events && order.events.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Order Timeline</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ol className="relative ml-2 space-y-4 border-l border-border pl-6">
-                    {order.events.map((event, idx, arr) => (
-                      <li key={event.id} className="relative">
-                        <div className="absolute -left-[25px] flex h-4 w-4 items-center justify-center rounded-full border-2 border-primary bg-background">
-                          {idx === arr.length - 1 && (
-                            <div className="h-1.5 w-1.5 rounded-full bg-primary" />
-                          )}
-                        </div>
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            {event.from_state && (
-                              <>
-                                <Badge variant="outline" className="text-xs">
-                                  {event.from_state}
-                                </Badge>
-                                <span className="text-xs text-muted-foreground">→</span>
-                              </>
-                            )}
-                            <Badge className="text-xs">{event.to_state}</Badge>
-                          </div>
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {formatDate(event.created_at)}
-                            {event.actor_role && ` · by ${event.actor_role}`}
-                          </p>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                </CardContent>
-              </Card>
-            )}
+            <OrderProgress status={order.status} events={order.events} />
           </div>
 
           {/* Delivery info */}
