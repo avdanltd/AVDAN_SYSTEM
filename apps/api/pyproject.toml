@@ -29,6 +29,7 @@ dependencies = [
     "resend>=2.6.0",
     "aioboto3>=13.0",
     "sentry-sdk[fastapi]>=2.69.2",
+    "pillow>=11",
 ]
 
 [project.optional-dependencies]
