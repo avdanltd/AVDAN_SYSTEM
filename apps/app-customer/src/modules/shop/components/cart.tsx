@@ -26,7 +26,7 @@ function Line({ line }: { line: CartLine }) {
   return (
     <View style={styles.line}>
       {line.imageUrl ? (
-        <Image source={{ uri: line.imageUrl }} style={styles.thumb} />
+        <Image source={{ uri: line.imageUrl }} resizeMethod="resize" style={styles.thumb} />
       ) : (
         <View style={[styles.thumb, styles.thumbEmpty, { backgroundColor: colors.muted }]}>
           <ImageOff size={16} color={colors.subtleForeground} />

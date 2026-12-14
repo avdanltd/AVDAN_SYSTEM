@@ -5,6 +5,7 @@ export const ROUTES = {
 
   vendors: '/vendors',
   vendor: (slug: string) => `/vendors/${slug}`,
+  vendorReviews: (slug: string) => `/vendors/${slug}/reviews`,
   business: (slug: string) => `/businesses/${slug}`,
 
   products: '/products',

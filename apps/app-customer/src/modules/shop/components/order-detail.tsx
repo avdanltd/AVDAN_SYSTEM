@@ -323,7 +323,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
           >
             {item.product_image_url ? (
               <Image
-                source={{ uri: item.product_image_url }}
+                source={{ uri: item.product_image_url }} resizeMethod="resize"
                 style={[styles.itemThumb, { borderColor: colors.border }]}
               />
             ) : (

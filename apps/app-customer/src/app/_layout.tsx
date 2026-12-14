@@ -143,6 +143,17 @@ function AppShell() {
             headerShadowVisible: false,
           }}
         />
+        <Stack.Screen
+          name="store-reviews/[id]"
+          options={{
+            headerShown: true,
+            title: 'Reviews',
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
+            headerShadowVisible: false,
+          }}
+        />
       </Stack>
       <Toast config={toastConfig} />
     </>

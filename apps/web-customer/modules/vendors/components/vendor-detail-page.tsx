@@ -1,11 +1,10 @@
 'use client'
 
-import { ReviewList } from '@/modules/reviews/components/review-list'
 import { useState, useCallback } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { MapPin, Star, ShoppingCart } from 'lucide-react'
+import { ChevronRight, MapPin, Star, ShoppingCart } from 'lucide-react'
 import { formatVendorLocation } from '@avdan/types'
 import { toast } from 'sonner'
 
@@ -384,23 +383,26 @@ export function VendorDetailPage({ slug }: { slug: string }) {
                   {vendor.description}
                 </p>
               )}
-              {vendor.rating !== null && (vendor.review_count ?? 0) > 0 && (
-                <div className="mt-2 flex items-center gap-1 text-sm text-warning font-medium">
-                  <Star className="h-3.5 w-3.5 fill-current" />
-                  {vendor.rating.toFixed(1)}
-                  <span className="text-xs font-normal text-muted-foreground">
-                    ({vendor.review_count} review{vendor.review_count === 1 ? '' : 's'})
-                  </span>
-                </div>
-              )}
             </div>
           </div>
         </div>
       </div>
 
+      <Link
+        href={ROUTES.vendorReviews(slug)}
+        className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/50"
+      >
+        <Star className="h-4 w-4 fill-current text-warning" aria-hidden />
+        <span className="flex-1">
+          {(vendor.review_count ?? 0) > 0
+            ? `${vendor.rating?.toFixed(1)} · See all ${vendor.review_count} review${vendor.review_count === 1 ? '' : 's'}`
+            : 'Store reviews · none yet'}
+        </span>
+        <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+      </Link>
+
       {/* Products with filters */}
       <VendorProducts vendorId={vendor.id} vendorName={vendor.name} />
-      <ReviewList target="vendor" id={vendor.id} title="Store reviews" />
     </div>
   )
 }

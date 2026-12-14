@@ -33,6 +33,7 @@ function OrderCard({ order, onPress }: { order: VendorOrder; onPress: () => void
         <View style={styles.itemsRow}>
           {order.items[0]?.product_image_url ? (
             <Image
+resizeMethod="resize"
               source={{ uri: order.items[0].product_image_url }}
               style={styles.thumb}
             />
