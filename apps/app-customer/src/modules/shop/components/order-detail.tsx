@@ -24,12 +24,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useOrder } from '../hooks/use-shop'
 import { shopService } from '../services/shop.service'
 import { useCheckout } from '../hooks/use-checkout'
+import { journey } from '../lib/order-journey'
+import type { OrderEvent } from '../types'
 import { useOrderTracking } from '../hooks/use-order-tracking'
 import { TrackingMap } from './tracking-map'
 
 /** Statuses where a rider is actually en route and worth opening a live WS connection for. */
 const TRACKABLE_STATUSES = new Set([
-  'READY_FOR_PICKUP', 'PICKED_UP', 'IN_TRANSIT_TO_HUB', 'AT_HUB',
+  'READY_FOR_PICKUP', 'PICKED_UP', 'IN_TRANSIT_TO_HUB', 'ARRIVED_AT_HUB', 'AT_HUB',
   'QA_IN_PROGRESS', 'QA_PASSED', 'QA_FAILED', 'VENDOR_REMEDIATION', 'OUT_FOR_DELIVERY',
 ])
 
@@ -37,48 +39,14 @@ function formatEta(seconds: number): string {
   return `${Math.max(1, Math.round(seconds / 60))} min`
 }
 
-/** The buyer-visible lifecycle, collapsed to what a customer actually cares about. */
-const JOURNEY = [
-  { key: 'PAID', label: 'Order placed' },
-  { key: 'PREPARING', label: 'Being prepared' },
-  { key: 'OUT_FOR_DELIVERY', label: 'Out for delivery' },
-  { key: 'DELIVERED', label: 'Delivered' },
-] as const
-
-function journeyIndex(status: string): number {
-  if (status === 'PENDING') return -1
-  if (status === 'PAID') return 0
-  if (['VENDOR_ACCEPTED', 'PREPARING'].includes(status)) return 1
-  if (
-    [
-      'READY_FOR_PICKUP',
-      'PICKED_UP',
-      'IN_TRANSIT_TO_HUB',
-      'AT_HUB',
-      'QA_IN_PROGRESS',
-      'QA_PASSED',
-      'QA_FAILED',
-      'VENDOR_REMEDIATION',
-      'OUT_FOR_DELIVERY',
-    ].includes(status)
-  )
-    return 2
-  if (['DELIVERED', 'PAYMENT_RELEASE_PENDING', 'PAYMENT_RELEASED', 'COMPLETED'].includes(status))
-    return 3
-  return -1
-}
-
-function Journey({ status }: { status: string }) {
+function Journey({ status, events }: { status: string; events?: OrderEvent[] }) {
   const { colors } = useTheme()
-  const current = journeyIndex(status)
-  const halted = ['VENDOR_REJECTED', 'CANCELLED', 'FAILED_DELIVERY'].includes(status)
+  const { steps, current, halted } = journey(status, events)
 
   if (halted) {
     return (
       <View style={[styles.halted, { backgroundColor: colors.destructiveMuted }]}>
-        <Text style={[styles.haltedText, { color: colors.destructive }]}>
-          This order will not continue — {statusLabel(status).toLowerCase()}.
-        </Text>
+        <Text style={[styles.haltedText, { color: colors.destructive }]}>{halted}</Text>
       </View>
     )
   }
@@ -93,37 +61,34 @@ function Journey({ status }: { status: string }) {
 
   return (
     <View>
-      {JOURNEY.map((step, i) => {
-        const done = i <= current
+      {steps.map((step, i) => {
         const isCurrent = i === current
         return (
-          <View key={step.key} style={styles.journeyRow}>
+          <View key={step.label} style={styles.journeyRow}>
             <View style={styles.journeyRail}>
-              <View
-                style={[styles.journeyDot, { backgroundColor: done ? colors.primary : colors.border }]}
-              >
-                {done ? <CheckCircle2 size={11} color={colors.primaryForeground} /> : null}
+              <View style={[styles.journeyDot, { backgroundColor: step.done ? colors.primary : colors.border }]}>
+                {step.done ? <CheckCircle2 size={11} color={colors.primaryForeground} /> : null}
               </View>
-              {i < JOURNEY.length - 1 ? (
-                <View
-                  style={[
-                    styles.journeyLine,
-                    { backgroundColor: current > i ? colors.primary : colors.border },
-                  ]}
-                />
+              {i < steps.length - 1 ? (
+                <View style={[styles.journeyLine, { backgroundColor: current > i ? colors.primary : colors.border }]} />
               ) : null}
             </View>
-            <Text
-              style={[
-                styles.journeyLabel,
-                {
-                  color: isCurrent ? colors.foreground : done ? colors.mutedForeground : colors.subtleForeground,
-                  fontFamily: isCurrent ? fonts.sansSemiBold : fonts.sans,
-                },
-              ]}
-            >
-              {step.label}
-            </Text>
+            <View style={styles.journeyText}>
+              <Text
+                style={[
+                  styles.journeyLabel,
+                  {
+                    color: isCurrent ? colors.foreground : step.done ? colors.mutedForeground : colors.subtleForeground,
+                    fontFamily: isCurrent ? fonts.sansSemiBold : fonts.sans,
+                  },
+                ]}
+              >
+                {step.label}
+              </Text>
+              {step.at ? (
+                <Text style={[styles.updated, { color: colors.subtleForeground }]}>{formatDateTime(step.at)}</Text>
+              ) : null}
+            </View>
           </View>
         )
       })}
@@ -202,8 +167,11 @@ export function OrderDetail({ orderId }: { orderId: string }) {
           <Badge label={statusLabel(order.status)} bg={colors.primaryMuted} fg={colors.primary} />
         </View>
         <Text style={[styles.updated, { color: colors.subtleForeground }]}>
-          Placed {formatDateTime(order.created_at)}
+          Placed {formatDateTime(order.created_at)} · Last updated {formatDateTime(order.updated_at)}
         </Text>
+        {order.vendor_name ? (
+          <Text style={[styles.addressText, { color: colors.foreground }]}>From {order.vendor_name}</Text>
+        ) : null}
       </Card>
 
       {order.delivery_code ? (
@@ -253,7 +221,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
           <CheckCircle2 size={16} color={colors.primary} />
           <Text style={[styles.blockTitle, { color: colors.foreground }]}>Progress</Text>
         </View>
-        <Journey status={order.status} />
+        <Journey status={order.status} events={order.events} />
       </Card>
 
       {tracking.rider && (
@@ -326,6 +294,12 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             <Text style={[styles.blockTitle, { color: colors.foreground }]}>Delivering to</Text>
           </View>
           <Text style={[styles.addressText, { color: colors.foreground }]}>{address}</Text>
+          {order.delivery_address.phone ? (
+            <Text style={[styles.addressText, { color: colors.mutedForeground }]}>{order.delivery_address.phone}</Text>
+          ) : null}
+          {order.delivery_address.notes ? (
+            <Text style={[styles.payBody, { color: colors.mutedForeground }]}>Note: {order.delivery_address.notes}</Text>
+          ) : null}
         </Card>
       ) : null}
 
@@ -362,9 +336,14 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 {item.quantity}×
               </Text>
             </View>
-            <Text style={[styles.itemName, { color: colors.foreground }]} numberOfLines={2}>
-              {item.product_name}
-            </Text>
+            <View style={styles.itemName}>
+              <Text style={[styles.itemTitle, { color: colors.foreground }]} numberOfLines={2}>
+                {item.product_name}
+              </Text>
+              <Text style={[styles.updated, { color: colors.subtleForeground }]}>
+                {formatKobo(item.price_kobo)} each
+              </Text>
+            </View>
             <Text style={[styles.itemPrice, { color: colors.mutedForeground }]}>
               {formatKobo(item.subtotal_kobo)}
             </Text>
@@ -418,8 +397,9 @@ const styles = StyleSheet.create({
   journeyRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
   journeyRail: { alignItems: 'center', width: 18 },
   journeyDot: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  journeyLine: { width: 2, height: 22 },
-  journeyLabel: { fontSize: 14, lineHeight: 18, paddingBottom: 22, flex: 1 },
+  journeyLine: { width: 2, height: 28 },
+  journeyText: { flex: 1, paddingBottom: 14, gap: 1 },
+  journeyLabel: { fontSize: 14, lineHeight: 18 },
   halted: { padding: spacing.md, borderRadius: radius.md },
   haltedText: { fontFamily: fonts.sansMedium, fontSize: 13.5, lineHeight: 19 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
@@ -428,7 +408,8 @@ const styles = StyleSheet.create({
   itemThumbEmpty: { alignItems: 'center', justifyContent: 'center', borderWidth: 0 },
   qty: { paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.sm, minWidth: 34, alignItems: 'center' },
   qtyText: { fontFamily: fonts.sansSemiBold, fontSize: 12 },
-  itemName: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 14, lineHeight: 19 },
+  itemName: { flex: 1, gap: 2 },
+  itemTitle: { fontFamily: fonts.sansMedium, fontSize: 14, lineHeight: 19 },
   itemPrice: { fontFamily: fonts.sansSemiBold, fontSize: 13.5 },
   totalRow: {
     flexDirection: 'row',
