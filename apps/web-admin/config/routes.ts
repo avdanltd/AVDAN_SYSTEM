@@ -7,6 +7,7 @@ export const ROUTES = {
   user: (id: string) => `/users/${id}`,
 
   orders: '/orders',
+  activeOrders: '/orders/active',
   order: (id: string) => `/orders/${id}`,
 
   categories: '/categories',
@@ -24,6 +25,10 @@ export const ROUTES = {
   reviews: '/reviews',
   finance: '/finance',
   dispatch: '/dispatch',
+  onlineRiders: '/riders',
+  rider: (id: string) => `/riders/${id}`,
+  revenue: '/revenue',
+  gmv: '/gmv',
   hubs: '/hubs',
   analytics: '/analytics',
   config: '/config',

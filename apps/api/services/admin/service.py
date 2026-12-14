@@ -654,11 +654,17 @@ class AdminService:
         search: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
+        active: bool = False,
     ) -> tuple[list[Order], int]:
         query = select(Order)
         count_query = select(func.count()).select_from(Order)
 
         extra = self._ordered_between(date_from, date_to)
+        if active:
+            # The dashboard's "Active Orders" number: every order that has not reached an end state.
+            from services.analytics.service import _TERMINAL_STATES
+
+            extra.append(Order.status.not_in(list(_TERMINAL_STATES)))
         if search and search.strip():
             term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             extra.append(cast(Order.id, String).ilike(f"{term}%", escape="\\"))
