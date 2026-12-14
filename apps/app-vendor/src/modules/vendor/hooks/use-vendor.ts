@@ -166,6 +166,32 @@ export function useUpdateProduct(productId: string, onDone?: () => void) {
   })
 }
 
+export function useUpdateStock() {
+  const invalidate = useCatalogInvalidation()
+  return useMutation({
+    mutationFn: ({ productId, ...stock }: { productId: string; stock_qty?: number; size_stock?: Record<string, number> }) =>
+      vendorService.updateStock(productId, stock),
+    onSuccess: async () => {
+      await invalidate()
+      toast.success('Stock updated')
+    },
+    onError: (e: Error) => toast.error('Could not update stock', e.message),
+  })
+}
+
+export function useUpdatePrice() {
+  const invalidate = useCatalogInvalidation()
+  return useMutation({
+    mutationFn: ({ productId, price_kobo }: { productId: string; price_kobo: number }) =>
+      vendorService.updateProduct(productId, { price_kobo }),
+    onSuccess: async () => {
+      await invalidate()
+      toast.success('Price sent to AVDAN for review')
+    },
+    onError: (e: Error) => toast.error('Could not update price', e.message),
+  })
+}
+
 export function useDeleteProduct(onDone?: () => void) {
   const invalidate = useCatalogInvalidation()
   return useMutation({

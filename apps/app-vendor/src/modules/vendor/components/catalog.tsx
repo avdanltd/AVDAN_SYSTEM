@@ -158,6 +158,13 @@ export function Catalog() {
           />
         </View>
         <Button
+          label="Inventory"
+          variant="outline"
+          onPress={() => router.push('/catalog/inventory')}
+          fullWidth={false}
+          size="sm"
+        />
+        <Button
           label="Add"
           icon={<PackagePlus size={16} color={colors.primaryForeground} />}
           onPress={() => router.push('/catalog/new')}

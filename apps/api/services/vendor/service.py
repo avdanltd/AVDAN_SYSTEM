@@ -14,6 +14,7 @@ from services.vendor.models import Business, Product, Vendor
 from services.vendor.schemas import (
     CreateProductRequest,
     UpdateProductRequest,
+    UpdateProductStockRequest,
     UpdateVendorProfileRequest,
 )
 
@@ -67,14 +68,14 @@ class VendorService:
             select(Product)
             .join(Vendor, Product.vendor_id == Vendor.id)
             .outerjoin(Category, Product.category_id == Category.id)
-            .where(Product.available.is_(True), Product.approval_status == "APPROVED", Vendor.status == "active")
+            .where(Product.available.is_(True), Product.stock_qty > 0, Product.approval_status == "APPROVED", Vendor.status == "active")
             .options(selectinload(Product.vendor), selectinload(Product.category))
         )
         cq = (
             select(func.count())
             .select_from(Product)
             .join(Vendor, Product.vendor_id == Vendor.id)
-            .where(Product.available.is_(True), Product.approval_status == "APPROVED", Vendor.status == "active")
+            .where(Product.available.is_(True), Product.stock_qty > 0, Product.approval_status == "APPROVED", Vendor.status == "active")
         )
 
         if category_id:
@@ -142,6 +143,7 @@ class VendorService:
             .where(
                 Product.id == uuid.UUID(product_id),
                 Product.available.is_(True),
+                Product.stock_qty > 0,
                 Product.approval_status == "APPROVED",
             )
             .options(selectinload(Product.vendor), selectinload(Product.category))
@@ -157,6 +159,7 @@ class VendorService:
                 Product.vendor_id == product.vendor_id,
                 Product.id != product.id,
                 Product.available.is_(True),
+                Product.stock_qty > 0,
                 Product.approval_status == "APPROVED",
             )
             .options(selectinload(Product.vendor), selectinload(Product.category))
@@ -468,6 +471,41 @@ class VendorService:
         product = await self._get_product_for_user(user_id, product_id)
         product.available = available
         return product
+
+    async def set_product_stock(
+        self, user_id: str, product_id: str, data: UpdateProductStockRequest
+    ) -> Product:
+        """Stock only: it is the vendor's to change and never sends a product back to review
+        (or resubmits a rejected one)."""
+        product = await self._get_product_for_user(user_id, product_id)
+        if data.size_stock is not None:
+            if not product.sizes:
+                raise ValidationException("This product has no sizes. Set its stock instead.")
+            if not data.size_stock:
+                raise ValidationException("Give the stock for at least one size.")
+            product.set_size_stock(data.size_stock)
+        elif data.stock_qty is not None:
+            if product.size_stock:
+                raise ValidationException("Set the stock for each size of this product.")
+            product.stock_qty = data.stock_qty
+        return product
+
+    async def units_sold(self, vendor_id: uuid.UUID) -> dict[uuid.UUID, int]:
+        """Units per product on orders that were paid for and not called off."""
+        from services.orders.models import Order, OrderItem
+        from services.orders.state_machine import OrderStatus
+
+        called_off = [
+            OrderStatus.PENDING, OrderStatus.CANCELLED,
+            OrderStatus.VENDOR_REJECTED, OrderStatus.REFUND_INITIATED,
+        ]
+        rows = await self.db.execute(
+            select(OrderItem.product_id, func.sum(OrderItem.quantity))
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.vendor_id == vendor_id, Order.status.not_in(called_off))
+            .group_by(OrderItem.product_id)
+        )
+        return {product_id: int(total) for product_id, total in rows.all()}
 
     # ── Payout account ────────────────────────────────────────────────────────
 

@@ -39,6 +39,7 @@ class SearchService:
                 FROM products p
                 JOIN vendors v ON p.vendor_id = v.id
                 WHERE p.available = true
+                  AND p.stock_qty > 0
                   AND p.approval_status = 'APPROVED'
                   AND v.status = 'active'
                   AND p.embedding IS NOT NULL
@@ -109,6 +110,7 @@ class SearchService:
             .join(Vendor, Product.vendor_id == Vendor.id)
             .where(
                 Product.available.is_(True),
+                Product.stock_qty > 0,
                 Product.approval_status == "APPROVED",
                 Vendor.status == "active",
                 or_(Product.name.ilike(pattern), Product.description.ilike(pattern)),

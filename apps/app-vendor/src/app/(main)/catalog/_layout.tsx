@@ -14,6 +14,7 @@ export default function CatalogLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
+      <Stack.Screen name="inventory" options={{ title: 'Inventory' }} />
       <Stack.Screen name="new" options={{ title: 'Add Product' }} />
       <Stack.Screen name="[id]" options={{ title: 'Edit Product' }} />
     </Stack>
