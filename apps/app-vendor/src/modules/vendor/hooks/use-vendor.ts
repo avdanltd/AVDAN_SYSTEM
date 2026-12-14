@@ -34,6 +34,14 @@ export function useSetStoreOpen() {
   })
 }
 
+export function useCategoryCommissions() {
+  return useQuery({
+    queryKey: ['categories', 'commissions'],
+    queryFn: () => vendorService.getCommissions(),
+    staleTime: 60_000,
+  })
+}
+
 export function useCategories() {
   return useQuery({
     queryKey: ['categories'],
