@@ -30,6 +30,8 @@ class AdminProductResponse(BaseModel):
     discount_value: int | None
     # price_kobo - vendor_price_kobo: the platform's gain per unit sold.
     markup_kobo: int
+    pricing_model: str = "MARKUP"
+    commission_percent: int | None = None  # commission products only
     # Extra delivery charge per unit (0 = none), on top of the normal delivery fee.
     special_delivery_fee_kobo: int = 0
     created_at: str

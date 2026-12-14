@@ -497,6 +497,8 @@ def _admin_product_response(p: object) -> AdminProductResponse:
         discount_type=product.discount_type,
         discount_value=product.discount_value,
         markup_kobo=product.price_kobo - product.vendor_price_kobo,
+        pricing_model=product.pricing_model,
+        commission_percent=product.commission_percent,
         special_delivery_fee_kobo=product.special_delivery_fee_kobo,
         created_at=product.created_at.isoformat(),
     )

@@ -4,8 +4,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from core.dependencies import require_role
 from core.sizes import size_type
-from services.categories.schemas import CategoryCreate, CategoryResponse, CategoryUpdate
+from services.categories.schemas import (
+    CategoryCommission,
+    CategoryCreate,
+    CategoryResponse,
+    CategoryUpdate,
+)
 from services.categories.service import CategoryService
+from services.vendor.pricing import default_rate
 
 router = APIRouter()
 
@@ -34,6 +40,22 @@ async def list_categories(db: AsyncSession = Depends(get_db)) -> list[CategoryRe
     cats = await svc.list_categories(active_only=True)
     names = {c.id: c.name for c in cats}
     return [_out(c, names.get(c.parent_id)) for c in cats]
+
+
+@router.get("/commissions", response_model=list[CategoryCommission],
+            dependencies=[Depends(require_role("admin", "support", "vendor"))])
+async def list_commissions(db: AsyncSession = Depends(get_db)) -> list[CategoryCommission]:
+    """AVDAN's commission per category. Not part of the public list: customers have no use for it."""
+    cats = await CategoryService(db).list_categories(active_only=False)
+    by_id = {c.id: c for c in cats}
+    fallback = await default_rate(db)
+    out = []
+    for c in cats:
+        parent = by_id.get(c.parent_id) if c.parent_id else None
+        inherited = parent.commission_percent if parent is not None else None
+        percent = next((p for p in (c.commission_percent, inherited) if p is not None), fallback)
+        out.append(CategoryCommission(category_id=str(c.id), own_percent=c.commission_percent, percent=percent))
+    return out
 
 
 # ── Admin ─────────────────────────────────────────────────────────────────────

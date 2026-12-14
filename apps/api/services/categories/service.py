@@ -42,6 +42,7 @@ class CategoryService:
             description=data.description,
             icon=data.icon,
             sort_order=data.sort_order,
+            commission_percent=data.commission_percent,
         )
         self.db.add(cat)
         await self.db.flush()
@@ -69,6 +70,8 @@ class CategoryService:
             cat.icon = data.icon
         if data.sort_order is not None:
             cat.sort_order = data.sort_order
+        if "commission_percent" in data.model_fields_set:
+            cat.commission_percent = data.commission_percent
         if data.active is not None:
             cat.active = data.active
         if data.parent_id is not None:
