@@ -18,6 +18,8 @@ export interface AdminProduct {
   discount_type: 'FIXED' | 'PERCENT' | null
   discount_value: number | null
   markup_kobo: number
+  pricing_model?: 'MARKUP' | 'COMMISSION'
+  commission_percent?: number | null
   /** Extra delivery charge per unit, on top of the normal delivery fee (0 = none). */
   special_delivery_fee_kobo: number
   created_at: string

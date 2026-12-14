@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/api-client'
-import type { Product, VendorProfile } from '../types'
+import type { CategoryCommission, Product, VendorProfile } from '../types'
 
 // Mirrors CreateProductRequest/UpdateProductRequest in services/vendor/schemas.py — both accept
 // category_id and image_urls; category_id is required by the form (product-form.tsx) and was
@@ -11,6 +11,7 @@ export interface CreateProductPayload {
   stock_qty: number
   available: boolean
   category_id?: string
+  pricing_model?: 'MARKUP' | 'COMMISSION'
   image_urls?: string[]
   size_stock?: Record<string, number>
 }
@@ -22,11 +23,14 @@ export interface UpdateProductPayload {
   stock_qty?: number
   available?: boolean
   category_id?: string
+  pricing_model?: 'MARKUP' | 'COMMISSION'
   image_urls?: string[]
   size_stock?: Record<string, number>
 }
 
 export const catalogService = {
+  getCommissions: () => apiClient.get<CategoryCommission[]>('/categories/commissions'),
+
   getVendorProfile: () => apiClient.get<VendorProfile>('/vendors/me'),
 
   createProduct: (data: CreateProductPayload) =>

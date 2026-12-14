@@ -1542,6 +1542,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/categories/commissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Commissions
+         * @description AVDAN's commission per category. Not part of the public list: customers have no use for it.
+         */
+        get: operations["list_commissions_categories_commissions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/categories/{category_id}": {
         parameters: {
             query?: never;
@@ -3010,6 +3030,13 @@ export interface components {
             /** Markup Kobo */
             markup_kobo: number;
             /**
+             * Pricing Model
+             * @default MARKUP
+             */
+            pricing_model: string;
+            /** Commission Percent */
+            commission_percent?: number | null;
+            /**
              * Special Delivery Fee Kobo
              * @default 0
              */
@@ -3454,6 +3481,15 @@ export interface components {
             /** Branches */
             branches: components["schemas"]["BusinessBranchSummary"][];
         };
+        /** CategoryCommission */
+        CategoryCommission: {
+            /** Category Id */
+            category_id: string;
+            /** Own Percent */
+            own_percent: number | null;
+            /** Percent */
+            percent: number;
+        };
         /** CategoryCreate */
         CategoryCreate: {
             /** Name */
@@ -3471,6 +3507,8 @@ export interface components {
              * @default 0
              */
             sort_order: number;
+            /** Commission Percent */
+            commission_percent?: number | null;
         };
         /** CategoryResponse */
         CategoryResponse: {
@@ -3509,6 +3547,8 @@ export interface components {
             active?: boolean | null;
             /** Parent Id */
             parent_id?: string | null;
+            /** Commission Percent */
+            commission_percent?: number | null;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -3564,6 +3604,12 @@ export interface components {
             image_urls?: string[];
             /** Category Id */
             category_id?: string | null;
+            /**
+             * Pricing Model
+             * @default MARKUP
+             * @enum {string}
+             */
+            pricing_model: "MARKUP" | "COMMISSION";
             /** Size Stock */
             size_stock?: {
                 [key: string]: number;
@@ -4680,6 +4726,15 @@ export interface components {
             size_stock: {
                 [key: string]: number;
             };
+            /**
+             * Pricing Model
+             * @default MARKUP
+             */
+            pricing_model: string;
+            /** Commission Percent */
+            commission_percent?: number | null;
+            /** Vendor Earning Kobo */
+            vendor_earning_kobo?: number | null;
         };
         /** ProductReviewInput */
         ProductReviewInput: {
@@ -5166,6 +5221,8 @@ export interface components {
             image_urls?: string[] | null;
             /** Category Id */
             category_id?: string | null;
+            /** Pricing Model */
+            pricing_model?: ("MARKUP" | "COMMISSION") | null;
             /** Size Stock */
             size_stock?: {
                 [key: string]: number;
@@ -9044,6 +9101,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_commissions_categories_commissions_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryCommission"][];
                 };
             };
             /** @description Validation Error */

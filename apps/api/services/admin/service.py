@@ -13,6 +13,7 @@ from services.analytics.audit import record_audit
 from services.auth.models import User
 from services.orders.models import Order, OrderEvent
 from services.vendor.models import Product, Vendor
+from services.vendor.pricing import COMMISSION, apply_commission, selling_price
 
 _LAGOS = "Africa/Lagos"
 
@@ -433,6 +434,8 @@ class AdminService:
         else:
             product.category_id = None
             product.category = None
+        if product.pricing_model == COMMISSION and str(product.category_id or "") != (before or ""):
+            await apply_commission(self.db, product, selling_price(product))
         return product, before
 
     async def approve_product(
@@ -448,6 +451,11 @@ class AdminService:
         vendor is always paid their own price, so the discounted price can never fall below it:
         a discount only eats into the platform's markup."""
         product = await self._get_product(product_id)
+        if product.pricing_model == COMMISSION and price_kobo != selling_price(product):
+            raise ValidationException(
+                "This product is on commission, so the shown price is the vendor's selling price of "
+                f"₦{selling_price(product) / 100:,.2f}. Add a discount to lower what customers pay."
+            )
         if price_kobo < product.vendor_price_kobo:
             raise ValidationException(
                 f"The shown price can't be below the vendor's price of ₦{product.vendor_price_kobo / 100:,.2f}."

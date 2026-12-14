@@ -29,6 +29,11 @@ class ProductResponse(BaseModel):
     sizes: list[str] = []
     # Units left per size; empty when the product shares one stock figure.
     size_stock: dict[str, int] = {}
+    # Vendor's own view only. On commission, price_kobo is the selling price they entered and
+    # vendor_earning_kobo what is left after AVDAN's percent.
+    pricing_model: str = "MARKUP"
+    commission_percent: int | None = None
+    vendor_earning_kobo: int | None = None
 
     model_config = {"from_attributes": True}
 
@@ -87,6 +92,7 @@ class CreateProductRequest(BaseModel):
     stock_qty: int = Field(default=0, ge=0)
     image_urls: list[str] = Field(default_factory=list)
     category_id: str | None = None
+    pricing_model: Literal["MARKUP", "COMMISSION"] = "MARKUP"
     # Units per size for footwear and clothing. When given, stock_qty is their sum.
     size_stock: dict[str, int] = Field(default_factory=dict)
 
@@ -103,6 +109,7 @@ class UpdateProductRequest(BaseModel):
     stock_qty: int | None = Field(default=None, ge=0)
     image_urls: list[str] | None = None
     category_id: str | None = None
+    pricing_model: Literal["MARKUP", "COMMISSION"] | None = None
     # Null leaves sizes alone; {} removes them (stock_qty applies again).
     size_stock: dict[str, int] | None = None
 

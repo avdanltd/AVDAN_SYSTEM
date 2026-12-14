@@ -7,6 +7,11 @@ export const categoryCreateSchema = z.object({
   /** 'none' = top-level. */
   parent_id: z.string().default('none'),
   sort_order: z.coerce.number().int().min(0).default(0),
+  /** Empty = inherit. */
+  commission_percent: z
+    .string()
+    .refine((v) => v === '' || (/^\d+$/.test(v) && Number(v) <= 90), 'A whole number from 0 to 90')
+    .default(''),
 })
 
 export const categoryUpdateSchema = categoryCreateSchema.extend({
