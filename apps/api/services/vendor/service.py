@@ -18,6 +18,7 @@ from services.vendor.schemas import (
     UpdateVendorProfileRequest,
 )
 
+from workers.tasks.images import queue_shrink
 from services.vendor.pricing import COMMISSION, MARKUP, apply_commission, selling_price
 
 class VendorService:
@@ -346,6 +347,8 @@ class VendorService:
 
         if data.logo_url is not None:
             vendor.logo_url = data.logo_url or None  # an empty string removes the logo
+            if vendor.logo_url:
+                queue_shrink([vendor.logo_url])
 
         # Structured fields (street, town/city, state, LGA, landmark) win; the single free-text
         # `address` is still accepted from older app versions.
@@ -395,6 +398,8 @@ class VendorService:
             generate_product_embedding.delay(str(product.id))
         except Exception:
             pass
+        if data.image_urls:
+            queue_shrink(data.image_urls)
         # Re-select with `category` loaded — a newly added instance has no relationship
         # populated, and the serializer touching it would trigger an async lazy load.
         return await self._load_product_with_category(product.id)
@@ -459,6 +464,8 @@ class VendorService:
             generate_product_embedding.delay(str(product.id))
         except Exception:
             pass
+        if data.image_urls:
+            queue_shrink(data.image_urls)
         return product
 
     async def delete_product(self, user_id: str, product_id: str) -> None:

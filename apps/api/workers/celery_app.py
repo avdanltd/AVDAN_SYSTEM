@@ -18,6 +18,7 @@ celery_app = Celery(
         "workers.tasks.notifications",
         "workers.tasks.cleanup",
         "workers.tasks.embeddings",
+        "workers.tasks.images",
     ],
 )
 

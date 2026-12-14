@@ -88,7 +88,7 @@ export function ImagePickerField({ value, onChange }: Props) {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
           {value.map((url, i) => (
             <View key={url} style={styles.thumbWrap}>
-              <Image source={{ uri: url }} style={[styles.thumb, { borderColor: colors.border }]} />
+              <Image source={{ uri: url }} resizeMethod="resize" style={[styles.thumb, { borderColor: colors.border }]} />
 
               {i === 0 ? (
                 <View style={[styles.primaryTag, { backgroundColor: colors.primary }]}>

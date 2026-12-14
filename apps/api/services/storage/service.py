@@ -85,6 +85,15 @@ def public_url_for(key: str) -> str:
     return f"{settings.r2_public_base_url.rstrip('/')}/{key.lstrip('/')}"
 
 
+def key_for_url(url: str) -> str | None:
+    """The object key behind one of our public photo URLs; None for anything else."""
+    base = settings.r2_public_base_url.rstrip("/") + "/"
+    if not url.startswith(base):
+        return None
+    key = url[len(base):]
+    return key if key.split("/", 1)[0] in PUBLIC_PREFIXES else None
+
+
 def build_key(prefix: UploadPrefix, content_type: str, scope_id: str | None = None) -> str:
     """
     Server-chosen object key. The client never supplies one — otherwise it could overwrite
@@ -179,6 +188,27 @@ class StorageService:
                 ContentType=content_type,
             )
         return key
+
+    async def get_object(self, key: str) -> bytes:
+        _require_enabled()
+        session = aioboto3.Session()
+        async with session.client("s3", **_session_kwargs()) as s3:
+            response = await s3.get_object(Bucket=settings.r2_bucket, Key=key)
+            async with response["Body"] as stream:
+                return await stream.read()
+
+    async def replace_object(self, key: str, body: bytes, content_type: str) -> None:
+        """Overwrite a photo under its own key, after keeping the original once."""
+        _require_enabled()
+        backup = f"originals/{key}"
+        keep = not await self.object_exists(backup)
+        session = aioboto3.Session()
+        async with session.client("s3", **_session_kwargs()) as s3:
+            if keep:
+                await s3.copy_object(
+                    Bucket=settings.r2_bucket, Key=backup, CopySource={"Bucket": settings.r2_bucket, "Key": key}
+                )
+            await s3.put_object(Bucket=settings.r2_bucket, Key=key, Body=body, ContentType=content_type)
 
     async def create_download_url(self, key: str) -> str:
         """Short-lived read URL for a private object. Callers must authorise first."""
