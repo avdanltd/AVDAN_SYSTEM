@@ -11,6 +11,13 @@ export function useCategories() {
   })
 }
 
+export function useCategoryCommissions() {
+  return useQuery({
+    queryKey: ['categories', 'commissions'],
+    queryFn: categoriesService.commissions,
+  })
+}
+
 export function useCreateCategory() {
   const qc = useQueryClient()
   return useMutation({

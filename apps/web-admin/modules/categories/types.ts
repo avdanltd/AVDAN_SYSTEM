@@ -10,6 +10,12 @@ export interface Category {
   active: boolean
 }
 
+export interface CategoryCommission {
+  category_id: string
+  own_percent: number | null
+  percent: number
+}
+
 export interface CategoryCreate {
   name: string
   slug?: string
@@ -17,6 +23,7 @@ export interface CategoryCreate {
   icon?: string | null
   parent_id?: string | null
   sort_order?: number
+  commission_percent?: number | null
 }
 
 export interface CategoryUpdate {
@@ -27,4 +34,6 @@ export interface CategoryUpdate {
   active?: boolean
   /** '' makes it a top-level category again. */
   parent_id?: string | null
+  /** null goes back to the parent's (or the default) rate. */
+  commission_percent?: number | null
 }

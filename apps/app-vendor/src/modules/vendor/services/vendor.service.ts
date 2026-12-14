@@ -2,6 +2,7 @@ import type { BusinessSuggestion, MyBusinessStatus, OrderStats, PaginatedRespons
 import type {
   Bank,
   Category,
+  CategoryCommission,
   PaginatedOrders,
   Product,
   VendorAnalytics,
@@ -21,6 +22,7 @@ export interface CreateProductPayload {
   image_urls: string[]
   category_id?: string | null
   size_stock?: Record<string, number>
+  pricing_model?: 'MARKUP' | 'COMMISSION'
 }
 
 export const vendorService = {
@@ -87,6 +89,7 @@ export const vendorService = {
   getMessages: () => apiClient.get<VendorMessage[]>('/vendors/me/messages'),
   sendMessage: (body: string) => apiClient.post<VendorMessage>('/vendors/me/messages', { body }),
   getCategories: () => apiClient.get<Category[]>('/categories'),
+  getCommissions: () => apiClient.get<CategoryCommission[]>('/categories/commissions'),
 
   /* ── Earnings ───────────────────────────────────────────────────────────── */
   getAnalytics: () => apiClient.get<VendorAnalytics>('/analytics/vendor'),

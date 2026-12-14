@@ -6,6 +6,10 @@ export interface Product {
   name: string
   description: string | null
   price_kobo: number
+  pricing_model?: 'MARKUP' | 'COMMISSION'
+  commission_percent?: number | null
+  /** What the vendor is paid per unit. */
+  vendor_earning_kobo?: number | null
   // PENDING until an admin approves it and sets the price customers see.
   approval_status?: 'PENDING' | 'APPROVED' | 'REJECTED'
   rejection_reason?: string | null
@@ -37,4 +41,9 @@ export interface VendorProfile {
   zone_id: string | null
   rating: number
   products: Product[]
+}
+
+export interface CategoryCommission {
+  category_id: string
+  percent: number
 }

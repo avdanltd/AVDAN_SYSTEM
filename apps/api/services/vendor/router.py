@@ -31,6 +31,8 @@ from services.vendor.schemas import (
 )
 from services.vendor.service import VendorService
 
+from services.vendor.pricing import COMMISSION, selling_price
+
 router = APIRouter()
 
 
@@ -88,8 +90,13 @@ def _product_response(product: object, public: bool = False) -> ProductResponse:
         category_name=cat.name if cat else None,
         name=p.name,
         description=p.description,
-        price_kobo=p.price_kobo if public else p.vendor_price_kobo,
+        price_kobo=p.price_kobo if public else (
+            selling_price(p) if p.pricing_model == COMMISSION else p.vendor_price_kobo
+        ),
         compare_at_price_kobo=p.compare_at_price_kobo if public else None,
+        pricing_model="MARKUP" if public else p.pricing_model,
+        commission_percent=None if public else p.commission_percent,
+        vendor_earning_kobo=None if public else p.vendor_price_kobo,
         approval_status=p.approval_status,
         rejection_reason=None if public else p.rejection_reason,
         special_delivery_fee_kobo=p.special_delivery_fee_kobo,

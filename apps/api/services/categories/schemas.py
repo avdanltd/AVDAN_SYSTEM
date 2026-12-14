@@ -33,6 +33,7 @@ class CategoryCreate(BaseModel):
     icon: str | None = Field(default=None, max_length=50)
     parent_id: str | None = None
     sort_order: int = Field(default=0, ge=0)
+    commission_percent: int | None = Field(default=None, ge=0, le=90)
 
     @field_validator("slug", mode="before")
     @classmethod
@@ -51,3 +52,11 @@ class CategoryUpdate(BaseModel):
     active: bool | None = None
     # "" clears the parent (makes it top-level again).
     parent_id: str | None = None
+    # Sent as null to go back to inheriting; left out to leave it alone.
+    commission_percent: int | None = Field(default=None, ge=0, le=90)
+
+
+class CategoryCommission(BaseModel):
+    category_id: str
+    own_percent: int | None  # set on this category itself
+    percent: int  # what applies: own, else the parent's, else the platform default

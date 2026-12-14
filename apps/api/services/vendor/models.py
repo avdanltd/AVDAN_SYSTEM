@@ -112,6 +112,10 @@ class Product(BaseModel):
     # compare_at_price_kobo the original shown price (null = no discount). discount_type is
     # FIXED (value in kobo) or PERCENT (value is a whole percent), kept so admin can edit it.
     compare_at_price_kobo: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # MARKUP or COMMISSION (services/vendor/pricing.py). The percent is the category's rate when
+    # the product was last priced, so changing a category's rate never alters earlier products.
+    pricing_model: Mapped[str] = mapped_column(String(12), nullable=False, default="MARKUP", server_default="MARKUP")
+    commission_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
     discount_type: Mapped[str | None] = mapped_column(String(8), nullable=True)
     discount_value: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # PENDING (awaiting admin) | APPROVED (live) | REJECTED. Only APPROVED products are public.

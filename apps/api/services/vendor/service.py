@@ -17,6 +17,7 @@ from services.vendor.schemas import (
     UpdateVendorProfileRequest,
 )
 
+from services.vendor.pricing import COMMISSION, MARKUP, apply_commission, selling_price
 
 class VendorService:
     def __init__(self, db: AsyncSession) -> None:
@@ -381,6 +382,8 @@ class VendorService:
         )
         if data.size_stock:
             product.set_size_stock(data.size_stock)
+        if data.pricing_model == COMMISSION:
+            await apply_commission(self.db, product, data.price_kobo)
         self.db.add(product)
         await self.db.flush()
         # Enqueue embedding generation
@@ -412,7 +415,24 @@ class VendorService:
         if data.image_urls is not None and list(data.image_urls) != list(product.image_urls or []):
             product.image_urls = data.image_urls
             needs_review = True
-        if data.price_kobo is not None and data.price_kobo != product.vendor_price_kobo:
+        model = data.pricing_model or product.pricing_model or MARKUP
+        category_id = uuid.UUID(data.category_id) if data.category_id is not None else product.category_id
+        category_changed = category_id != product.category_id
+        if model == COMMISSION:
+            was_commission = product.pricing_model == COMMISSION
+            current = selling_price(product) if was_commission else None
+            selling = data.price_kobo or current or product.price_kobo
+            price_changed = not was_commission or selling != current
+            if price_changed or category_changed:
+                product.category_id = category_id
+                await apply_commission(self.db, product, selling)
+                needs_review = needs_review or price_changed
+        elif product.pricing_model == COMMISSION:
+            # Back to markup: the price they now give is what they want to receive.
+            product.pricing_model, product.commission_percent = MARKUP, None
+            product.vendor_price_kobo = data.price_kobo or product.vendor_price_kobo
+            needs_review = True
+        elif data.price_kobo is not None and data.price_kobo != product.vendor_price_kobo:
             product.vendor_price_kobo = data.price_kobo
             needs_review = True
         if needs_review or product.approval_status == "REJECTED":

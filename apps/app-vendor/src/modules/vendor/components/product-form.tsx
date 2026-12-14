@@ -15,8 +15,10 @@ import { z } from 'zod'
 
 import { categoryOptions } from '../lib/product-status'
 import { ImagePickerField } from './image-picker-field'
+import { CommissionBreakdown } from './commission-breakdown'
 import {
   useCategories,
+  useCategoryCommissions,
   useCreateProduct,
   useDeleteProduct,
   useUpdateProduct,
@@ -97,6 +99,8 @@ export function ProductForm({ productId }: Props) {
   )
   const [stock, setStock] = useState(existing ? String(existing.stock_qty) : '0')
   const [categoryId, setCategoryId] = useState(existing?.category_id ?? '')
+  const { data: commissions } = useCategoryCommissions()
+  const [model, setModel] = useState<'MARKUP' | 'COMMISSION'>(existing?.pricing_model ?? 'MARKUP')
   const [imageUrls, setImageUrls] = useState<string[]>(existing?.image_urls ?? [])
   const [sizeDraft, setSizeDraft] = useState<SizeStockDraft>(() => draftFrom(existing?.sizes, existing?.size_stock))
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -140,6 +144,16 @@ export function ProductForm({ productId }: Props) {
   const editorType = sizeType ?? (keepsSizes ? 'clothing' : null)
   const countedBySize = Boolean(editorType) && Object.keys(sizeDraft).length > 0
 
+  const priceKobo = Math.round(Number(priceNaira) * 100) || 0
+  // A product keeps the rate it was priced at until its price, category or model changes.
+  const unchanged =
+    existing?.pricing_model === 'COMMISSION' &&
+    existing.category_id === categoryId &&
+    priceKobo === existing.price_kobo
+  const percent = unchanged
+    ? existing.commission_percent
+    : commissions?.find((c) => c.category_id === categoryId)?.percent
+
   const handleSubmit = () => {
     const result = productSchema.safeParse({
       name,
@@ -171,6 +185,7 @@ export function ProductForm({ productId }: Props) {
       price_kobo: Math.round(Number(result.data.priceNaira) * 100),
       stock_qty: Number(result.data.stock),
       image_urls: imageUrls,
+      pricing_model: model,
       category_id: result.data.categoryId,
       // Moving a product out of a sized category drops its sizes; until categories load, leave them.
       size_stock: categories ? sizeStock : undefined,
@@ -229,9 +244,42 @@ export function ProductForm({ productId }: Props) {
             </View>
           </Field>
 
+          <Field label="Pricing model">
+            <View style={styles.chips}>
+              {(
+                [
+                  ['MARKUP', 'Markup: you set what you receive'],
+                  ['COMMISSION', 'Commission: you set what customers pay'],
+                ] as const
+              ).map(([value, label]) => {
+                const selected = model === value
+                return (
+                  <Pressable
+                    key={value}
+                    onPress={() => setModel(value)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: selected ? colors.primary : colors.muted,
+                        borderColor: selected ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    {selected ? <Check size={13} color={colors.primaryForeground} /> : null}
+                    <Text style={[styles.chipText, { color: selected ? colors.primaryForeground : colors.mutedForeground }]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+          </Field>
+
           <View style={styles.pairRow}>
             <View style={styles.flex1}>
-              <Field label="Your price (₦) — AVDAN sets the customer price" error={errors.priceNaira}>
+              <Field label={model === 'COMMISSION' ? 'Selling price (₦)' : 'Your price (₦): AVDAN sets the customer price'} error={errors.priceNaira}>
                 <View style={fieldStyle('priceNaira')}>
                   <TextInput
                     style={[styles.input, { color: colors.foreground }]}
@@ -264,6 +312,10 @@ export function ProductForm({ productId }: Props) {
               </Field>
             </View>
           </View>
+
+          {model === 'COMMISSION' && priceKobo > 0 ? (
+            <CommissionBreakdown priceKobo={priceKobo} percent={percent ?? null} />
+          ) : null}
 
           <Field label="Images">
             <ImagePickerField value={imageUrls} onChange={setImageUrls} />

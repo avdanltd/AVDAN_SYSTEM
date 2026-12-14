@@ -23,6 +23,8 @@ class Category(BaseModel):
         UUID(as_uuid=True), ForeignKey("categories.id", ondelete="SET NULL"), nullable=True, index=True
     )
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # AVDAN's cut on commission-priced products. Null = the parent's, else the platform default.
+    commission_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     products: Mapped[list["Product"]] = relationship("Product", back_populates="category")
