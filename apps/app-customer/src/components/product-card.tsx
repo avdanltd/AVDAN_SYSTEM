@@ -71,22 +71,26 @@ export function ProductCard({ product, width }: { product: Product; width?: numb
           </View>
 
           <View style={styles.footer}>
-            <Text style={[styles.price, { color: colors.foreground }]}>
-              {formatKobo(product.price_kobo)}
-              {product.compare_at_price_kobo ? (
-                <Text
-                  style={{ fontSize: 12, color: colors.mutedForeground, textDecorationLine: 'line-through' }}
-                >
-                  {' '}
-                  {formatKobo(product.compare_at_price_kobo)}
-                </Text>
-              ) : null}
-              {product.compare_at_price_kobo ? (
-                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.success }}>
-                  {' '}-{Math.round((1 - product.price_kobo / product.compare_at_price_kobo) * 100)}%
-                </Text>
-              ) : null}
-            </Text>
+            {/* Price and old price on their own lines, in a column that may shrink: on one
+                unshrinkable line they pushed the + button off the card and wrapped unevenly. */}
+            <View style={styles.prices}>
+              <Text style={[styles.price, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+                {formatKobo(product.price_kobo)}
+              </Text>
+              {/* Kept (empty) without a discount so every card is the same height. */}
+              <Text style={[styles.was, { color: colors.mutedForeground }]} numberOfLines={1}>
+                {product.compare_at_price_kobo ? (
+                  <>
+                    <Text style={styles.struck}>{formatKobo(product.compare_at_price_kobo)}</Text>
+                    <Text style={{ fontWeight: '700', color: colors.success }}>
+                      {' '}-{Math.round((1 - product.price_kobo / product.compare_at_price_kobo) * 100)}%
+                    </Text>
+                  </>
+                ) : (
+                  ' '
+                )}
+              </Text>
+            </View>
             {!soldOut && !storeClosed ? (
               <Pressable
                 onPress={handleAdd}
@@ -137,12 +141,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: spacing.xs,
+    gap: spacing.xs,
   },
+  prices: { flex: 1, minWidth: 0 },
+  was: { fontFamily: fonts.sans, fontSize: 12, lineHeight: 16 },
+  struck: { textDecorationLine: 'line-through' },
   price: { fontFamily: fonts.display, fontSize: 16 },
   addBtn: {
     width: 30,
     height: 30,
     borderRadius: radius.full,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
