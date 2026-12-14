@@ -66,6 +66,9 @@ export const vendorService = {
   updateProduct: (productId: string, payload: Partial<CreateProductPayload>) =>
     apiClient.patch<Product>(`/vendors/me/products/${productId}`, payload),
 
+  updateStock: (productId: string, stock: { stock_qty?: number; size_stock?: Record<string, number> }) =>
+    apiClient.patch<Product>(`/vendors/me/products/${productId}/stock`, stock),
+
   deleteProduct: (productId: string) => apiClient.delete<void>(`/vendors/me/products/${productId}`),
 
   setAvailability: (productId: string, available: boolean) =>

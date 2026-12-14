@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
-import { Dimensions, FlatList, StyleSheet } from 'react-native'
+import { ActivityIndicator, Dimensions, FlatList, StyleSheet } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { Button, Card, EmptyState, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
 import { Grid3x3 } from 'lucide-react-native'
 
 import { ProductCard } from '@/components/product-card'
-import { useCategories, useProducts } from '../hooks/use-shop'
+import { useCategories, useProductPages } from '../hooks/use-shop'
 
 const GUTTER = spacing.lg
 const GAP = spacing.md
@@ -15,8 +15,7 @@ const CARD_W = (Dimensions.get('window').width - GUTTER * 2 - GAP) / 2
 export function CategoryProducts({ categoryId }: { categoryId: string }) {
   const { colors } = useTheme()
   const router = useRouter()
-  const { data, isLoading } = useProducts({ categoryId, pageSize: 40 })
-  const products = useMemo(() => data?.items ?? [], [data])
+  const { items: products, isLoading, loadMore, loadingMore } = useProductPages({ categoryId, pageSize: 40 })
   const { data: categories } = useCategories()
   const subs = useMemo(() => (categories ?? []).filter((c) => c.parent_id === categoryId), [categories, categoryId])
 
@@ -76,6 +75,9 @@ export function CategoryProducts({ categoryId }: { categoryId: string }) {
           </ScrollView>
         ) : null
       }
+      onEndReached={loadMore}
+      onEndReachedThreshold={0.6}
+      ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.primary} /> : null}
       renderItem={({ item }) => <ProductCard product={item} width={CARD_W} />}
       ListEmptyComponent={
         <EmptyState

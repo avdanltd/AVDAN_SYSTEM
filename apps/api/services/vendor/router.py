@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +23,7 @@ from services.vendor.schemas import (
     SavePayoutAccountRequest,
     SetStoreOpenRequest,
     UpdateProductAvailabilityRequest,
+    UpdateProductStockRequest,
     UpdateProductRequest,
     UpdateVendorProfileRequest,
     VendorDetailResponse,
@@ -160,7 +163,9 @@ def _vendor_detail_response(vendor: object, public: bool = False) -> VendorDetai
         review_count=v.review_count,
         created_at=v.created_at.isoformat(),
         products=[
-            _product_response(p, public=True) for p in v.products if p.approval_status == "APPROVED"
+            _product_response(p, public=True)
+            for p in v.products
+            if p.approval_status == "APPROVED" and p.available and p.stock_qty > 0
         ]
         if public
         else [_product_response(p) for p in v.products],
@@ -304,7 +309,11 @@ async def get_my_vendor(
 ) -> VendorDetailResponse:
     svc = VendorService(db)
     vendor = await svc.get_or_create_vendor_for_user(current_user.user_id)
-    return _vendor_detail_response(vendor)
+    response = _vendor_detail_response(vendor)
+    sold = await svc.units_sold(vendor.id)
+    for product in response.products:
+        product.units_sold = sold.get(uuid.UUID(product.id), 0)
+    return response
 
 
 @router.get("/me/attention")
@@ -545,6 +554,18 @@ async def set_product_availability(
     product = await svc.set_product_availability(
         current_user.user_id, product_id, data.available
     )
+    return _product_response(product)
+
+
+@router.patch("/me/products/{product_id}/stock", response_model=ProductResponse)
+async def set_product_stock(
+    product_id: str,
+    data: UpdateProductStockRequest,
+    current_user: CurrentUser = Depends(require_role("vendor")),
+    db: AsyncSession = Depends(get_db),
+) -> ProductResponse:
+    svc = VendorService(db)
+    product = await svc.set_product_stock(current_user.user_id, product_id, data)
     return _product_response(product)
 
 

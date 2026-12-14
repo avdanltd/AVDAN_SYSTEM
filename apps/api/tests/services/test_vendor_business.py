@@ -146,9 +146,9 @@ def test_marketplace_shows_one_card_per_business_and_search_finds_all_branches()
         assert info[business.id]["count"] == 2 and set(info[business.id]["places"]) == {"Ife, Osun", "Ikeja, Lagos"}
         assert solo.business_id is None
 
-        db.add(Product(vendor_id=ife.id, name="p1", price_kobo=1, vendor_price_kobo=1, approval_status="APPROVED"))
-        db.add(Product(vendor_id=ikeja.id, name="p2", price_kobo=1, vendor_price_kobo=1, approval_status="APPROVED"))
-        db.add(Product(vendor_id=solo.id, name="p3", price_kobo=1, vendor_price_kobo=1, approval_status="APPROVED"))
+        db.add(Product(vendor_id=ife.id, name="p1", price_kobo=1, vendor_price_kobo=1, approval_status="APPROVED", stock_qty=1))
+        db.add(Product(vendor_id=ikeja.id, name="p2", price_kobo=1, vendor_price_kobo=1, approval_status="APPROVED", stock_qty=1))
+        db.add(Product(vendor_id=solo.id, name="p3", price_kobo=1, vendor_price_kobo=1, approval_status="APPROVED", stock_qty=1))
         await db.flush()
         prods, pn = await svc.list_products(1, 50, business_slug=business.slug)
         assert pn == 2 and {p.name for p in prods} == {"p1", "p2"}

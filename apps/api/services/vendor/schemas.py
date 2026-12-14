@@ -29,6 +29,7 @@ class ProductResponse(BaseModel):
     sizes: list[str] = []
     # Units left per size; empty when the product shares one stock figure.
     size_stock: dict[str, int] = {}
+    units_sold: int = 0  # filled on the vendor's own catalogue only
     # Vendor's own view only. On commission, price_kobo is the selling price they entered and
     # vendor_earning_kobo what is left after AVDAN's percent.
     pricing_model: str = "MARKUP"
@@ -121,6 +122,16 @@ class UpdateProductRequest(BaseModel):
 
 class UpdateProductAvailabilityRequest(BaseModel):
     available: bool
+
+
+class UpdateProductStockRequest(BaseModel):
+    stock_qty: int | None = Field(default=None, ge=0, le=1_000_000)
+    size_stock: dict[str, int] | None = None
+
+    @field_validator("size_stock")
+    @classmethod
+    def check_size_stock(cls, v: dict[str, int] | None) -> dict[str, int] | None:
+        return None if v is None else clean_size_stock(v)
 
 
 # ── Vendor ────────────────────────────────────────────────────────────────────

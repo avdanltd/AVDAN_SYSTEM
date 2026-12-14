@@ -15,6 +15,8 @@ export interface Product {
   rejection_reason?: string | null
   available: boolean
   stock_qty: number
+  /** Units on paid orders that were not called off. */
+  units_sold?: number
   image_urls: string[]
   sizes?: string[]
   size_stock?: Record<string, number>

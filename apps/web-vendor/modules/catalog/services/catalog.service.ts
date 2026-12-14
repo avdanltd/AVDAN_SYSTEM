@@ -28,7 +28,15 @@ export interface UpdateProductPayload {
   size_stock?: Record<string, number>
 }
 
+export interface UpdateStockPayload {
+  stock_qty?: number
+  size_stock?: Record<string, number>
+}
+
 export const catalogService = {
+  updateStock: (id: string, stock: UpdateStockPayload) =>
+    apiClient.patch<Product>(`/vendors/me/products/${id}/stock`, stock),
+
   getCommissions: () => apiClient.get<CategoryCommission[]>('/categories/commissions'),
 
   getVendorProfile: () => apiClient.get<VendorProfile>('/vendors/me'),

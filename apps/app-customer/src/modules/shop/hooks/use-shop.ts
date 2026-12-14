@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useSession } from '@avdan/mobile'
 
 import { shopService, type LocationQuery, type ProductQuery } from '../services/shop.service'
@@ -16,6 +17,27 @@ export function useProducts(query: ProductQuery = {}) {
     queryKey: ['products', query],
     queryFn: () => shopService.getProducts(query),
   })
+}
+
+/** Every matching product, a page at a time: lists call `loadMore` as they near the end. */
+export function useProductPages(query: Omit<ProductQuery, 'page'>) {
+  const q = useInfiniteQuery({
+    queryKey: ['products', 'pages', query],
+    queryFn: ({ pageParam }) => shopService.getProducts({ ...query, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.page_size < last.total ? last.page + 1 : undefined),
+  })
+  const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data])
+  return {
+    items,
+    total: q.data?.pages[0]?.total ?? 0,
+    isLoading: q.isLoading,
+    hasMore: q.hasNextPage,
+    loadingMore: q.isFetchingNextPage,
+    loadMore: () => {
+      if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage()
+    },
+  }
 }
 
 export function useProduct(id: string) {

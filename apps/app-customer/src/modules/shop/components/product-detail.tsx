@@ -85,7 +85,8 @@ export function ProductDetail({ productId }: { productId: string }) {
     }
     add(product, Math.min(wanted, available - held), size)
     toast.success('Added to cart', `${Math.min(wanted, available - held)} × ${product.name}${size ? ` (size ${size})` : ''}`)
-    router.push('/cart')
+    // Back down to the tabs, on the cart, rather than opening a second copy of them on top.
+    router.dismissTo('/cart')
   }
 
   return (

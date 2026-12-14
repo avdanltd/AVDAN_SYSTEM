@@ -14,7 +14,6 @@ export default function ProductsLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ title: 'Products' }} />
-      <Stack.Screen name="[id]/index" options={{ title: 'Product' }} />
     </Stack>
   )
 }
