@@ -11,7 +11,7 @@ const GOOGLE_SERVICES_JSON = process.env.GOOGLE_SERVICES_JSON
 const config: ExpoConfig = {
   name: 'AVDAN Vendor',
   slug: 'app-vendor',
-  owner: 'ejaycee',
+  owner: 'avdan-ltd',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
