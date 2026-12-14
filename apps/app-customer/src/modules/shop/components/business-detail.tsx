@@ -5,7 +5,7 @@ import { formatVendorLocation } from '@avdan/types'
 import { Badge, Button, Card, EmptyState, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
 
 import { ProductCard } from '@/components/product-card'
-import { useBusiness, useProducts } from '../hooks/use-shop'
+import { useBusiness, useProductPages } from '../hooks/use-shop'
 
 const GUTTER = spacing.lg
 const GAP = spacing.md
@@ -20,7 +20,7 @@ export function BusinessDetail({ slug }: { slug: string }) {
   const { colors } = useTheme()
   const router = useRouter()
   const { data: biz, isLoading, isError } = useBusiness(slug)
-  const { data: products } = useProducts({ businessSlug: slug, pageSize: 20 })
+  const products = useProductPages({ businessSlug: slug, pageSize: 20 })
 
   if (isLoading) {
     return (
@@ -99,7 +99,7 @@ export function BusinessDetail({ slug }: { slug: string }) {
       })}
 
       <Text style={[styles.section, { color: colors.foreground }]}>Products from all branches</Text>
-      {!products || products.items.length === 0 ? (
+      {products.items.length === 0 ? (
         <Text style={[styles.sub, { color: colors.mutedForeground }]}>These branches haven&apos;t listed anything yet.</Text>
       ) : (
         <View style={styles.grid}>
@@ -108,6 +108,9 @@ export function BusinessDetail({ slug }: { slug: string }) {
           ))}
         </View>
       )}
+      {products.hasMore ? (
+        <Button label="Show more products" variant="outline" onPress={products.loadMore} loading={products.loadingMore} />
+      ) : null}
     </ScrollView>
   )
 }

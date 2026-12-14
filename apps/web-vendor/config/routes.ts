@@ -10,6 +10,8 @@ export const ROUTES = {
   product: (id: string) => `/products/${id}`,
   newProduct: '/products/new',
 
+  inventory: '/inventory',
+
   earnings: '/earnings',
   profile: '/profile',
   notifications: '/notifications',

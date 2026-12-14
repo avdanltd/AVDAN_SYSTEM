@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
-import { Dimensions, FlatList, StyleSheet } from 'react-native'
+import { useState } from 'react'
+import { ActivityIndicator, Dimensions, FlatList, StyleSheet } from 'react-native'
 import { Card, EmptyState, Skeleton, spacing, useTheme } from '@avdan/mobile'
 import { ShoppingBag } from 'lucide-react-native'
 
 import { ProductCard } from '@/components/product-card'
-import { useProducts } from '../hooks/use-shop'
+import { useProductPages } from '../hooks/use-shop'
 import { LocationFilter, type LocationValue } from './location-filter'
 
 const GUTTER = spacing.lg
@@ -15,7 +15,7 @@ export function ProductsList() {
   const { colors } = useTheme()
   const [where, setWhere] = useState<LocationValue>({})
   const near = where.nearLat != null && where.nearLng != null
-  const { data, isLoading } = useProducts({
+  const { items: products, isLoading, loadMore, loadingMore } = useProductPages({
     sort: near ? 'nearest' : 'newest',
     pageSize: 40,
     state: where.state,
@@ -23,7 +23,6 @@ export function ProductsList() {
     nearLat: where.nearLat,
     nearLng: where.nearLng,
   })
-  const products = useMemo(() => data?.items ?? [], [data])
 
   if (isLoading) {
     return (
@@ -52,6 +51,9 @@ export function ProductsList() {
       contentContainerStyle={products.length ? styles.list : styles.listEmpty}
       columnWrapperStyle={products.length ? styles.row : undefined}
       showsVerticalScrollIndicator={false}
+      onEndReached={loadMore}
+      onEndReachedThreshold={0.6}
+      ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.primary} /> : null}
       renderItem={({ item }) => <ProductCard product={item} width={CARD_W} />}
       ListEmptyComponent={
         <EmptyState

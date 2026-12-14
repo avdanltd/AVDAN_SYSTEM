@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Slot } from 'expo-router'
+import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as SystemUI from 'expo-system-ui'
@@ -25,6 +25,7 @@ import {
   authService,
   configureApiClient,
   configureQueryNetworking,
+  fonts,
   secureStorage,
   toastConfig,
   useAuthStore,
@@ -127,7 +128,22 @@ function AppShell() {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Slot />
+      {/* The product screen sits here, above the tabs, not inside them: a tab keeps its own
+          history, so Back from one product used to show the product opened before it. Here each
+          Back returns to wherever that product was opened from. */}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+        <Stack.Screen
+          name="products/[id]/index"
+          options={{
+            headerShown: true,
+            title: 'Product',
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
+            headerShadowVisible: false,
+          }}
+        />
+      </Stack>
       <Toast config={toastConfig} />
     </>
   )
