@@ -117,7 +117,7 @@ function Row({ product }: { product: Product }) {
     <Card style={[styles.card, alert && { borderColor: colors.destructive, borderWidth: 1 }]}>
       <View style={styles.head}>
         {image ? (
-          <Image source={{ uri: image }} style={styles.thumb} />
+          <Image source={{ uri: image }} resizeMethod="resize" style={styles.thumb} />
         ) : (
           <View style={[styles.thumb, styles.thumbEmpty, { backgroundColor: colors.muted }]}>
             <Package size={18} color={colors.subtleForeground} />

@@ -29,7 +29,7 @@ function ProductRow({ product, onPress }: { product: Product; onPress: () => voi
     <Card style={styles.row}>
       <Pressable onPress={onPress} style={styles.rowMain}>
         {image ? (
-          <Image source={{ uri: image }} style={styles.thumb} />
+          <Image source={{ uri: image }} resizeMethod="resize" style={styles.thumb} />
         ) : (
           <View style={[styles.thumb, styles.thumbEmpty, { backgroundColor: colors.muted }]}>
             <PackagePlus size={18} color={colors.subtleForeground} />

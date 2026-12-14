@@ -34,7 +34,7 @@ export function ProductCard({ product, width }: { product: Product; width?: numb
       <Card style={styles.card}>
         <View style={styles.imageWrap}>
           {image ? (
-            <Image source={{ uri: image }} style={styles.image} resizeMode="cover" />
+            <Image source={{ uri: image }} resizeMethod="resize" style={styles.image} resizeMode="cover" />
           ) : (
             <View style={[styles.image, styles.imageEmpty, { backgroundColor: colors.muted }]}>
               <ImageOff size={22} color={colors.subtleForeground} />

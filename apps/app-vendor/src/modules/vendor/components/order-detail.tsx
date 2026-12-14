@@ -181,6 +181,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             >
               {item.product_image_url ? (
                 <Image
+resizeMethod="resize"
                   source={{ uri: item.product_image_url }}
                   style={[styles.itemThumb, { borderColor: colors.border }]}
                 />

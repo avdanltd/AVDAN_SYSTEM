@@ -104,7 +104,7 @@ export function ProductDetail({ productId }: { productId: string }) {
               }
             >
               {images.map((uri) => (
-                <Image key={uri} source={{ uri }} style={styles.hero} resizeMode="cover" />
+                <Image key={uri} source={{ uri }} resizeMethod="resize" style={styles.hero} resizeMode="cover" />
               ))}
             </ScrollView>
             {images.length > 1 ? (
