@@ -14,7 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@avdan/ui";
-import { Search } from "lucide-react";
+import { ArrowLeft, Search } from "lucide-react";
+import Link from "next/link";
 import { useAdminOrders } from "../hooks/use-admin-orders";
 import type { AdminOrder } from "../types";
 import { formatKobo, formatDate } from "@/lib/format";
@@ -52,7 +53,7 @@ const STATUS_OPTIONS = [
   { value: "DISPUTE_RESOLVED", label: "Dispute Resolved" },
 ];
 
-export function OrdersPage() {
+export function OrdersPage({ activeOnly = false }: { activeOnly?: boolean }) {
   const router = useRouter();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
@@ -68,6 +69,7 @@ export function OrdersPage() {
     preset === "custom" ? { from: customFrom, to: customTo } : presetRange(preset);
 
   const params: Record<string, string> = { page: String(page), page_size: "20" };
+  if (activeOnly) params.active = "true";
   if (status) params.status = status;
   if (search) params.search = search;
   if (range.from) params.date_from = range.from;
@@ -186,9 +188,18 @@ export function OrdersPage() {
     <div className="flex flex-col gap-4 p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-foreground">Orders</h1>
+          {activeOnly && (
+            <Link href={ROUTES.home} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+              <ArrowLeft className="h-4 w-4" /> Dashboard
+            </Link>
+          )}
+          <h1 className="font-display text-2xl font-semibold text-foreground">
+            {activeOnly ? "Active orders" : "Orders"}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            {total} {range.from || range.to || status || search ? "matching" : "total"} orders
+            {activeOnly
+              ? `${total} orders still in progress, newest first`
+              : `${total} ${range.from || range.to || status || search ? "matching" : "total"} orders`}
           </p>
         </div>
       </div>
@@ -211,7 +222,7 @@ export function OrdersPage() {
         }}
       />
 
-      <OrderStatsPanel
+      {!activeOnly && <OrderStatsPanel
         params={statsParams}
         group={group}
         onGroupChange={(g, statuses) => {
@@ -219,7 +230,7 @@ export function OrdersPage() {
           setStatus(statuses);
           setPage(1);
         }}
-      />
+      />}
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">

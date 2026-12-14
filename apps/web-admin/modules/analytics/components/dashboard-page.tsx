@@ -121,7 +121,8 @@ export function DashboardPage() {
       ['Orders Today', overview?.orders_today ?? 0],
       ['Riders Online', overview?.riders_online ?? 0],
       ['Revenue Today (kobo)', overview?.revenue_today_kobo ?? 0],
-      ['Total GMV (kobo)', overview?.gmv_today_kobo ?? 0],
+      ['Total GMV (kobo)', overview?.gmv_total_kobo ?? 0],
+      ['Ordered Today (kobo)', overview?.gmv_today_kobo ?? 0],
       ['Pending Disputes', overview?.pending_disputes ?? 0],
       [],
       ['Date', 'Order Count', 'Revenue (kobo)'],
@@ -153,34 +154,47 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Stats Row */}
+      {/* Stats Row: each card opens the full list behind its number. */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatsCard
-          title="Active Orders"
-          value={overview?.active_orders ?? 0}
-          icon={<ShoppingBag className="h-5 w-5" />}
-          loading={overviewLoading}
-          subtitle={`${overview?.orders_today ?? 0} orders today`}
-        />
-        <StatsCard
-          title="Riders Online"
-          value={overview?.riders_online ?? 0}
-          icon={<Bike className="h-5 w-5" />}
-          loading={overviewLoading}
-        />
-        <StatsCard
-          title="Revenue Today"
-          value={overview ? formatKobo(overview.revenue_today_kobo) : '—'}
-          icon={<TrendingUp className="h-5 w-5" />}
-          loading={overviewLoading}
-        />
-        <StatsCard
-          title="Total GMV"
-          value={overview ? formatKobo(overview.gmv_today_kobo) : '—'}
-          icon={<DollarSign className="h-5 w-5" />}
-          loading={overviewLoading}
-          tone="accent"
-        />
+        <Link href={ROUTES.activeOrders} className="block rounded-lg transition-shadow hover:shadow-md">
+          <StatsCard
+            title="Active Orders"
+            value={overview?.active_orders ?? 0}
+            icon={<ShoppingBag className="h-5 w-5" />}
+            loading={overviewLoading}
+            subtitle={`${overview?.orders_today ?? 0} orders today`}
+            className="h-full"
+          />
+        </Link>
+        <Link href={ROUTES.onlineRiders} className="block rounded-lg transition-shadow hover:shadow-md">
+          <StatsCard
+            title="Riders Online"
+            value={overview?.riders_online ?? 0}
+            icon={<Bike className="h-5 w-5" />}
+            loading={overviewLoading}
+            className="h-full"
+          />
+        </Link>
+        <Link href={ROUTES.revenue} className="block rounded-lg transition-shadow hover:shadow-md">
+          <StatsCard
+            title="Revenue Today"
+            value={overview ? formatKobo(overview.revenue_today_kobo) : '—'}
+            icon={<TrendingUp className="h-5 w-5" />}
+            loading={overviewLoading}
+            className="h-full"
+          />
+        </Link>
+        <Link href={ROUTES.gmv} className="block rounded-lg transition-shadow hover:shadow-md">
+          <StatsCard
+            title="Total GMV"
+            value={overview ? formatKobo(overview.gmv_total_kobo) : '—'}
+            icon={<DollarSign className="h-5 w-5" />}
+            loading={overviewLoading}
+            tone="accent"
+            subtitle={overview ? `${formatKobo(overview.gmv_today_kobo)} ordered today` : undefined}
+            className="h-full"
+          />
+        </Link>
       </div>
 
       {/* Charts Row */}

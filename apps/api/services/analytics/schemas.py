@@ -8,6 +8,7 @@ class OverviewResponse(BaseModel):
     riders_online: int
     revenue_today_kobo: int
     gmv_today_kobo: int
+    gmv_total_kobo: int = 0
     orders_today: int
     pending_disputes: int
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,6 +48,10 @@ class AnalyticsService:
     async def get_overview(self) -> dict:
         today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 
+        lagos_midnight = datetime.now(ZoneInfo("Africa/Lagos")).replace(
+            hour=0, minute=0, second=0, microsecond=0, tzinfo=None
+        )
+
         active_orders = (await self.db.execute(
             select(func.count()).select_from(Order).where(
                 Order.status.not_in(list(_TERMINAL_STATES))
@@ -75,7 +80,8 @@ class AnalyticsService:
             .join(EscrowTransaction, EscrowTransaction.order_id == Order.id)
             .where(
                 EscrowTransaction.status == EscrowStatus.RELEASED,
-                EscrowTransaction.created_at >= today_start,
+                # Released today by Lagos time: the same day the Revenue drill-down lists.
+                func.timezone("Africa/Lagos", EscrowTransaction.updated_at) >= lagos_midnight,
             )
         )).one()
         revenue_today = int(markup_today) + int(int(legacy_gross_today) * commission_rate) + int(delivery_cut_today)
@@ -83,6 +89,12 @@ class AnalyticsService:
         gmv_today = int((await self.db.execute(
             select(func.coalesce(func.sum(Order.total_kobo), 0)).where(
                 Order.created_at >= today_start
+            )
+        )).scalar_one())
+
+        gmv_total = int((await self.db.execute(
+            select(func.coalesce(func.sum(Order.total_kobo), 0)).where(
+                Order.status.notin_(["PENDING", "CANCELLED", "VENDOR_REJECTED"])
             )
         )).scalar_one())
 
@@ -101,6 +113,7 @@ class AnalyticsService:
             "riders_online": riders_online,
             "revenue_today_kobo": revenue_today,
             "gmv_today_kobo": gmv_today,
+            "gmv_total_kobo": gmv_total,
             "orders_today": orders_today,
             "pending_disputes": pending_disputes,
         }

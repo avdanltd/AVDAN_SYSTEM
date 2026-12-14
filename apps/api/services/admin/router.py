@@ -8,6 +8,13 @@ from core.address import address_fields
 from core.database import get_db
 from core.dependencies import CurrentUser, require_role
 from core.redis import get_redis
+from services.admin.drilldown import (
+    DrilldownService,
+    GmvBreakdown,
+    OnlineRider,
+    RevenueBreakdown,
+    RiderLive,
+)
 from services.admin.finance import FinanceService
 from services.admin.schemas import (
     AdminProductResponse,
@@ -788,6 +795,7 @@ async def list_all_orders(
     date_to: date | None = Query(default=None, description="Placed on/before (Lagos date)"),
     vendor_id: str | None = Query(default=None),
     customer_id: str | None = Query(default=None),
+    active: bool = Query(default=False, description="Only orders that have not reached an end state"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     _current_user: CurrentUser = Depends(require_role("admin", "support")),
@@ -803,6 +811,7 @@ async def list_all_orders(
         search=search,
         date_from=date_from,
         date_to=date_to,
+        active=active,
     )
     riders = await _rider_info(db, orders)
     hubs = await _hub_info(db, orders)
@@ -960,6 +969,47 @@ async def analytics_orders(
     from services.analytics.service import AnalyticsService
     data = await AnalyticsService(db).get_order_volume(period)
     return OrderVolumeResponse(**data)
+
+
+@router.get("/analytics/revenue", response_model=RevenueBreakdown)
+async def analytics_revenue(
+    day: date | None = Query(default=None, alias="date", description="Lagos date; default today"),
+    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    db: AsyncSession = Depends(get_db),
+) -> RevenueBreakdown:
+    """Revenue per order released on a day, plus the revenue still waiting on held payments."""
+    return await DrilldownService(db).revenue(day)
+
+
+@router.get("/analytics/gmv", response_model=GmvBreakdown)
+async def analytics_gmv(
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    db: AsyncSession = Depends(get_db),
+) -> GmvBreakdown:
+    """GMV (value of paid orders) split by day, vendor and status; all time unless dates are given."""
+    return await DrilldownService(db).gmv(date_from, date_to)
+
+
+@router.get("/riders/online", response_model=list[OnlineRider])
+async def online_riders(
+    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    db: AsyncSession = Depends(get_db),
+) -> list[OnlineRider]:
+    """Riders who are online now, with their contact details and how many deliveries each has."""
+    return await DrilldownService(db).online_riders()
+
+
+@router.get("/riders/{rider_id}/live", response_model=RiderLive)
+async def rider_live(
+    rider_id: str,
+    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    db: AsyncSession = Depends(get_db),
+) -> RiderLive:
+    """One rider: current position, and for each active delivery the distance to the vendor
+    (pickup) and to the customer (drop-off)."""
+    return await DrilldownService(db).rider_live(rider_id)
 
 
 @router.get("/analytics/vendors/{vendor_id}", response_model=VendorAnalyticsResponse)
