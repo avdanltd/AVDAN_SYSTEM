@@ -41,6 +41,7 @@ class CategoryService:
             slug=slug,
             description=data.description,
             icon=data.icon,
+            image_url=data.image_url or None,
             sort_order=data.sort_order,
             commission_percent=data.commission_percent,
         )
@@ -68,6 +69,8 @@ class CategoryService:
             cat.description = data.description
         if data.icon is not None:
             cat.icon = data.icon
+        if "image_url" in data.model_fields_set:
+            cat.image_url = data.image_url or None
         if data.sort_order is not None:
             cat.sort_order = data.sort_order
         if "commission_percent" in data.model_fields_set:

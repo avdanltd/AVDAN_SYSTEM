@@ -4,6 +4,10 @@ import { persist } from 'zustand/middleware'
 export interface CartItem {
   product_id: string
   vendor_id: string
+  /** The store's name, for grouping the cart by store. */
+  vendorName: string
+  /** For the store link; carts saved before this field fall back to the store list. */
+  vendorSlug?: string
   name: string
   price_kobo: number
   quantity: number
@@ -21,12 +25,30 @@ export function lineKey(item: Pick<CartItem, 'product_id' | 'size' | 'color'>): 
   return [item.product_id, item.size, item.color].filter(Boolean).join('|')
 }
 
+/** The cart's lines for one store. A cart can hold several stores; each becomes its own order. */
+export interface CartGroup {
+  vendorId: string
+  vendorName: string
+  vendorSlug?: string
+  items: CartItem[]
+  subtotalKobo: number
+}
+
+export function groupByStore(items: CartItem[]): CartGroup[] {
+  const groups = new Map<string, CartGroup>()
+  for (const item of items) {
+    const g = groups.get(item.vendor_id) ?? { vendorId: item.vendor_id, vendorName: item.vendorName, vendorSlug: item.vendorSlug, items: [], subtotalKobo: 0 }
+    g.items.push(item)
+    g.subtotalKobo += item.price_kobo * item.quantity
+    groups.set(item.vendor_id, g)
+  }
+  return [...groups.values()]
+}
+
 interface CartStore {
   items: CartItem[]
-  vendorId: string | null
-  vendorName: string | null
-  /** False when nothing was added: another vendor's cart, or all available are already in it. */
-  addItem: (item: CartItem & { vendorName: string }) => boolean
+  /** False when nothing was added: all available are already in the cart. */
+  addItem: (item: CartItem) => boolean
   removeItem: (key: string) => void
   updateQuantity: (key: string, quantity: number) => void
   clearCart: () => void
@@ -34,73 +56,50 @@ interface CartStore {
   itemCount: () => number
 }
 
+/** Lines are identified by store as well as product, so the same key in two stores can't clash. */
 export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
       items: [],
-      vendorId: null,
-      vendorName: null,
 
-      addItem: ({ vendorName, ...item }) => {
-        const state = get()
-        // If different vendor, the component must handle the confirmation before calling addItem
-        if (state.vendorId && state.vendorId !== item.vendor_id) return false
+      addItem: (item) => {
         const max = item.max ?? Number.POSITIVE_INFINITY
-        const held = state.items.find((i) => lineKey(i) === lineKey(item))?.quantity ?? 0
+        const held = get().items.find((i) => lineKey(i) === lineKey(item))?.quantity ?? 0
         const quantity = Math.min(held + item.quantity, max)
         if (quantity <= held) return false
         set((s) => {
           const existing = s.items.find((i) => lineKey(i) === lineKey(item))
-          if (existing) {
-            return {
-              items: s.items.map((i) =>
-                lineKey(i) === lineKey(item)
-                  ? { ...i, quantity, max: item.max }
-                  : i,
-              ),
-            }
-          }
-          return {
-            items: [...s.items, { ...item, quantity }],
-            vendorId: item.vendor_id,
-            vendorName,
-          }
+          return existing
+            ? { items: s.items.map((i) => (lineKey(i) === lineKey(item) ? { ...i, quantity, max: item.max } : i)) }
+            : { items: [...s.items, { ...item, quantity }] }
         })
         return true
       },
 
-      removeItem: (key) =>
-        set((s) => {
-          const items = s.items.filter((i) => lineKey(i) !== key)
-          return {
-            items,
-            vendorId: items.length > 0 ? s.vendorId : null,
-            vendorName: items.length > 0 ? s.vendorName : null,
-          }
-        }),
+      removeItem: (key) => set((s) => ({ items: s.items.filter((i) => lineKey(i) !== key) })),
 
       updateQuantity: (key, quantity) =>
-        set((s) => {
-          const items =
+        set((s) => ({
+          items:
             quantity <= 0
               ? s.items.filter((i) => lineKey(i) !== key)
-              : s.items.map((i) =>
-                  lineKey(i) === key ? { ...i, quantity: Math.min(quantity, i.max ?? quantity) } : i,
-                )
-          return {
-            items,
-            vendorId: items.length > 0 ? s.vendorId : null,
-            vendorName: items.length > 0 ? s.vendorName : null,
-          }
-        }),
+              : s.items.map((i) => (lineKey(i) === key ? { ...i, quantity: Math.min(quantity, i.max ?? quantity) } : i)),
+        })),
 
-      clearCart: () => set({ items: [], vendorId: null, vendorName: null }),
+      clearCart: () => set({ items: [] }),
 
-      totalKobo: () =>
-        get().items.reduce((sum, i) => sum + i.price_kobo * i.quantity, 0),
+      totalKobo: () => get().items.reduce((sum, i) => sum + i.price_kobo * i.quantity, 0),
 
       itemCount: () => get().items.reduce((sum, i) => sum + i.quantity, 0),
     }),
-    { name: 'avdan-cart' },
+    {
+      name: 'avdan-cart',
+      version: 1,
+      // Carts saved before multi-store held one store, named once at the top: move the name onto each line.
+      migrate: (persisted) => {
+        const old = persisted as { items?: CartItem[]; vendorName?: string | null }
+        return { items: (old.items ?? []).map((i) => ({ ...i, vendorName: i.vendorName ?? old.vendorName ?? 'Store' })) } as CartStore
+      },
+    },
   ),
 )

@@ -156,3 +156,49 @@ def test_vendor_and_hub_badges() -> None:
         await db.flush()
         assert await VendorService(db).attention_counts(str(vu.id)) == {"orders": 2, "products": 1, "messages": 0}
     run(body)
+
+
+def test_deal_filter_returns_only_discounted_products() -> None:
+    async def body(db):  # type: ignore[no-untyped-def]
+        vendor, _vu, (plain, discounted) = await _vendor_with_products(db, category_ids=[None, None])
+        discounted.compare_at_price_kobo = 1250  # original price above the 1000 customers pay
+        await db.flush()
+        svc = VendorService(db)
+        got, total = await svc.list_products(page=1, page_size=50, vendor_id=str(vendor.id), deal=True)
+        assert [p.id for p in got] == [discounted.id] and total == 1
+        everything, _ = await svc.list_products(page=1, page_size=50, vendor_id=str(vendor.id))
+        assert {p.id for p in everything} == {plain.id, discounted.id}
+    run(body)
+
+
+def test_similar_products_come_from_other_stores_same_category_first() -> None:
+    async def body(db):  # type: ignore[no-untyped-def]
+        cats = CategoryService(db)
+        cat = await cats.create(CategoryCreate(name=f"Audio {_u()}"))
+        other = await cats.create(CategoryCreate(name=f"Misc {_u()}"))
+        _va, _ua, (mine,) = await _vendor_with_products(db, category_ids=[cat.id])
+        _va2, _ua2, (same_cat_sibling,) = await _vendor_with_products(db, category_ids=[cat.id])
+        _vb, _ub, (elsewhere,) = await _vendor_with_products(db, category_ids=[other.id])
+        got = await VendorService(db).similar_products(mine, limit=2)
+        ids = [p.id for p in got]
+        assert same_cat_sibling.id in ids and mine.id not in ids
+        # The same category ranks ahead of the top-up from other categories.
+        assert ids[0] == same_cat_sibling.id
+        # Never the product's own store.
+        assert all(p.vendor_id != mine.vendor_id for p in got)
+        _ = elsewhere
+    run(body)
+
+
+def test_products_and_vendors_can_be_fetched_by_ids(client) -> None:  # type: ignore[no-untyped-def]
+    """The wishlist and followed-stores pages ask for exactly the ids saved on the device;
+    a stale or malformed id is skipped rather than failing the page."""
+    everything = client.get("/products?page_size=3").json()["items"]
+    if not everything:
+        return
+    want = everything[0]["id"]
+    got = client.get(f"/products?ids={want},not-a-uuid").json()
+    assert [p["id"] for p in got["items"]] == [want]
+    vendor_id = everything[0]["vendor_id"]
+    vgot = client.get(f"/vendors?ids={vendor_id},nope").json()
+    assert [v["id"] for v in vgot["items"]] == [vendor_id]

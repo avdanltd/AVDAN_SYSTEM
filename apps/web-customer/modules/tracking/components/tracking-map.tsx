@@ -60,7 +60,7 @@ export function TrackingMap({ lat, lng, riderName, destination, lastLeg }: Track
   }, [lat, lng, destination, lastLeg])
 
   return (
-    <div className="relative h-[400px] w-full overflow-hidden rounded-xl border border-border">
+    <div className="relative h-[min(520px,60vh)] w-full overflow-hidden rounded-[20px] border border-border">
       <MapContainer
         center={[lat, lng]}
         zoom={15}

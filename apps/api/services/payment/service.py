@@ -82,29 +82,84 @@ class PaymentService:
         await self.db.flush()
         return charge.payment_url, charge.reference, str(escrow.id)
 
+    async def initiate_group_payment(
+        self, order_ids: list[str], customer_id: str, is_mobile: bool = False
+    ) -> tuple[str, str, list[str]]:
+        """One payment for several orders (a cart across stores). Each order keeps its own escrow
+        row, so release, refund and cancel work per order exactly as before; only the Paystack
+        charge, and so the reference, is shared. Returns (payment_url, reference, escrow_ids)."""
+        ids = list(dict.fromkeys(order_ids))
+        if len(ids) < 2:
+            raise ValidationException("Use the single-order payment for one order")
+        orders = [await self._get_order(i) for i in ids]
+        for order in orders:
+            if str(order.customer_id) != customer_id:
+                raise ForbiddenException("Access denied")
+            if order.status != OrderStatus.PENDING:
+                raise AppError(400, "INVALID_STATE", "Every order must be PENDING to pay for them together")
+            existing = await self._get_escrow_for_order(str(order.id))
+            if existing and existing.status in (EscrowStatus.HELD, EscrowStatus.RELEASED):
+                raise AppError(400, "ALREADY_PAID", "An order here has already been paid")
+
+        from services.auth.models import User
+        user = (await self.db.execute(select(User).where(User.id == orders[0].customer_id))).scalar_one_or_none()
+        if not user or not user.email:
+            raise ValidationException("Customer email required for payment")
+
+        provider = get_provider("paystack")
+        callback_url = settings.payment_callback_url_mobile if is_mobile else settings.payment_callback_url
+        amounts = [o.total_kobo + o.delivery_fee_kobo for o in orders]
+        # A fresh suffix every time: a group reference has never been used before, and a retry must not collide.
+        charge = await provider.initiate_charge(
+            str(orders[0].id), sum(amounts), user.email, callback_url,
+            reference_suffix="g" + uuid.uuid4().hex[:8],
+        )
+        escrow_ids: list[str] = []
+        for order, amount in zip(orders, amounts):
+            escrow = EscrowTransaction(
+                order_id=order.id,
+                provider="paystack",
+                provider_ref=charge.reference,
+                amount_kobo=amount,
+                status=EscrowStatus.INITIATED,
+                provider_metadata={"payment_url": charge.payment_url, "group_size": len(orders)},
+            )
+            self.db.add(escrow)
+            await self.db.flush()
+            escrow_ids.append(str(escrow.id))
+        return charge.payment_url, charge.reference, escrow_ids
+
     async def handle_charge_success(
         self, provider_ref: str, raw_data: dict
     ) -> None:
-        """Idempotent — safe to call multiple times with same reference."""
-        escrow = await self._get_escrow_by_ref("paystack", provider_ref)
-        if not escrow:
+        """Idempotent — safe to call multiple times with same reference. One reference can cover
+        several orders (a cart across stores): each order is settled on its own, so one that can
+        no longer take payment is refunded without holding up the others."""
+        escrows = await self._get_escrows_by_ref("paystack", provider_ref)
+        if not escrows:
             return  # unknown reference, ignore silently
 
-        if escrow.status in (EscrowStatus.HELD, EscrowStatus.DUPLICATE, EscrowStatus.REFUNDED):
+        pending = [e for e in escrows if e.status not in (EscrowStatus.HELD, EscrowStatus.DUPLICATE, EscrowStatus.REFUNDED)]
+        if not pending:
             return  # already processed
 
-        # Same amount guard as verify_and_apply: never mark an order paid for a different amount
-        # than the order total. `requested_amount` is the amount we asked for (the charged
-        # `amount` can be higher when Paystack's fee is passed on to the customer).
+        # Same amount guard as verify_and_apply: never mark orders paid for a different amount
+        # than they total. `requested_amount` is the amount we asked for (the charged `amount`
+        # can be higher when Paystack's fee is passed on to the customer).
         data = raw_data.get("data") if isinstance(raw_data.get("data"), dict) else raw_data
         paid_for = data.get("requested_amount") or data.get("amount")
-        if isinstance(paid_for, int) and paid_for != escrow.amount_kobo:
+        expected = sum(e.amount_kobo for e in escrows)
+        if isinstance(paid_for, int) and paid_for != expected:
             logger.warning(
                 "charge.success amount mismatch for %s: expected %s, got %s",
-                provider_ref, escrow.amount_kobo, paid_for,
+                provider_ref, expected, paid_for,
             )
             return
 
+        for escrow in pending:
+            await self._settle_escrow(escrow, provider_ref, raw_data)
+
+    async def _settle_escrow(self, escrow: EscrowTransaction, provider_ref: str, raw_data: dict) -> None:
         order = await self._get_order(str(escrow.order_id))
         if order.status != OrderStatus.PENDING:
             # The order is already paid (the customer opened two checkouts) or was cancelled before
@@ -167,31 +222,32 @@ class PaymentService:
 
         Idempotent: it delegates to `handle_charge_success`, which no-ops once escrow is HELD.
         """
-        escrow = await self._get_escrow_by_ref("paystack", reference)
-        if not escrow:
+        escrows = await self._get_escrows_by_ref("paystack", reference)
+        if not escrows:
             raise NotFoundException("Unknown payment reference")
 
-        order = await self._get_order(str(escrow.order_id))
+        orders = [await self._get_order(str(e.order_id)) for e in escrows]
+        order_ids = [str(o.id) for o in orders]
 
-        # A customer may only verify their own order. Called without a customer_id (server-side)
+        # A customer may only verify their own orders. Called without a customer_id (server-side)
         # the check is skipped.
-        if customer_id is not None and str(order.customer_id) != customer_id:
+        if customer_id is not None and any(str(o.customer_id) != customer_id for o in orders):
             raise ForbiddenException("Access denied")
 
         # Already applied — report the settled state without calling Paystack again.
-        if escrow.status in (EscrowStatus.HELD, EscrowStatus.RELEASED):
-            return {"paid": True, "status": order.status, "order_id": str(order.id)}
+        if all(e.status in (EscrowStatus.HELD, EscrowStatus.RELEASED) for e in escrows):
+            return {"paid": True, "status": orders[0].status, "order_id": order_ids[0], "order_ids": order_ids}
 
         provider = get_provider("paystack")
         result = await provider.verify_payment(reference)
 
         if not result.paid:
-            return {"paid": False, "status": order.status, "order_id": str(order.id)}
+            return {"paid": False, "status": orders[0].status, "order_id": order_ids[0], "order_ids": order_ids}
 
-        # Guard against a mismatched amount before crediting the order. Paystack returns the
+        # Guard against a mismatched amount before crediting the orders. Paystack returns the
         # amount actually charged; if it does not match what we recorded, something is wrong and
-        # a human should look rather than the order silently becoming PAID.
-        if result.amount_kobo != escrow.amount_kobo:
+        # a human should look rather than the orders silently becoming PAID.
+        if result.amount_kobo != sum(e.amount_kobo for e in escrows):
             raise AppError(
                 409,
                 "AMOUNT_MISMATCH",
@@ -199,8 +255,8 @@ class PaymentService:
             )
 
         await self.handle_charge_success(reference, result.raw_data)
-        refreshed = await self._get_order(str(escrow.order_id))
-        return {"paid": True, "status": refreshed.status, "order_id": str(refreshed.id)}
+        refreshed = [await self._get_order(i) for i in order_ids]
+        return {"paid": True, "status": refreshed[0].status, "order_id": order_ids[0], "order_ids": order_ids}
 
     async def get_escrow_for_order(
         self, order_id: str, requesting_user_id: str, requesting_role: str
@@ -380,6 +436,17 @@ class PaymentService:
                     409, "ALREADY_PAID",
                     "Your payment has just been received, so this order can no longer be cancelled here.",
                 )
+
+    async def _get_escrows_by_ref(
+        self, provider: str, provider_ref: str
+    ) -> list[EscrowTransaction]:
+        result = await self.db.execute(
+            select(EscrowTransaction).where(
+                EscrowTransaction.provider == provider,
+                EscrowTransaction.provider_ref == provider_ref,
+            ).order_by(EscrowTransaction.created_at)
+        )
+        return list(result.scalars().all())
 
     async def _get_escrow_by_ref(
         self, provider: str, provider_ref: str

@@ -6,7 +6,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import Link from 'next/link'
 
 import {
-  AuthSplitShell,
   Button,
   CodeSignIn,
   Form,
@@ -17,9 +16,9 @@ import {
   FormMessage,
   Input,
   PasswordInput,
-  Logo,
 } from '@avdan/ui'
 import { authService } from '../services/auth.service'
+import { AuthCard } from './auth-card'
 import { ROUTES } from '@/config/routes'
 
 import { loginSchema, type LoginInput } from '../schemas/auth.schemas'
@@ -36,19 +35,7 @@ export function LoginForm() {
   })
 
   return (
-    <AuthSplitShell
-      imageSrc="/brand/auth-hero.jpg"
-      imageAlt="AVDAN delivery rider en route at night"
-      badgeSrc="/brand/logo-badge.png"
-      tagline="Everything you need, delivered — from trusted local vendors to your door."
-      badges={[
-        { value: '500+', label: 'Vendors' },
-        { value: '10k+', label: 'Orders delivered' },
-      ]}
-    >
-      <Logo href="/" size="md" className="mb-8" />
-      <h1 className="font-display text-2xl font-bold text-foreground">Welcome back</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Sign in to continue to your account</p>
+    <AuthCard title='Welcome back' subtitle={"Sign in to continue to your account"}>
 
       {withCode ? (
         <CodeSignIn
@@ -115,6 +102,6 @@ export function LoginForm() {
           </button>
         </>
       )}
-    </AuthSplitShell>
+    </AuthCard>
   )
 }

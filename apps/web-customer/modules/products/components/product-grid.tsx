@@ -35,7 +35,7 @@ export function ProductGrid({
 
   if (loading) {
     return (
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-4">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[701px]:grid-cols-3 min-[701px]:gap-x-5 min-[701px]:gap-y-7 min-[1001px]:grid-cols-4 min-[1191px]:grid-cols-5">
         {Array.from({ length: skeletonCount }).map((_, i) => (
           <ProductCardSkeleton key={i} />
         ))}
@@ -54,7 +54,7 @@ export function ProductGrid({
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 sm:gap-4">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[701px]:grid-cols-3 min-[701px]:gap-x-5 min-[701px]:gap-y-7 min-[1001px]:grid-cols-4 min-[1191px]:grid-cols-5">
       {products.map((product) => (
         <ProductCard key={product.id} product={product} badgeLabel={cardBadgeLabel} />
       ))}

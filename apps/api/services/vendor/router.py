@@ -1,4 +1,5 @@
 import uuid
+import uuid
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -212,6 +213,8 @@ async def list_products(
     near_lat: float | None = Query(default=None, ge=-90, le=90),
     near_lng: float | None = Query(default=None, ge=-180, le=180),
     business_slug: str | None = Query(default=None, max_length=300),
+    deal: bool = Query(default=False, description="Only products with a platform discount (Today's deals)."),
+    ids: str | None = Query(default=None, max_length=4000, description="Comma-separated product ids (for the wishlist)"),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedProductsResponse:
     svc = VendorService(db)
@@ -229,6 +232,8 @@ async def list_products(
         near_lat=near_lat,
         near_lng=near_lng,
         business_slug=business_slug,
+        deal=deal,
+        ids=_uuid_list(ids),
     )
     return PaginatedProductsResponse(
         items=[_public_product_response(p) for p in products],
@@ -247,7 +252,21 @@ async def get_product(
     product, related = await svc.get_product_by_id(product_id)
     product_data = _public_product_response(product).model_dump()
     product_data["related_products"] = [_public_product_response(p).model_dump() for p in related]
+    product_data["similar_products"] = [_public_product_response(p).model_dump() for p in await svc.similar_products(product)]
     return product_data
+
+
+def _uuid_list(raw: str | None) -> list[uuid.UUID] | None:
+    """'a,b,c' -> UUIDs, skipping anything that isn't one (a stale id on a device must not fail the page)."""
+    if not raw:
+        return None
+    out: list[uuid.UUID] = []
+    for part in raw.split(","):
+        try:
+            out.append(uuid.UUID(part.strip()))
+        except ValueError:
+            continue
+    return out
 
 
 # ── Public vendor endpoints ───────────────────────────────────────────────────
@@ -261,6 +280,7 @@ async def list_vendors(
     near_lat: float | None = Query(default=None, ge=-90, le=90),
     near_lng: float | None = Query(default=None, ge=-180, le=180),
     group: bool = Query(default=False, description="Show each business once instead of every branch"),
+    ids: str | None = Query(default=None, max_length=2000, description="Comma-separated vendor ids (for followed stores)"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
@@ -273,6 +293,7 @@ async def list_vendors(
     vendors, total = await svc.list_vendors(
         zone_id=zone_id, search=search, page=page, page_size=page_size,
         state=state, lga=lga, near_lat=near_lat, near_lng=near_lng, group=group,
+        ids=_uuid_list(ids),
     )
     items = [_vendor_response(v) for v in vendors]
     _attach_business(items, vendors, await svc.business_info(vendors))

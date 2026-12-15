@@ -1,4 +1,4 @@
-import { StoreHomePage } from '@/modules/store/components/store-home-page'
+import { HomePage as Home } from '@/modules/home/components/home-page'
 
 export const metadata = {
   title: 'AVDAN — Shop Local Vendors',
@@ -6,5 +6,5 @@ export const metadata = {
 }
 
 export default function HomePage() {
-  return <StoreHomePage />
+  return <Home />
 }

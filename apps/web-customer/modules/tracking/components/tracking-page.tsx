@@ -2,17 +2,9 @@
 
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  OrderStatusBadge,
-  Skeleton,
-  EmptyState,
-  Badge,
-} from '@avdan/ui'
-import { ArrowLeft, Clock, MapPin, Truck, User } from 'lucide-react'
+import { Badge, Button, OrderStatusBadge, Skeleton, EmptyState } from '@avdan/ui'
+import { Clock, KeyRound, MapPin, Phone, Truck } from 'lucide-react'
+import { Crumbs, PageHead } from '@/components/common/page-head'
 import { useOrder } from '@/modules/orders/hooks/use-order'
 import { useOrderTracking } from '../hooks/use-order-tracking'
 import { ROUTES } from '@/config/routes'
@@ -23,7 +15,7 @@ const TrackingMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[400px] items-center justify-center rounded-xl border border-border bg-muted">
+      <div className="flex h-[min(520px,60vh)] items-center justify-center rounded-[20px] border border-border bg-muted">
         <div className="text-center text-muted-foreground">
           <MapPin className="mx-auto mb-2 h-8 w-8 opacity-40" />
           <p className="text-sm">Loading map…</p>
@@ -66,135 +58,134 @@ export function TrackingPage({ id }: { id: string }) {
   }
 
   const hasLocation = tracking.location !== null
-  const addr = order.delivery_address as { lat?: unknown; lng?: unknown }
+  const addr = order.delivery_address as { lat?: unknown; lng?: unknown; street?: string; city?: string; state?: string }
   const destination =
     typeof addr.lat === 'number' && typeof addr.lng === 'number' ? { lat: addr.lat, lng: addr.lng } : null
+  const ref = order.id.slice(0, 8).toUpperCase()
+  const box = 'rounded-[20px] border border-border bg-background p-6 max-sm:p-5'
+  const onTheWay = ['PICKED_UP', 'IN_TRANSIT_TO_HUB', 'ARRIVED_AT_HUB', 'AT_HUB', 'OUT_FOR_DELIVERY'].includes(tracking.status ?? order.status)
 
   return (
-    <div className="space-y-6">
-      {/* Back nav */}
-      <Link
-        href={ROUTES.order(id)}
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        Back to order
-      </Link>
+    <div>
+      <Crumbs
+        items={[
+          { label: 'Home', href: ROUTES.home },
+          { label: 'My orders', href: ROUTES.orders },
+          { label: `Order #${ref}`, href: ROUTES.order(id) },
+          { label: 'Track' },
+        ]}
+      />
+      <PageHead title="Track your order" intro={`${order.vendor_name ?? 'Your order'} · #${ref}`} />
 
-      {order.delivery_code && (
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-5">
-          <p className="text-sm font-medium text-foreground">Your delivery code</p>
-          <p className="mt-1 font-display text-3xl font-bold tracking-[0.3em] text-primary">
-            {order.delivery_code}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Give this to the rider only when you have received your order.
-          </p>
-        </div>
-      )}
-
-      {/* Status banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-5">
-        <div>
-          <p className="text-sm text-muted-foreground">Current Status</p>
-          <div className="mt-1.5 flex items-center gap-3">
-            <OrderStatusBadge status={tracking.status ?? order.status} />
-            {tracking.connected && (
-              <Badge variant="outline" className="gap-1 text-xs text-success border-success/30 bg-success-muted">
-                <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse inline-block" />
-                Live
-              </Badge>
-            )}
-          </div>
-        </div>
-        {tracking.stage && (
-          <div className="flex items-center gap-2 text-sm">
-            <Clock className="h-4 w-4 text-muted-foreground" />
-            <span className="text-muted-foreground">{STAGE_TEXT[tracking.stage]}</span>
-            {tracking.etaSeconds != null && tracking.stage !== 'at_hub' && (
-              <span className="font-semibold text-foreground">
-                ~{Math.max(1, Math.round(tracking.etaSeconds / 60))} min
-              </span>
-            )}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_380px] lg:items-start">
+        {hasLocation ? (
+          <TrackingMap
+            lat={tracking.location!.lat}
+            lng={tracking.location!.lng}
+            riderName={tracking.rider?.name ?? undefined}
+            destination={destination}
+            lastLeg={tracking.stage === 'to_customer'}
+          />
+        ) : (
+          <div className="flex h-[min(520px,60vh)] flex-col items-center justify-center gap-3 rounded-[20px] border border-dashed border-border bg-muted/30 p-6 text-center">
+            <span className="grid h-16 w-16 place-items-center rounded-full bg-accent text-info">
+              <MapPin className="h-7 w-7" aria-hidden />
+            </span>
+            <div>
+              <p className="text-[1.15rem] font-bold">{onTheWay ? 'Waiting for the rider’s location' : 'Location not yet available'}</p>
+              <p className="mt-1 text-sm text-muted-foreground">The map appears here as soon as a rider begins the delivery.</p>
+            </div>
+            <Link href={ROUTES.order(id)} className="inline-flex min-h-11 items-center font-bold text-info hover:underline hover:underline-offset-4">
+              Order details
+            </Link>
           </div>
         )}
-      </div>
 
-      {/* Map */}
-      {hasLocation ? (
-        <TrackingMap
-          lat={tracking.location!.lat}
-          lng={tracking.location!.lng}
-          riderName={tracking.rider?.name ?? undefined}
-          destination={destination}
-          lastLeg={tracking.stage === 'to_customer'}
-        />
-      ) : (
-        <div className="flex h-[400px] flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-muted/30 text-center">
-          <MapPin className="h-10 w-10 text-muted-foreground opacity-40" />
-          <div>
-            <p className="font-medium text-foreground">Location not yet available</p>
-            <p className="text-sm text-muted-foreground">
-              The map will update automatically once the rider is assigned.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Rider info */}
-      {tracking.rider && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <User className="h-4 w-4" />
-              Your Rider
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-center justify-between">
-            <div>
-              <p className="font-semibold text-foreground">{tracking.rider.name ?? 'Assigned rider'}</p>
-              {tracking.rider.phone && (
-                <p className="text-sm text-muted-foreground">{tracking.rider.phone}</p>
+        <aside className="space-y-6">
+          <section className={`${box} space-y-3`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <OrderStatusBadge status={tracking.status ?? order.status} />
+              {tracking.connected && (
+                <Badge variant="outline" className="gap-1 border-success/30 bg-success-muted text-xs text-success">
+                  <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-success" />
+                  Live
+                </Badge>
               )}
             </div>
-            {tracking.rider.phone && (
-              <a
-                href={`tel:${tracking.rider.phone}`}
-                className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-background px-4 text-sm font-medium shadow-sm transition-colors hover:bg-secondary"
-              >
-                Call Rider
-              </a>
+            {tracking.stage && (
+              <h2 className="flex items-center gap-2 text-[1.3rem] font-bold leading-snug tracking-[-0.02em]">
+                <Clock className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                <span>
+                  {STAGE_TEXT[tracking.stage]}
+                  {tracking.etaSeconds != null && tracking.stage !== 'at_hub' && ` ${Math.max(1, Math.round(tracking.etaSeconds / 60))} min`}
+                </span>
+              </h2>
             )}
-          </CardContent>
-        </Card>
-      )}
+            {(addr.street || addr.city) && (
+              <p className="text-muted-foreground">
+                {[addr.street, addr.city, addr.state].filter(Boolean).join(', ')}
+              </p>
+            )}
 
-      {/* Order summary */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Order #{order.id.slice(0, 8).toUpperCase()}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-1 text-sm text-muted-foreground">
-          {order.items && order.items.length > 0 ? (
-            <ul className="list-inside list-disc space-y-0.5">
-              {order.items.map((item) => (
-                <li key={item.id}>
-                  {item.product_name} × {item.quantity}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>Order details loading…</p>
+            {tracking.rider && (
+              <div className="space-y-3 border-t border-border pt-3">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent font-bold text-info" aria-hidden>
+                    {(tracking.rider.name ?? 'R').slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <b className="block truncate">{tracking.rider.name ?? 'Assigned rider'} · Rider</b>
+                    {tracking.rider.phone && <small className="text-muted-foreground">{tracking.rider.phone}</small>}
+                  </div>
+                </div>
+                {tracking.rider.phone && (
+                  <Button variant="outline" className="h-12 w-full rounded-xl font-bold" asChild>
+                    <a href={`tel:${tracking.rider.phone}`}>
+                      <Phone className="mr-2 h-[18px] w-[18px]" aria-hidden />
+                      Call rider
+                    </a>
+                  </Button>
+                )}
+              </div>
+            )}
+          </section>
+
+          {order.delivery_code && (
+            <section className="rounded-[20px] border-2 border-info bg-accent p-6 text-center max-sm:p-5">
+              <b className="flex items-center justify-center gap-2 text-info">
+                <KeyRound className="h-[18px] w-[18px]" aria-hidden />
+                Delivery code
+              </b>
+              <p className="my-2 font-display text-[2.6rem] font-bold leading-none tracking-[0.3em]">{order.delivery_code}</p>
+              <p className="text-[0.88rem] text-muted-foreground">Give this code to the rider only after you have received this order.</p>
+            </section>
           )}
-          <p className="pt-2 font-semibold text-foreground">
-            Total:{' '}
-            {((order.total_kobo + order.delivery_fee_kobo) / 100).toLocaleString('en-NG', {
-              style: 'currency',
-              currency: 'NGN',
-            })}
-          </p>
-        </CardContent>
-      </Card>
+
+          <section className={`${box} space-y-2`}>
+            <h2 className="text-[1.1rem] font-bold">Order #{ref}</h2>
+            {order.items && order.items.length > 0 ? (
+              <ul className="space-y-0.5 text-[0.92rem] text-muted-foreground">
+                {order.items.map((item) => (
+                  <li key={item.id}>
+                    {item.product_name} × {item.quantity}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">Order details loading…</p>
+            )}
+            <div className="flex items-baseline justify-between border-t border-border pt-3">
+              <span className="font-bold">Total</span>
+              <b>
+                {((order.total_kobo + order.delivery_fee_kobo) / 100).toLocaleString('en-NG', { style: 'currency', currency: 'NGN' })}
+              </b>
+            </div>
+            <Link href={ROUTES.order(id)} className="inline-flex min-h-11 items-center font-bold text-info hover:underline hover:underline-offset-4">
+              View order details
+            </Link>
+          </section>
+        </aside>
+      </div>
     </div>
   )
 }

@@ -12,6 +12,7 @@ class CategoryResponse(BaseModel):
     slug: str
     description: str | None
     icon: str | None
+    image_url: str | None = None
     parent_id: str | None = None
     sort_order: int
     active: bool
@@ -31,6 +32,7 @@ class CategoryCreate(BaseModel):
     slug: str | None = Field(default=None, max_length=100)
     description: str | None = None
     icon: str | None = Field(default=None, max_length=50)
+    image_url: str | None = Field(default=None, max_length=500)
     parent_id: str | None = None
     sort_order: int = Field(default=0, ge=0)
     commission_percent: int | None = Field(default=None, ge=0, le=90)
@@ -48,6 +50,7 @@ class CategoryUpdate(BaseModel):
     slug: str | None = Field(default=None, max_length=100)
     description: str | None = None
     icon: str | None = Field(default=None, max_length=50)
+    image_url: str | None = Field(default=None, max_length=500)
     sort_order: int | None = Field(default=None, ge=0)
     active: bool | None = None
     # "" clears the parent (makes it top-level again).
