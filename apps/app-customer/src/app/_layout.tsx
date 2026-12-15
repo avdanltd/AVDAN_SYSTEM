@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { View } from 'react-native'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
@@ -20,12 +21,13 @@ import {
 } from '@expo-google-fonts/playfair-display'
 
 import {
-  BrandLoader,
+  AvdanStackedLogo,
   ThemeProvider,
   authService,
   configureApiClient,
   configureQueryNetworking,
-  fonts,
+  designFontAssets,
+  useDesign,
   secureStorage,
   toastConfig,
   useAuthStore,
@@ -35,7 +37,13 @@ import {
 import Constants from 'expo-constants'
 import { router } from 'expo-router'
 
+import { GuestSheetHost } from '@/modules/shop/components/guest-sheet-host'
 import { useCartStore } from '@/modules/shop/store/cart.store'
+import { useFollowingStore } from '@/modules/shop/store/following.store'
+import { useWishlistStore } from '@/modules/shop/store/wishlist.store'
+
+// Products and stores sit above the tabs in this stack; start on the tabs, not on them.
+export const unstable_settings = { initialRouteName: '(main)' }
 
 SplashScreen.preventAutoHideAsync()
 
@@ -57,6 +65,16 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1 } },
 })
 
+/** The in-app launch view: the original stacked logo, centred (150 x 160). */
+function LaunchScreen() {
+  const { t } = useDesign()
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.bg }}>
+      <AvdanStackedLogo placement="splash" />
+    </View>
+  )
+}
+
 function AppShell() {
   const { colors, isDark } = useTheme()
   // Registers this device for push after sign-in (skipped in builds without push credentials —
@@ -76,7 +94,10 @@ function AppShell() {
     PlayfairDisplay_600SemiBold,
     PlayfairDisplay_700Bold,
     PlayfairDisplay_700Bold_Italic,
+    ...designFontAssets,
   })
+  const hydrateWishlist = useWishlistStore((s) => s.hydrate)
+  const hydrateFollowing = useFollowingStore((s) => s.hydrate)
 
   // Keep the native root background in step with the theme so rotations and overscroll
   // don't flash white in dark mode.
@@ -105,6 +126,8 @@ function AppShell() {
             }
           })(),
           hydrateCart(),
+          hydrateWishlist(),
+          hydrateFollowing(),
         ])
       } catch {
         // Fall through to finally — proceed unauthenticated rather than hang forever.
@@ -113,7 +136,7 @@ function AppShell() {
       }
     }
     hydrate()
-  }, [setUser, hydrateCart])
+  }, [setUser, hydrateCart, hydrateWishlist, hydrateFollowing])
 
   useEffect(() => {
     if (!isHydrating && fontsLoaded) {
@@ -122,7 +145,7 @@ function AppShell() {
   }, [isHydrating, fontsLoaded])
 
   if (isHydrating || !fontsLoaded) {
-    return <BrandLoader />
+    return <LaunchScreen />
   }
 
   return (
@@ -132,40 +155,12 @@ function AppShell() {
           history, so Back from one product used to show the product opened before it. Here each
           Back returns to wherever that product was opened from. */}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-        <Stack.Screen
-          name="products/[id]/index"
-          options={{
-            headerShown: true,
-            title: 'Product',
-            headerStyle: { backgroundColor: colors.background },
-            headerTintColor: colors.foreground,
-            headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
-            headerShadowVisible: false,
-          }}
-        />
-        <Stack.Screen
-          name="store/[slug]"
-          options={{
-            headerShown: true,
-            title: 'Store',
-            headerStyle: { backgroundColor: colors.background },
-            headerTintColor: colors.foreground,
-            headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
-            headerShadowVisible: false,
-          }}
-        />
-        <Stack.Screen
-          name="store-reviews/[id]"
-          options={{
-            headerShown: true,
-            title: 'Reviews',
-            headerStyle: { backgroundColor: colors.background },
-            headerTintColor: colors.foreground,
-            headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
-            headerShadowVisible: false,
-          }}
-        />
+        <Stack.Screen name="(main)" />
+        <Stack.Screen name="products/[id]/index" />
+        <Stack.Screen name="store/[slug]" />
+        <Stack.Screen name="store-reviews/[id]" />
       </Stack>
+      <GuestSheetHost />
       <Toast config={toastConfig} />
     </>
   )

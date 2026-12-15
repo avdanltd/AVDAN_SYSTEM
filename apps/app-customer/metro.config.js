@@ -16,6 +16,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (platform === 'web' && stubs[moduleName]) {
     return { type: 'sourceFile', filePath: path.join(__dirname, '.web-preview', stubs[moduleName]) }
   }
+  // Expo Go (AVDAN_EXPO_GO=1, dev only) cannot load expo-notifications' remote-push module.
+  if (process.env.AVDAN_EXPO_GO === '1' && moduleName === 'expo-notifications') {
+    return { type: 'sourceFile', filePath: path.join(__dirname, '.web-preview', stubs[moduleName]) }
+  }
   return (upstream ?? context.resolveRequest)(context, moduleName, platform)
 }
 
