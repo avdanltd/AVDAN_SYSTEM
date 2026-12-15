@@ -123,3 +123,38 @@ def test_vendor_edits_keep_the_total_equal_to_the_sizes():
         await svc.update_product(str(vu.id), str(product.id), UpdateProductRequest(size_stock={}, stock_qty=9))
         assert (product.sizes, product.size_stock, product.stock_qty) == ([], {}, 9)
     run(body)
+
+
+def test_order_charges_the_size_price_and_counts_stock_per_colour():
+    async def body(db):  # type: ignore[no-untyped-def]
+        _, cu, vendor, product = await _product(db, {})
+        product.set_variants(["Red", "Blue"], {"M|Red": 2, "M|Blue": 5, "L|Red": 1})
+        product.size_prices = {
+            "M": {"vendor": 1000, "shown": 1500, "price": 1500},
+            "L": {"vendor": 2000, "shown": 3000, "price": 2500},
+        }
+        svc = OrderService(db)
+
+        def req(size, colour, qty):  # type: ignore[no-untyped-def]
+            return CreateOrderRequest(
+                vendor_id=str(vendor.id),
+                items=[{"product_id": str(product.id), "quantity": qty, "size": size, "color": colour}],
+                delivery_address={"street": "1 A St", "city": "Ota", "state": "Ogun"},
+            )
+
+        with pytest.raises(ValidationException, match="Choose a colour"):
+            await svc.create_order(str(cu.id), req("M", None, 1))
+        with pytest.raises(ValidationException, match="Only 1 left"):
+            await svc.create_order(str(cu.id), req("L", "red", 2))
+        order = await svc.create_order(str(cu.id), req("L", "red", 1))
+        await db.flush()
+        await db.refresh(order, ["items"])
+        item = order.items[0]
+        assert (item.price_kobo, item.vendor_price_kobo, item.color) == (2500, 2000, "Red")
+        assert item.product_name == "White shirt (Size L, Red)"
+        assert order.total_kobo == 2500 and order.vendor_total_kobo == 2000
+        assert product.variant_stock["L|Red"] == 0 and product.stock_qty == 7
+        await svc._restore_stock(str(order.id))
+        await db.flush()
+        assert product.variant_stock["L|Red"] == 1 and product.stock_qty == 8
+    run(body)

@@ -1,3 +1,10 @@
+/** vendor: paid to the vendor; shown: before any discount; price: what customers pay. */
+export interface OptionPrice {
+  vendor: number
+  shown: number
+  price: number
+}
+
 export interface AdminProduct {
   id: string
   vendor_id: string
@@ -9,6 +16,11 @@ export interface AdminProduct {
   image_urls: string[]
   sizes?: string[]
   size_stock?: Record<string, number>
+  colors?: string[]
+  /** Units per "size|colour" (either part may be empty) when the product has colours. */
+  variant_stock?: Record<string, number>
+  /** Each size or unit with its own price (kobo); empty or missing = one price for all. */
+  size_prices?: Record<string, OptionPrice>
   stock_qty: number
   approval_status: 'PENDING' | 'APPROVED' | 'REJECTED'
   rejection_reason: string | null

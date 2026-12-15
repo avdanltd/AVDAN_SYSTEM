@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fonts, useSession, useTheme } from '@avdan/mobile'
 
 import { useAttention } from '@/modules/vendor/hooks/use-vendor'
+import { DailyCheck } from '@/modules/vendor/components/daily-check'
 import { PayoutNudge } from '@/modules/vendor/components/payout-nudge'
 import { NewOrderAlert } from '@/modules/vendor/components/new-order-alert'
 import { RejectedProductAlert } from '@/modules/vendor/components/rejected-product-alert'
@@ -22,6 +23,7 @@ export default function MainLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <PayoutNudge />
+      <DailyCheck />
       <NewOrderAlert />
       <RejectedProductAlert />
       <Tabs

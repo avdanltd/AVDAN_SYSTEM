@@ -61,3 +61,20 @@ async def apply_commission(db: AsyncSession, product: object, selling_kobo: int)
     product.compare_at_price_kobo = None  # type: ignore[attr-defined]
     product.discount_type = None  # type: ignore[attr-defined]
     product.discount_value = None  # type: ignore[attr-defined]
+
+
+def option_prices(model: str, percent: int | None, entered: dict[str, int]) -> dict[str, dict[str, int]]:
+    """A product's price per size from what the vendor entered. On markup that is what they want
+    to receive (an admin sets what customers pay); on commission it is what customers pay."""
+    if model == COMMISSION:
+        return {
+            label: {"vendor": vendor_share(price, percent or 0), "shown": price, "price": price}
+            for label, price in entered.items()
+        }
+    return {label: {"vendor": price, "shown": price, "price": price} for label, price in entered.items()}
+
+
+def entered_prices(product: object) -> dict[str, int]:
+    """The per-size prices as the vendor entered them (the reverse of `option_prices`)."""
+    key = "shown" if product.pricing_model == COMMISSION else "vendor"  # type: ignore[attr-defined]
+    return {label: v[key] for label, v in (product.size_prices or {}).items()}  # type: ignore[attr-defined]

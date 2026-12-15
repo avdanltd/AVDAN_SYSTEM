@@ -20,7 +20,18 @@ export function InventoryRow({ product }: { product: Product }) {
   const stock = useUpdateStock()
   const { mutate: toggle, isPending: toggling } = useToggleAvailability()
   const state = stockState(product)
-  const perSize = Object.keys(product.size_stock ?? {}).length > 0
+  const colours = product.colors ?? []
+  const byColour = colours.length > 0 && Object.keys(product.variant_stock ?? {}).length > 0
+  const perSize = byColour || Object.keys(product.size_stock ?? {}).length > 0
+  // A product priced per size changes its prices in the product form, not here.
+  const pricedBySize = Object.keys(product.size_prices ?? {}).length > 0
+  const stockFields = byColour
+    ? Object.entries(product.variant_stock ?? {}).map(([key, value]) => ({
+        key,
+        label: key.split('|').filter(Boolean).join(' · '),
+        value,
+      }))
+    : (product.sizes ?? []).map((s) => ({ key: s, label: s, value: product.size_stock?.[s] ?? 0 }))
   const image = product.image_urls[0]
 
   return (
@@ -52,6 +63,12 @@ export function InventoryRow({ product }: { product: Product }) {
 
       <div>
         <p className="text-xs text-muted-foreground">Price</p>
+        {pricedBySize ? (
+          <>
+            <span className="font-bold">from {formatPrice(product.price_kobo)}</span>
+            <p className="text-xs text-muted-foreground">Each size has its own price. Edit the product to change them.</p>
+          </>
+        ) : (
         <InlineEdit
           label={`Change the price of ${product.name}`}
           fields={[{ key: 'naira', label: '₦', value: product.price_kobo / 100 }]}
@@ -66,6 +83,7 @@ export function InventoryRow({ product }: { product: Product }) {
         >
           <span className="font-bold">{formatPrice(product.price_kobo)}</span>
         </InlineEdit>
+        )}
       </div>
 
       <div>
@@ -73,14 +91,16 @@ export function InventoryRow({ product }: { product: Product }) {
         <InlineEdit
           label={`Change the stock of ${product.name}`}
           fields={
-            perSize
-              ? (product.sizes ?? []).map((s) => ({ key: s, label: s, value: product.size_stock?.[s] ?? 0 }))
-              : [{ key: 'total', label: 'Units', value: product.stock_qty }]
+            perSize ? stockFields : [{ key: 'total', label: 'Units', value: product.stock_qty }]
           }
           saving={stock.isPending}
           onSave={(values, done) =>
             stock.mutate(
-              perSize ? { id: product.id, size_stock: values } : { id: product.id, stock_qty: values.total },
+              byColour
+                ? { id: product.id, variant_stock: values }
+                : perSize
+                  ? { id: product.id, size_stock: values }
+                  : { id: product.id, stock_qty: values.total },
               { onSuccess: done },
             )
           }

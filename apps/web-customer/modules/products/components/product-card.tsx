@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation'
 import { ShoppingCart, Star } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { Badge, Button, Card, CardContent, ConfirmDialog } from '@avdan/ui'
+import { Badge, Button, Card, CardContent, ConfirmDialog, hasPriceRange } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useCartStore } from '@/modules/cart/store/cart.store'
 import type { ProductListing } from '../types'
@@ -54,7 +54,7 @@ export function ProductCard({ product, badgeLabel }: ProductCardProps) {
     e.stopPropagation()
     if (!product.available || product.stock_qty === 0 || product.vendor_is_open === false) return
     // Footwear needs a size, which is picked on the product page.
-    if (product.sizes?.length) {
+    if (product.sizes?.length || product.colors?.length) {
       router.push(productHref)
       return
     }
@@ -162,7 +162,10 @@ export function ProductCard({ product, badgeLabel }: ProductCardProps) {
                 card width, so the button sits underneath instead of being squeezed off the edge. */}
             <div className="mt-auto flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                <span className="text-lg font-bold text-primary">{formatPrice(product.price_kobo)}</span>
+                <span className="text-lg font-bold text-primary">
+                  {hasPriceRange(product) ? 'From ' : ''}
+                  {formatPrice(product.price_kobo)}
+                </span>
                 {product.compare_at_price_kobo ? (
                   <span className="text-sm text-muted-foreground line-through">
                     {formatPrice(product.compare_at_price_kobo)}
@@ -180,10 +183,10 @@ export function ProductCard({ product, badgeLabel }: ProductCardProps) {
                 disabled={!product.available || product.stock_qty === 0 || product.vendor_is_open === false}
                 onClick={handleAddToCart}
                 className="h-8 w-full shrink-0 gap-1 text-xs sm:w-auto"
-                aria-label={product.sizes?.length ? `Choose a size for ${product.name}` : `Add ${product.name} to cart`}
+                aria-label={product.sizes?.length || product.colors?.length ? `Choose options for ${product.name}` : `Add ${product.name} to cart`}
               >
                 <ShoppingCart className="h-3.5 w-3.5" />
-                {product.sizes?.length ? 'Choose size' : 'Quick Add'}
+                {product.sizes?.length || product.colors?.length ? 'Choose options' : 'Quick Add'}
               </Button>
             </div>
           </CardContent>

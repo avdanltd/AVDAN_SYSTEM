@@ -7,6 +7,9 @@ from core.address import address_fields
 from core.database import get_db
 from core.dependencies import CurrentUser, require_role
 from core.limiter import limiter
+from services.vendor.routine_check import confirm as routine_check_confirm
+from services.vendor.routine_check import snooze as routine_check_snooze
+from services.vendor.routine_check import status as routine_check_status
 from services.vendor.schemas import (
     BankResponse,
     BusinessDetailResponse,
@@ -22,6 +25,7 @@ from services.vendor.schemas import (
     PublicProductResponse,
     SavePayoutAccountRequest,
     SetStoreOpenRequest,
+    RoutineCheckConfirm,
     UpdateProductAvailabilityRequest,
     UpdateProductStockRequest,
     UpdateProductRequest,
@@ -34,7 +38,7 @@ from services.vendor.schemas import (
 )
 from services.vendor.service import VendorService
 
-from services.vendor.pricing import COMMISSION, selling_price
+from services.vendor.pricing import COMMISSION, entered_prices, selling_price
 
 router = APIRouter()
 
@@ -108,6 +112,9 @@ def _product_response(product: object, public: bool = False) -> ProductResponse:
         image_urls=p.image_urls or [],
         sizes=p.sizes or [],
         size_stock=p.size_stock or {},
+        colors=p.colors or [],
+        variant_stock=p.variant_stock or {},
+        size_prices=entered_prices(p) if not public else {},
     )
 
 
@@ -140,6 +147,15 @@ def _public_product_response(product: object) -> PublicProductResponse:
         image_urls=p.image_urls or [],
         sizes=p.sizes or [],
         size_stock=p.size_stock or {},
+        colors=p.colors or [],
+        variant_stock=p.variant_stock or {},
+        size_prices={
+            label: {
+                "price_kobo": o["price"],
+                "compare_at_price_kobo": o["shown"] if o["shown"] != o["price"] else None,
+            }
+            for label, o in (p.size_prices or {}).items()
+        },
         created_at=p.created_at.isoformat(),
     )
 
@@ -314,6 +330,37 @@ async def get_my_vendor(
     for product in response.products:
         product.units_sold = sold.get(uuid.UUID(product.id), 0)
     return response
+
+
+@router.get("/me/routine-check")
+async def routine_check(
+    current_user: CurrentUser = Depends(require_role("vendor")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Whether the daily check is due, and the paid orders that have waited over 30 minutes."""
+    vendor = await VendorService(db).get_or_create_vendor_for_user(current_user.user_id)
+    return await routine_check_status(db, vendor)
+
+
+@router.post("/me/routine-check/confirm")
+async def confirm_routine_check(
+    data: RoutineCheckConfirm,
+    current_user: CurrentUser = Depends(require_role("vendor")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    vendor = await VendorService(db).get_or_create_vendor_for_user(current_user.user_id)
+    routine_check_confirm(vendor, data.items)
+    return await routine_check_status(db, vendor)
+
+
+@router.post("/me/routine-check/snooze")
+async def snooze_routine_check(
+    current_user: CurrentUser = Depends(require_role("vendor")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    vendor = await VendorService(db).get_or_create_vendor_for_user(current_user.user_id)
+    routine_check_snooze(vendor)
+    return await routine_check_status(db, vendor)
 
 
 @router.get("/me/attention")

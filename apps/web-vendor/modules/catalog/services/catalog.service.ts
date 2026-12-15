@@ -14,6 +14,9 @@ export interface CreateProductPayload {
   pricing_model?: 'MARKUP' | 'COMMISSION'
   image_urls?: string[]
   size_stock?: Record<string, number>
+  colors?: string[]
+  variant_stock?: Record<string, number>
+  size_prices?: Record<string, number>
 }
 
 export interface UpdateProductPayload {
@@ -26,11 +29,15 @@ export interface UpdateProductPayload {
   pricing_model?: 'MARKUP' | 'COMMISSION'
   image_urls?: string[]
   size_stock?: Record<string, number>
+  colors?: string[]
+  variant_stock?: Record<string, number>
+  size_prices?: Record<string, number>
 }
 
 export interface UpdateStockPayload {
   stock_qty?: number
   size_stock?: Record<string, number>
+  variant_stock?: Record<string, number>
 }
 
 export const catalogService = {

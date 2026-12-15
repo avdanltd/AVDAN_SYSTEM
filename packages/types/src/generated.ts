@@ -1730,6 +1730,60 @@ export interface paths {
         patch: operations["update_my_vendor_vendors_me_patch"];
         trace?: never;
     };
+    "/vendors/me/routine-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Routine Check
+         * @description Whether the daily check is due, and the paid orders that have waited over 30 minutes.
+         */
+        get: operations["routine_check_vendors_me_routine_check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/me/routine-check/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Routine Check */
+        post: operations["confirm_routine_check_vendors_me_routine_check_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/me/routine-check/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Snooze Routine Check */
+        post: operations["snooze_routine_check_vendors_me_routine_check_snooze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/me/attention": {
         parameters: {
             query?: never;
@@ -1988,6 +2042,23 @@ export interface paths {
         head?: never;
         /** Set Product Availability */
         patch: operations["set_product_availability_vendors_me_products__product_id__availability_patch"];
+        trace?: never;
+    };
+    "/vendors/me/products/{product_id}/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set Product Stock */
+        patch: operations["set_product_stock_vendors_me_products__product_id__stock_patch"];
         trace?: never;
     };
     "/vendors/{slug}": {
@@ -3011,6 +3082,27 @@ export interface components {
             size_stock: {
                 [key: string]: number;
             };
+            /**
+             * Colors
+             * @default []
+             */
+            colors: string[];
+            /**
+             * Variant Stock
+             * @default {}
+             */
+            variant_stock: {
+                [key: string]: number;
+            };
+            /**
+             * Size Prices
+             * @default {}
+             */
+            size_prices: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
             /** Stock Qty */
             stock_qty: number;
             /** Approval Status */
@@ -3286,6 +3378,10 @@ export interface components {
             discount_value?: number | null;
             /** Special Delivery Fee Kobo */
             special_delivery_fee_kobo?: number | null;
+            /** Option Prices */
+            option_prices?: {
+                [key: string]: number;
+            };
         };
         /** AssignHubRequest */
         AssignHubRequest: {
@@ -3612,6 +3708,16 @@ export interface components {
             pricing_model: "MARKUP" | "COMMISSION";
             /** Size Stock */
             size_stock?: {
+                [key: string]: number;
+            };
+            /** Colors */
+            colors?: string[];
+            /** Variant Stock */
+            variant_stock?: {
+                [key: string]: number;
+            };
+            /** Size Prices */
+            size_prices?: {
                 [key: string]: number;
             };
         };
@@ -4171,6 +4277,8 @@ export interface components {
             quantity: number;
             /** Size */
             size?: string | null;
+            /** Color */
+            color?: string | null;
         };
         /** OrderItemResponse */
         OrderItemResponse: {
@@ -4190,6 +4298,8 @@ export interface components {
             subtotal_kobo: number;
             /** Size */
             size?: string | null;
+            /** Color */
+            color?: string | null;
         };
         /** OrderProductReview */
         OrderProductReview: {
@@ -4727,6 +4837,30 @@ export interface components {
                 [key: string]: number;
             };
             /**
+             * Colors
+             * @default []
+             */
+            colors: string[];
+            /**
+             * Variant Stock
+             * @default {}
+             */
+            variant_stock: {
+                [key: string]: number;
+            };
+            /**
+             * Size Prices
+             * @default {}
+             */
+            size_prices: {
+                [key: string]: number;
+            };
+            /**
+             * Units Sold
+             * @default 0
+             */
+            units_sold: number;
+            /**
              * Pricing Model
              * @default MARKUP
              */
@@ -4821,6 +4955,27 @@ export interface components {
              */
             size_stock: {
                 [key: string]: number;
+            };
+            /**
+             * Colors
+             * @default []
+             */
+            colors: string[];
+            /**
+             * Variant Stock
+             * @default {}
+             */
+            variant_stock: {
+                [key: string]: number;
+            };
+            /**
+             * Size Prices
+             * @default {}
+             */
+            size_prices: {
+                [key: string]: {
+                    [key: string]: number | null;
+                };
             };
             /** Created At */
             created_at: string;
@@ -5080,6 +5235,11 @@ export interface components {
             /** Points */
             points: components["schemas"]["RoutePointOut"][];
         };
+        /** RoutineCheckConfirm */
+        RoutineCheckConfirm: {
+            /** Items */
+            items: string[];
+        };
         /** SavePayoutAccountRequest */
         SavePayoutAccountRequest: {
             /** Account Number */
@@ -5225,6 +5385,29 @@ export interface components {
             pricing_model?: ("MARKUP" | "COMMISSION") | null;
             /** Size Stock */
             size_stock?: {
+                [key: string]: number;
+            } | null;
+            /** Colors */
+            colors?: string[] | null;
+            /** Variant Stock */
+            variant_stock?: {
+                [key: string]: number;
+            } | null;
+            /** Size Prices */
+            size_prices?: {
+                [key: string]: number;
+            } | null;
+        };
+        /** UpdateProductStockRequest */
+        UpdateProductStockRequest: {
+            /** Stock Qty */
+            stock_qty?: number | null;
+            /** Size Stock */
+            size_stock?: {
+                [key: string]: number;
+            } | null;
+            /** Variant Stock */
+            variant_stock?: {
                 [key: string]: number;
             } | null;
         };
@@ -9545,6 +9728,115 @@ export interface operations {
             };
         };
     };
+    routine_check_vendors_me_routine_check_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_routine_check_vendors_me_routine_check_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineCheckConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snooze_routine_check_vendors_me_routine_check_snooze_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     my_attention_vendors_me_attention_get: {
         parameters: {
             query?: never;
@@ -10158,6 +10450,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateProductAvailabilityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_product_stock_vendors_me_products__product_id__stock_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                product_id: string;
+            };
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProductStockRequest"];
             };
         };
         responses: {

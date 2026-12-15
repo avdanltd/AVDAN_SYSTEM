@@ -67,6 +67,35 @@ export function useVendorAnalytics() {
   })
 }
 
+/* ── Daily check ──────────────────────────────────────────────────────────── */
+
+/** Re-asked every few minutes, so a "remind me later" comes back on its own. */
+export function useRoutineCheck() {
+  return useQuery({
+    queryKey: ['routine-check'],
+    queryFn: () => vendorService.getRoutineCheck(),
+    refetchInterval: 5 * 60_000,
+  })
+}
+
+export function useRoutineCheckActions() {
+  const qc = useQueryClient()
+  const onSuccess = (data: Awaited<ReturnType<typeof vendorService.getRoutineCheck>>) =>
+    qc.setQueryData(['routine-check'], data)
+  return {
+    confirm: useMutation({
+      mutationFn: (items: string[]) => vendorService.confirmRoutineCheck(items),
+      onSuccess,
+      onError: (e: Error) => toast.error('Could not save your check', e.message),
+    }),
+    snooze: useMutation({
+      mutationFn: () => vendorService.snoozeRoutineCheck(),
+      onSuccess,
+      onError: (e: Error) => toast.error('Could not set the reminder', e.message),
+    }),
+  }
+}
+
 /* ── Orders ───────────────────────────────────────────────────────────────── */
 
 export function useVendorOrders() {
@@ -169,7 +198,15 @@ export function useUpdateProduct(productId: string, onDone?: () => void) {
 export function useUpdateStock() {
   const invalidate = useCatalogInvalidation()
   return useMutation({
-    mutationFn: ({ productId, ...stock }: { productId: string; stock_qty?: number; size_stock?: Record<string, number> }) =>
+    mutationFn: ({
+      productId,
+      ...stock
+    }: {
+      productId: string
+      stock_qty?: number
+      size_stock?: Record<string, number>
+      variant_stock?: Record<string, number>
+    }) =>
       vendorService.updateStock(productId, stock),
     onSuccess: async () => {
       await invalidate()

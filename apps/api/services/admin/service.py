@@ -445,6 +445,7 @@ class AdminService:
         discount_type: str | None = None,
         discount_value: int | None = None,
         special_delivery_fee_kobo: int | None = None,
+        option_prices: dict[str, int] | None = None,
     ) -> Product:
         """Approve (or re-price) a product. `price_kobo` is the shown price; an optional discount
         (fixed kobo or whole percent) comes off it, and the result is what customers pay. The
@@ -480,6 +481,13 @@ class AdminService:
         elif discount_value:
             raise ValidationException("Choose a discount type (fixed or percentage).")
 
+        if product.size_prices:
+            self._price_options(product, price_kobo, discount_type, discount_value, option_prices or {})
+            final = min(o["price"] for o in product.size_prices.values())
+            price_kobo = min(o["shown"] for o in product.size_prices.values())
+        elif option_prices:
+            raise ValidationException("This product has no sizes with their own prices.")
+
         product.price_kobo = final
         product.compare_at_price_kobo = price_kobo if discount_type else None
         product.discount_type = discount_type or None
@@ -489,6 +497,45 @@ class AdminService:
         product.approval_status = "APPROVED"
         product.rejection_reason = None
         return product
+
+    @staticmethod
+    def _price_options(
+        product: Product,
+        base_shown: int,
+        discount_type: str | None,
+        discount_value: int | None,
+        overrides: dict[str, int],
+    ) -> None:
+        """Price every size or unit. The markup is the same for all of them (what the admin added
+        to the cheapest), unless a size is given its own shown price. The discount comes off each
+        option's shown price and can never take it below what the vendor is paid for that option."""
+        markup = base_shown - product.vendor_price_kobo
+        unknown = set(overrides) - set(product.size_prices)
+        if unknown:
+            raise ValidationException(f"Unknown size: {', '.join(sorted(unknown))}.")
+        priced: dict[str, dict[str, int]] = {}
+        for label, option in product.size_prices.items():
+            vendor = option["vendor"]
+            if product.pricing_model == COMMISSION:
+                shown = option["shown"]
+            else:
+                shown = overrides.get(label, vendor + markup)
+            if shown < vendor:
+                raise ValidationException(
+                    f"The price for {label} can't be below the vendor's price of ₦{vendor / 100:,.2f}."
+                )
+            price = shown
+            if discount_type == "PERCENT":
+                price = shown - shown * (discount_value or 0) // 100
+            elif discount_type:
+                price = shown - (discount_value or 0)
+            if price < vendor:
+                raise ValidationException(
+                    f"This discount takes {label} to ₦{max(price, 0) / 100:,.2f}, below the vendor's price of "
+                    f"₦{vendor / 100:,.2f}. The vendor must still be paid in full."
+                )
+            priced[label] = {"vendor": vendor, "shown": shown, "price": price}
+        product.size_prices = priced
 
     async def reject_product(self, product_id: str, reason: str) -> Product:
         product = await self._get_product(product_id)

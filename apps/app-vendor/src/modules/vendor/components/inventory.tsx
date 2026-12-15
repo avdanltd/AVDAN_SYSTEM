@@ -108,7 +108,17 @@ function Row({ product }: { product: Product }) {
   const stock = useUpdateStock()
   const availability = useSetAvailability()
   const state = stockState(product)
-  const perSize = Object.keys(product.size_stock ?? {}).length > 0
+  const byColour = (product.colors ?? []).length > 0 && Object.keys(product.variant_stock ?? {}).length > 0
+  const perSize = byColour || Object.keys(product.size_stock ?? {}).length > 0
+  // A product priced per size changes its prices in the product form, not here.
+  const pricedBySize = Object.keys(product.size_prices ?? {}).length > 0
+  const stockFields = byColour
+    ? Object.entries(product.variant_stock ?? {}).map(([key, value]) => ({
+        key,
+        label: key.split('|').filter(Boolean).join(' · '),
+        value,
+      }))
+    : (product.sizes ?? []).map((s) => ({ key: s, label: s, value: product.size_stock?.[s] ?? 0 }))
   const alert = state !== 'in'
   const image = product.image_urls?.[0]
   const done = () => setEditing(null)
@@ -141,8 +151,12 @@ function Row({ product }: { product: Product }) {
       </View>
 
       <View style={styles.values}>
-        <Pressable style={styles.value} onPress={() => setEditing('price')} accessibilityLabel="Change price">
-          <Text style={[styles.strong, { color: colors.foreground }]}>{formatKobo(product.price_kobo)}</Text>
+        <Pressable
+          style={styles.value}
+          onPress={() => (pricedBySize ? undefined : setEditing('price'))}
+          accessibilityLabel={pricedBySize ? 'Prices are set per size in the product form' : 'Change price'}
+        >
+          <Text style={[styles.strong, { color: colors.foreground }]}>{pricedBySize ? 'from ' : ''}{formatKobo(product.price_kobo)}</Text>
           <Pencil size={13} color={colors.subtleForeground} />
         </Pressable>
         <Pressable style={styles.value} onPress={() => setEditing('stock')} accessibilityLabel="Change stock">
@@ -179,15 +193,17 @@ function Row({ product }: { product: Product }) {
       {editing === 'stock' ? (
         <Editor
           fields={
-            perSize
-              ? (product.sizes ?? []).map((s) => ({ key: s, label: s, value: product.size_stock?.[s] ?? 0 }))
-              : [{ key: 'total', label: 'Units in stock', value: product.stock_qty }]
+            perSize ? stockFields : [{ key: 'total', label: 'Units in stock', value: product.stock_qty }]
           }
           saving={stock.isPending}
           onCancel={done}
           onSave={(values) =>
             stock.mutate(
-              perSize ? { productId: product.id, size_stock: values } : { productId: product.id, stock_qty: values.total },
+              byColour
+                ? { productId: product.id, variant_stock: values }
+                : perSize
+                  ? { productId: product.id, size_stock: values }
+                  : { productId: product.id, stock_qty: values.total },
               { onSuccess: done },
             )
           }

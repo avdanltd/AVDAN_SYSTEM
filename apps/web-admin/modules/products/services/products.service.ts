@@ -7,6 +7,8 @@ export interface ApproveBody {
   discount_type?: 'FIXED' | 'PERCENT'
   discount_value?: number
   special_delivery_fee_kobo?: number
+  /** Products priced per size: a shown price (kobo) for a size, instead of the shared markup. */
+  option_prices?: Record<string, number>
 }
 
 export const productsService = {

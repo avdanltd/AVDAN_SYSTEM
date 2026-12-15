@@ -20,6 +20,11 @@ export interface Product {
   image_urls: string[]
   sizes?: string[]
   size_stock?: Record<string, number>
+  colors?: string[]
+  /** Units per "size|colour"; used instead of size_stock when the product has colours. */
+  variant_stock?: Record<string, number>
+  /** The vendor's own price per size or unit, in kobo. */
+  size_prices?: Record<string, number>
 }
 
 export interface Category {

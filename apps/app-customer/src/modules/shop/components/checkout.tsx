@@ -206,7 +206,7 @@ export function Checkout() {
                   <Text style={[styles.sumQty, { color: colors.mutedForeground }]}>{l.quantity}×</Text>
                   <Text style={[styles.sumName, { color: colors.foreground }]} numberOfLines={1}>
                     {l.name}
-                    {l.size ? ` (Size ${l.size})` : ''}
+                    {l.size || l.color ? ` (${[l.size, l.color].filter(Boolean).join(', ')})` : ''}
                   </Text>
                   <Text style={[styles.sumPrice, { color: colors.mutedForeground }]}>
                     {formatKobo(l.priceKobo * l.quantity)}

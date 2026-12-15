@@ -21,11 +21,13 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SizeStockEditor,
-  completeStock,
-  draftFrom,
-  totalStock,
+  OptionsEditor,
+  hasOptions,
+  optionsDraftFrom,
+  optionsPayload,
+  optionsTotal,
 } from '@avdan/ui'
+import type { OptionsDraft } from '@avdan/ui'
 import type { Product } from '../types'
 import { useCreateProduct } from '../hooks/use-create-product'
 import { useUpdateProduct } from '../hooks/use-update-product'
@@ -48,7 +50,7 @@ const productSchema = z.object({
   category_id: z.string().min(1, 'Please select a category'),
   image_urls: z.array(z.string()).max(3, 'Up to 3 images').default([]),
   pricing_model: z.enum(['MARKUP', 'COMMISSION']).default('MARKUP'),
-  size_stock: z.record(z.number().nullable()).default({}),
+  options: z.custom<OptionsDraft>().default({ colors: [], rows: {} }),
 })
 
 type ProductFormValues = z.infer<typeof productSchema>
@@ -77,7 +79,7 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
       category_id: product?.category_id ?? '',
       image_urls: product?.image_urls ?? [],
       pricing_model: product?.pricing_model ?? 'MARKUP',
-      size_stock: draftFrom(product?.sizes, product?.size_stock),
+      options: optionsDraftFrom(product),
     },
   })
 
@@ -92,7 +94,7 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
         category_id: product.category_id ?? '',
         image_urls: product.image_urls ?? [],
         pricing_model: product.pricing_model ?? 'MARKUP',
-        size_stock: draftFrom(product.sizes, product.size_stock),
+        options: optionsDraftFrom(product),
       })
     }
   }, [product, form])
@@ -109,30 +111,35 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
     ? product.commission_percent
     : commissions.find((c) => c.category_id === categoryId)?.percent
   const sizeType = categories.find((c) => c.id === categoryId)?.size_type
-  // A product that already has sizes keeps them editable even if its category no longer asks.
-  const keepsSizes = Boolean(product?.sizes?.length) && categoryId === product?.category_id
-  const editorType = sizeType ?? (keepsSizes ? 'clothing' : null)
-  const draft = form.watch('size_stock')
-  const countedBySize = Boolean(editorType) && Object.keys(draft).length > 0
+  // Shoes and clothes list sizes; everything else lists units (kg, litres…) if it has them.
+  const kind = sizeType ?? 'unit'
+  const draft = form.watch('options')
+  const countedBySize = hasOptions(draft)
+  const sizePrices = Object.values(draft.rows).flatMap((r) => (r.price && r.price > 0 ? [r.price] : []))
+  const pricedBySize = Object.keys(draft.rows).some((k) => k !== '')
 
   function onSubmit(values: ProductFormValues) {
-    const sizeStock = editorType ? completeStock(values.size_stock) : {}
-    if (!sizeStock) {
-      form.setError('size_stock', { message: 'Enter how many you have of every ticked size (0 if sold out).' })
+    const options = optionsPayload(values.options)
+    if (options.error) {
+      form.setError('options', { message: options.error })
       return
     }
+    const lowest = options.size_prices ? Math.min(...Object.values(options.size_prices)) : undefined
     const payload = {
       name: values.name,
       description: values.description || undefined,
       // The form works in naira; every amount crossing the API is an integer number of kobo.
-      price_kobo: Math.round(values.price_naira * 100),
-      stock_qty: countedBySize ? totalStock(values.size_stock) : values.stock_qty,
+      price_kobo: lowest ?? Math.round(values.price_naira * 100),
+      stock_qty: countedBySize ? optionsTotal(values.options) : values.stock_qty,
       available: values.available,
       category_id: values.category_id,
       image_urls: values.image_urls,
       pricing_model: values.pricing_model,
-      // Moving a product out of a sized category drops its sizes; until categories load, leave them.
-      size_stock: categories.length === 0 ? undefined : sizeStock,
+      // Taking every option off sends empty values, which clears them.
+      colors: options.colors ?? [],
+      variant_stock: options.variant_stock ?? {},
+      size_stock: options.size_stock ?? {},
+      size_prices: options.size_prices ?? {},
     }
 
     if (isEditing && product) {
@@ -189,25 +196,25 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
           )}
         />
 
-        {editorType && (
-          <FormField
-            control={form.control}
-            name="size_stock"
-            render={({ field }) => (
-              <FormItem>
-                <SizeStockEditor
-                  type={editorType}
-                  value={field.value}
-                  onChange={(next) => {
-                    form.clearErrors('size_stock')
-                    field.onChange(next)
-                  }}
-                />
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        )}
+        <FormField
+          control={form.control}
+          name="options"
+          render={({ field }) => (
+            <FormItem>
+              <OptionsEditor
+                kind={kind}
+                value={field.value}
+                onChange={(next) => {
+                  form.clearErrors('options')
+                  field.onChange(next)
+                  const prices = Object.values(next.rows).flatMap((r) => (r.price && r.price > 0 ? [r.price] : []))
+                  if (prices.length > 0) form.setValue('price_naira', Math.min(...prices))
+                }}
+              />
+              <FormMessage />
+            </FormItem>
+          )}
+        />
 
         <FormField
           control={form.control}
@@ -265,13 +272,19 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
             name="price_naira"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{model === 'COMMISSION' ? 'Selling price (₦)' : 'Your price (₦)'}</FormLabel>
+                <FormLabel>
+                  {model === 'COMMISSION' ? 'Selling price (₦)' : 'Your price (₦)'}
+                  {pricedBySize && <span className="text-xs text-muted-foreground"> (lowest size)</span>}
+                </FormLabel>
                 <FormControl>
                   <Input
                     type="number"
                     step="0.01"
                     placeholder="e.g. 2500"
                     {...field}
+                    value={pricedBySize && sizePrices.length > 0 ? Math.min(...sizePrices) : field.value}
+                    readOnly={pricedBySize}
+                    disabled={pricedBySize}
                     onChange={(e) => field.onChange(e.target.valueAsNumber)}
                   />
                 </FormControl>
@@ -292,13 +305,13 @@ export function ProductForm({ product, onSuccess }: ProductFormProps) {
             name="stock_qty"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{countedBySize ? 'Stock Qty (all sizes)' : 'Stock Qty'}</FormLabel>
+                <FormLabel>{countedBySize ? 'Stock Qty (all options)' : 'Stock Qty'}</FormLabel>
                 <FormControl>
                   <Input
                     type="number"
                     placeholder="0"
                     {...field}
-                    value={countedBySize ? totalStock(draft) : field.value}
+                    value={countedBySize ? optionsTotal(draft) : field.value}
                     readOnly={countedBySize}
                     disabled={countedBySize}
                     onChange={(e) => field.onChange(e.target.valueAsNumber)}
