@@ -31,7 +31,6 @@ import {
   SheetContent,
   SheetTrigger,
   cn,
-  CategoryIcon,
   ThemeToggle,
   SignOutDialog,
 } from '@avdan/ui'
@@ -47,6 +46,7 @@ import { CartDrawer } from '@/modules/cart/components/cart-drawer'
 import { useCategories } from '@/modules/categories/hooks/use-categories'
 import type { Category } from '@/modules/categories/types'
 import { nestCategories } from '@/modules/categories/lib/nest'
+import { CategoryThumb } from '@/modules/categories/components/category-thumb'
 
 function getUserInitials(name: string | null | undefined): string {
   if (!name) return 'U'
@@ -68,7 +68,7 @@ const NAV_LINKS = [
 ] as const
 
 const navItemClass =
-  'flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-[0.9375rem] font-bold tracking-tight text-foreground transition-colors hover:bg-accent hover:text-accent-foreground'
+  'inline-flex min-h-11 items-center gap-[9px] whitespace-nowrap text-[0.94rem] font-bold tracking-tight text-foreground transition-colors hover:text-info'
 
 function CategoryMegaMenu() {
   const { data: categories } = useCategories()
@@ -96,46 +96,44 @@ function CategoryMegaMenu() {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className={cn(navItemClass, 'pl-2')}
+        className={cn(navItemClass, open && 'text-info')}
       >
-        <LayoutGrid className="h-[19px] w-[19px]" />
+        <LayoutGrid className="h-[19px] w-[19px] text-info" />
         All Categories
         <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
       </button>
 
       {open && categories && categories.length > 0 && (
-        <div className="absolute left-0 top-full z-50 mt-2 grid w-[720px] max-w-[92vw] grid-cols-2 gap-x-2 gap-y-1 rounded-2xl border border-border bg-background p-4 shadow-modal">
+        <div className="absolute left-0 top-[calc(100%+8px)] z-50 grid max-h-[min(70dvh,640px)] w-[720px] max-w-[92vw] grid-cols-2 content-start gap-x-2.5 gap-y-2.5 overflow-auto overscroll-contain rounded-2xl border border-border bg-background p-[18px] shadow-[var(--shadow-modal)]">
           {nestCategories(categories).map(({ category: cat, children }) => (
             <div key={cat.id} className="min-w-0">
               <Link
                 href={ROUTES.category(cat.slug)}
                 onClick={() => setOpen(false)}
-                className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-[0.9375rem] font-bold text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                className="flex min-h-[53px] items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[0.9375rem] font-bold text-foreground transition-colors hover:bg-secondary"
               >
-                {cat.icon && <CategoryIcon name={cat.icon} className="h-4 w-4 shrink-0" />}
-                <span className="line-clamp-1">{cat.name}</span>
+                <CategoryThumb category={cat} />
+                <span className="line-clamp-2">{cat.name}</span>
               </Link>
               {children.map((sub) => (
                 <Link
                   key={sub.id}
                   href={ROUTES.category(sub.slug)}
                   onClick={() => setOpen(false)}
-                  className="block rounded-lg py-2 pl-10 pr-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                  className="flex min-h-8 w-full items-center py-[3px] pl-[58px] pr-2 text-sm text-muted-foreground transition-colors hover:text-info"
                 >
-                  <span className="line-clamp-1">{sub.name}</span>
+                  {sub.name}
                 </Link>
               ))}
             </div>
           ))}
-          <div className="col-span-2 mt-2 border-t border-border pt-2">
-            <Link
-              href={ROUTES.categories}
-              onClick={() => setOpen(false)}
-              className="block rounded-lg px-3 py-2.5 text-sm font-bold text-primary transition-colors hover:bg-accent"
-            >
-              View all categories →
-            </Link>
-          </div>
+          <Link
+            href={ROUTES.products}
+            onClick={() => setOpen(false)}
+            className="col-span-2 mx-2.5 mt-1 flex min-h-11 items-center border-t border-border pt-2 text-[0.9375rem] font-bold text-info hover:underline"
+          >
+            Shop all products
+          </Link>
         </div>
       )}
     </div>
@@ -160,7 +158,7 @@ function MobileCategoryItem({
           onClick={onNav}
           className="flex flex-1 items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
         >
-          {category.icon && <CategoryIcon name={category.icon} className="h-4 w-4 shrink-0" />}
+          <CategoryThumb category={category} className="h-8 w-8" />
           {category.name}
         </Link>
         {subs.length > 0 && (
@@ -497,16 +495,16 @@ export function Navbar() {
 
         {/* Second row: desktop navigation */}
         <div className="hidden border-t border-border lg:block">
-          <nav aria-label="Marketplace" className="avdan-wrap flex items-center gap-1 py-1">
+          <nav aria-label="Marketplace" className="avdan-wrap flex min-h-[54px] items-center gap-[clamp(25px,3vw,52px)]">
             <CategoryMegaMenu />
-            <span className="mx-2 h-6 w-px bg-border" />
+            <span className="-mx-2.5 h-6 w-px bg-border" />
             {NAV_LINKS.map((l) => (
               <Link key={l.label} href={l.href} className={navItemClass}>
-                {'icon' in l && <l.icon className="h-[17px] w-[17px] text-brand-accent" />}
+                {'icon' in l && <l.icon className="h-[17px] w-[17px] text-[#ffac1c]" />}
                 {l.label}
               </Link>
             ))}
-            <a href={SELL_URL} className={cn(navItemClass, 'ml-auto')}>
+            <a href={SELL_URL} className={cn(navItemClass, 'ml-auto text-info')}>
               <Store className="h-[19px] w-[19px]" /> Sell on AVDAN
             </a>
           </nav>

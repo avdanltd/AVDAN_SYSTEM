@@ -25,6 +25,7 @@ def _out(cat: object, parent_name: str | None = None) -> CategoryResponse:
         slug=c.slug,
         description=c.description,
         icon=c.icon,
+        image_url=c.image_url,
         parent_id=str(c.parent_id) if c.parent_id else None,
         sort_order=c.sort_order,
         active=c.active,
