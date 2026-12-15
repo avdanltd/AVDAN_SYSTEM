@@ -6,6 +6,10 @@ export interface Product {
   name: string
   description: string | null
   price_kobo: number
+  /** Original price while a platform deal is on: struck through beside the already-discounted price_kobo. */
+  compare_at_price_kobo?: number | null
+  /** Per unit, paid by the customer. Read-only for vendors. */
+  special_delivery_fee_kobo?: number
   pricing_model?: 'MARKUP' | 'COMMISSION'
   commission_percent?: number | null
   /** What the vendor is paid per unit. */

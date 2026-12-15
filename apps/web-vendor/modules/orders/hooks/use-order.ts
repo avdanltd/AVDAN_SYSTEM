@@ -6,5 +6,10 @@ export function useOrder(id: string) {
     queryKey: ['vendor-order', id],
     queryFn: () => ordersService.getOrder(id),
     enabled: Boolean(id),
+    refetchInterval: 30_000,
+    retry: (count, error) => {
+      const status = (error as { status?: number }).status
+      return status === 403 || status === 404 ? false : count < 2
+    },
   })
 }

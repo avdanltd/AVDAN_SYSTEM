@@ -1,159 +1,135 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Image, Pressable, StyleSheet, View } from 'react-native'
 import { formatVendorLocation } from '@avdan/types'
 import { useRouter } from 'expo-router'
-import { ImageOff, Plus, Star } from 'lucide-react-native'
-import { Card, fonts, formatKobo, hasPriceRange, radius, spacing, toast, useTheme } from '@avdan/mobile'
+import { Icon, Money, Txt, formatKobo, hasPriceRange, toast, useDesign } from '@avdan/mobile'
 
+import { useGuestGate } from '@/modules/shop/hooks/use-guest-gate'
 import { useCartStore } from '@/modules/shop/store/cart.store'
+import { useWishlistStore } from '@/modules/shop/store/wishlist.store'
 import type { Product } from '@/modules/shop/types'
 
+/** Stock is only called out when it is genuinely low. */
+const LOW_STOCK = 12
+
 export function ProductCard({ product, width }: { product: Product; width?: number }) {
-  const { colors } = useTheme()
+  const { t } = useDesign()
   const router = useRouter()
+  const gate = useGuestGate()
   const add = useCartStore((s) => s.add)
+  const saved = useWishlistStore((s) => s.ids.includes(product.id))
+  const toggleSaved = useWishlistStore((s) => s.toggle)
 
   const soldOut = !product.available || product.stock_qty === 0
   const storeClosed = product.vendor_is_open === false
   const image = product.image_urls?.[0]
+  const needsOptions = !!(product.sizes?.length || product.colors?.length)
+  const discount =
+    product.compare_at_price_kobo && product.compare_at_price_kobo > product.price_kobo
+      ? Math.round((1 - product.price_kobo / product.compare_at_price_kobo) * 100)
+      : 0
+  const location = formatVendorLocation(product.vendor_city, product.vendor_state)
+  const open = () => router.push(`/products/${product.id}`)
 
   const handleAdd = () => {
-    // Footwear needs a size, which is picked on the product screen.
-    if (product.sizes?.length || product.colors?.length) {
-      router.push(`/products/${product.id}`)
+    // Items with sizes or colours are configured on the product screen.
+    if (needsOptions) {
+      open()
       return
     }
     add(product)
     toast.success('Added to cart', product.name)
   }
 
+  const handleSave = () =>
+    gate({ title: 'Sign in to save this', text: 'Keep this item in your wishlist and find it on any device.' }, () => {
+      const on = toggleSaved(product.id)
+      toast.success(on ? 'Saved to wishlist' : 'Removed from wishlist', product.name)
+    })
+
   return (
-    <Pressable
-      onPress={() => router.push(`/products/${product.id}`)}
-      style={({ pressed }) => [{ width }, pressed && styles.pressed]}
-    >
-      <Card style={styles.card}>
-        <View style={styles.imageWrap}>
-          {image ? (
-            <Image source={{ uri: image }} resizeMethod="resize" style={styles.image} resizeMode="cover" />
+    <View style={[styles.card, { width, borderColor: t.line, backgroundColor: t.bg }]}>
+      <View>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${product.name}, ${formatKobo(product.price_kobo)}`} onPress={open}>
+          <View style={[styles.photo, { backgroundColor: t.soft }]}>
+            {image ? (
+              <Image source={{ uri: image }} resizeMethod="resize" resizeMode="cover" style={StyleSheet.absoluteFill} />
+            ) : (
+              <View style={styles.noImage}><Icon name="box" size={26} color={t.muted} /></View>
+            )}
+            {soldOut ? (
+              <View style={styles.soldOut}><Txt bold style={{ color: '#fff', fontSize: 13 }}>Sold out</Txt></View>
+            ) : null}
+          </View>
+        </Pressable>
+        {discount > 0 ? (
+          <View style={[styles.discount, { backgroundColor: t.greenbg }]}>
+            <Txt bold style={{ color: t.green, fontSize: 12, lineHeight: 15 }}>−{discount}%</Txt>
+          </View>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+          accessibilityState={{ selected: saved }}
+          onPress={handleSave}
+          hitSlop={6}
+          style={styles.heartHit}
+        >
+          <View style={styles.heart}><Icon name="heart" size={19} color={saved ? t.primary : '#18243b'} filled={saved} /></View>
+        </Pressable>
+      </View>
+
+      <Pressable onPress={open} accessible={false} style={styles.body}>
+        <Txt variant="body" bold numberOfLines={2} style={{ letterSpacing: -0.35, minHeight: 38 }}>{product.name}</Txt>
+        <Txt variant="caption" color="muted" numberOfLines={1}>{product.vendor_name}</Txt>
+        <Txt variant="caption" color="muted" numberOfLines={1} style={{ minHeight: 16 }}>{location ?? ' '}</Txt>
+        <View style={styles.meta}>
+          {storeClosed ? (
+            <Txt variant="caption" bold color="red">Store closed</Txt>
+          ) : !soldOut && product.stock_qty > 0 && product.stock_qty <= LOW_STOCK ? (
+            <Txt variant="caption" bold color="red">{product.stock_qty} left</Txt>
+          ) : (product.review_count ?? 0) > 0 ? (
+            <>
+              <Icon name="star" size={13} color={t.gold} filled />
+              <Txt variant="caption" color="muted">{(product.rating ?? 0).toFixed(1)} ({product.review_count})</Txt>
+            </>
           ) : (
-            <View style={[styles.image, styles.imageEmpty, { backgroundColor: colors.muted }]}>
-              <ImageOff size={22} color={colors.subtleForeground} />
-            </View>
+            <Txt variant="caption" color="muted">No reviews yet</Txt>
           )}
-          {soldOut ? (
-            <View style={[styles.soldOut, { backgroundColor: colors.overlay }]}>
-              <Text style={styles.soldOutText}>Sold out</Text>
+        </View>
+        <View style={styles.footer}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Money label={`${hasPriceRange(product) ? 'From ' : ''}${formatKobo(product.price_kobo)}`} size={16} />
+            <View style={{ minHeight: 18 }}>
+              {discount > 0 && product.compare_at_price_kobo ? <Money previous label={formatKobo(product.compare_at_price_kobo)} /> : null}
             </View>
+          </View>
+          {!soldOut && !storeClosed ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={needsOptions ? `Choose options for ${product.name}` : `Add ${product.name} to cart`}
+              onPress={handleAdd}
+              hitSlop={6}
+              style={[styles.addBtn, { backgroundColor: t.primary }]}
+            >
+              <Icon name="plus" size={18} color="#fff" />
+            </Pressable>
           ) : null}
         </View>
-
-        <View style={styles.body}>
-          <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={2}>
-            {product.name}
-          </Text>
-          <Text style={[styles.vendor, { color: colors.mutedForeground }]} numberOfLines={1}>
-            {product.vendor_name}
-          </Text>
-          {/* Optional lines keep their height when empty so every card in a row is the same size. */}
-          <Text style={[styles.vendor, styles.line, { color: colors.subtleForeground }]} numberOfLines={1}>
-            {formatVendorLocation(product.vendor_city, product.vendor_state) ?? ''}
-          </Text>
-
-          <View style={[styles.ratingLine, styles.line]}>
-            {(product.review_count ?? 0) > 0 ? (
-              <>
-                <Star size={11} color="#F59E0B" fill="#F59E0B" />
-                <Text style={[styles.vendor, { color: colors.mutedForeground }]}>
-                  {(product.rating ?? 0).toFixed(1)} ({product.review_count})
-                </Text>
-              </>
-            ) : null}
-          </View>
-
-          <View style={styles.footer}>
-            {/* Price and old price on their own lines, in a column that may shrink: on one
-                unshrinkable line they pushed the + button off the card and wrapped unevenly. */}
-            <View style={styles.prices}>
-              <Text style={[styles.price, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
-                {hasPriceRange(product) ? 'From ' : ''}
-                {formatKobo(product.price_kobo)}
-              </Text>
-              {/* Kept (empty) without a discount so every card is the same height. */}
-              <Text style={[styles.was, { color: colors.mutedForeground }]} numberOfLines={1}>
-                {product.compare_at_price_kobo ? (
-                  <>
-                    <Text style={styles.struck}>{formatKobo(product.compare_at_price_kobo)}</Text>
-                    <Text style={{ fontWeight: '700', color: colors.success }}>
-                      {' '}-{Math.round((1 - product.price_kobo / product.compare_at_price_kobo) * 100)}%
-                    </Text>
-                  </>
-                ) : (
-                  ' '
-                )}
-              </Text>
-            </View>
-            {!soldOut && !storeClosed ? (
-              <Pressable
-                onPress={handleAdd}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={product.sizes?.length || product.colors?.length ? `Choose options for ${product.name}` : `Add ${product.name} to cart`}
-                style={({ pressed }) => [
-                  styles.addBtn,
-                  { backgroundColor: colors.primary },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Plus size={16} color={colors.primaryForeground} />
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-      </Card>
-    </Pressable>
+      </Pressable>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  pressed: { opacity: 0.8 },
-  card: { padding: 0, overflow: 'hidden' },
-  imageWrap: { width: '100%', aspectRatio: 1 },
-  image: { width: '100%', height: '100%' },
-  imageEmpty: { alignItems: 'center', justifyContent: 'center' },
-  soldOut: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  soldOutText: { color: '#fff', fontFamily: fonts.sansSemiBold, fontSize: 13, letterSpacing: 0.4 },
-  body: { padding: spacing.md, gap: 2 },
-  // minHeight reserves 2 full lines (lineHeight × 2) regardless of actual title length, so a
-  // short title doesn't shrink the card and break grid uniformity with its neighbours.
-  name: { fontFamily: fonts.sansSemiBold, fontSize: 14, lineHeight: 19, minHeight: 38 },
-  vendor: { fontFamily: fonts.sans, fontSize: 12 },
-  line: { minHeight: 16 },
-  ratingLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.xs,
-    gap: spacing.xs,
-  },
-  prices: { flex: 1, minWidth: 0 },
-  was: { fontFamily: fonts.sans, fontSize: 12, lineHeight: 16 },
-  struck: { textDecorationLine: 'line-through' },
-  price: { fontFamily: fonts.display, fontSize: 16 },
-  addBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.full,
-    flexShrink: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  card: { borderWidth: 1, borderRadius: 17, overflow: 'hidden' },
+  photo: { aspectRatio: 1, width: '100%', overflow: 'hidden' },
+  noImage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  soldOut: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,9,30,0.45)' },
+  discount: { position: 'absolute', left: 9, top: 9, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 5 },
+  heartHit: { position: 'absolute', top: 5, right: 5, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  heart: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.96)', alignItems: 'center', justifyContent: 'center' },
+  body: { padding: 11, gap: 3, flex: 1 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 16 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 'auto', paddingTop: 3 },
+  addBtn: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 })

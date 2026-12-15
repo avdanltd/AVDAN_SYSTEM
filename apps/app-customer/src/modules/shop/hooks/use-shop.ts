@@ -32,6 +32,10 @@ export function useProductPages(query: Omit<ProductQuery, 'page'>) {
     items,
     total: q.data?.pages[0]?.total ?? 0,
     isLoading: q.isLoading,
+    isError: q.isError && !q.data,
+    refetch: () => {
+      void q.refetch()
+    },
     hasMore: q.hasNextPage,
     loadingMore: q.isFetchingNextPage,
     loadMore: () => {

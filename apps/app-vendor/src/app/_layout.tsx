@@ -21,6 +21,7 @@ import {
 
 import {
   BrandLoader,
+  LegalModalHost,
   ThemeProvider,
   authService,
   configureApiClient,
@@ -110,6 +111,7 @@ function AppShell() {
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <Slot />
+      <LegalModalHost />
       <Toast config={toastConfig} />
     </>
   )

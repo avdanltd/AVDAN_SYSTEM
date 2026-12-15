@@ -1,120 +1,54 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { Check, Monitor, Moon, Sun } from 'lucide-react-native'
-import { AvdanMark, Badge, Card, fonts, radius, spacing, useTheme } from '@avdan/mobile'
-import type { ThemePreference } from '@avdan/mobile'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { Bubble, Icon, Toolbar, Txt, useDesign, useTheme, type IconName, type ThemePreference } from '@avdan/mobile'
 
-const OPTIONS: { key: ThemePreference; label: string; description: string; Icon: typeof Sun }[] = [
-  { key: 'light', label: 'Light', description: 'Always use the light theme.', Icon: Sun },
-  { key: 'dark', label: 'Dark', description: 'Always use the dark theme.', Icon: Moon },
-  {
-    key: 'system',
-    label: 'System',
-    description: 'Follow your phone’s display setting.',
-    Icon: Monitor,
-  },
+const EDGE = 18
+
+const OPTIONS: { key: ThemePreference; label: string; description: string; icon: IconName }[] = [
+  { key: 'system', label: 'Use system setting', description: 'Match this device', icon: 'screen' },
+  { key: 'light', label: 'Light', description: 'Always use light mode', icon: 'sun' },
+  { key: 'dark', label: 'Dark', description: 'Always use dark mode', icon: 'moon' },
 ]
 
 export function Appearance() {
-  const { colors, preference, setPreference, scheme } = useTheme()
+  const { t } = useDesign()
+  const { preference, setPreference } = useTheme()
+  const router = useRouter()
 
   return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Live preview */}
-      <Card style={styles.preview}>
-        <View style={styles.previewHead}>
-          <AvdanMark size={34} badge />
-          <View style={styles.previewText}>
-            <Text style={[styles.previewTitle, { color: colors.foreground }]}>AVDAN</Text>
-            <Text style={[styles.previewSub, { color: colors.mutedForeground }]}>
-              Currently showing the {scheme} theme
-            </Text>
-          </View>
-        </View>
-        <View style={styles.swatches}>
-          {[colors.primary, colors.accent, colors.success, colors.destructive].map((c) => (
-            <View key={c} style={[styles.swatch, { backgroundColor: c }]} />
-          ))}
-        </View>
-      </Card>
-
-      <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>THEME</Text>
-
-      <Card style={styles.group}>
-        {OPTIONS.map((opt, i) => {
-          const selected = preference === opt.key
-          const { Icon } = opt
-          return (
-            <View key={opt.key}>
-              {i > 0 ? <View style={[styles.sep, { backgroundColor: colors.border }]} /> : null}
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <Toolbar title="Appearance" onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <Txt color="muted">Choose how AVDAN looks on this device.</Txt>
+        <View accessibilityRole="radiogroup" style={{ gap: 12 }}>
+          {OPTIONS.map((opt) => {
+            const selected = preference === opt.key
+            return (
               <Pressable
-                onPress={() => setPreference(opt.key)}
+                key={opt.key}
                 accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                style={({ pressed }) => [styles.row, pressed && { opacity: 0.65 }]}
+                accessibilityLabel={`${opt.label}. ${opt.description}`}
+                accessibilityState={{ selected, checked: selected }}
+                onPress={() => setPreference(opt.key)}
+                style={[styles.option, { borderColor: selected ? t.blue : t.line, backgroundColor: selected ? t.faint : t.bg }]}
               >
-                <View
-                  style={[
-                    styles.icon,
-                    { backgroundColor: selected ? colors.primaryMuted : colors.muted },
-                  ]}
-                >
-                  <Icon size={17} color={selected ? colors.primary : colors.mutedForeground} />
+                <Bubble icon={opt.icon} tone={selected ? 'bg' : 'faint'} />
+                <View style={{ flex: 1 }}>
+                  <Txt bold variant="title" style={{ fontSize: 16 }}>{opt.label}</Txt>
+                  <Txt variant="small" color="muted">{opt.description}</Txt>
                 </View>
-                <View style={styles.rowText}>
-                  <View style={styles.rowTitleLine}>
-                    <Text style={[styles.rowTitle, { color: colors.foreground }]}>{opt.label}</Text>
-                    {opt.key === 'system' && preference === 'system' ? (
-                      <Badge label={scheme} bg={colors.muted} fg={colors.mutedForeground} />
-                    ) : null}
-                  </View>
-                  <Text style={[styles.rowDesc, { color: colors.mutedForeground }]}>
-                    {opt.description}
-                  </Text>
-                </View>
-                {selected ? <Check size={19} color={colors.primary} /> : null}
+                {selected ? <Icon name="check" size={21} color={t.blue} /> : null}
               </Pressable>
-            </View>
-          )
-        })}
-      </Card>
-
-      <Text style={[styles.hint, { color: colors.subtleForeground }]}>
-        Your choice is saved on this device only.
-      </Text>
-    </ScrollView>
+            )
+          })}
+        </View>
+        <Txt variant="caption" color="muted" style={{ textAlign: 'center' }}>Your choice is saved on this device only.</Txt>
+      </ScrollView>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
-  preview: { gap: spacing.lg },
-  previewHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  previewText: { flex: 1, gap: 2 },
-  previewTitle: { fontFamily: fonts.display, fontSize: 18 },
-  previewSub: { fontFamily: fonts.sans, fontSize: 13 },
-  swatches: { flexDirection: 'row', gap: spacing.sm },
-  swatch: { flex: 1, height: 8, borderRadius: radius.full },
-  sectionLabel: {
-    fontFamily: fonts.sansBold,
-    fontSize: 11,
-    letterSpacing: 1.4,
-    marginTop: spacing.sm,
-    marginLeft: spacing.xs,
-  },
-  group: { padding: 0, overflow: 'hidden' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md + 2,
-    paddingHorizontal: spacing.lg,
-    minHeight: 64,
-  },
-  icon: { width: 34, height: 34, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
-  rowText: { flex: 1, gap: 2 },
-  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  rowTitle: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
-  rowDesc: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 17 },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 62 },
-  hint: { fontFamily: fonts.sans, fontSize: 12.5, textAlign: 'center', marginTop: spacing.xs },
+  body: { paddingHorizontal: EDGE, paddingTop: 8, paddingBottom: 30, gap: 18 },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 18, padding: 14, minHeight: 72 },
 })

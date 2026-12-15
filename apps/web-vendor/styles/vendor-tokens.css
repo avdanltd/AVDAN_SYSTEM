@@ -1,0 +1,179 @@
+/* Vendor web redesign tokens (Handoff, specs/design-tokens.json). Same semantic values as the
+   customer web redesign. Scoped to web-vendor only: other apps keep the shared tokens.css. */
+:root {
+  --background: 0 0% 100%;
+  --foreground: 221 52% 13%;
+  --card: 0 0% 100%;
+  --card-foreground: 221 52% 13%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 221 52% 13%;
+  --primary: 221 86% 46%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 43% 97%;
+  --secondary-foreground: 221 52% 13%;
+  --muted: 220 43% 97%;
+  --muted-foreground: 217 18% 41%;
+  --accent: 220 100% 96%;
+  --accent-foreground: 221 84% 43%;
+  --destructive: 353 64% 43%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 218 33% 91%;
+  --input: 218 33% 91%;
+  --ring: 220 95% 60%;
+  --success: 160 87% 24%;
+  --success-foreground: 0 0% 100%;
+  --success-muted: 148 54% 93%;
+  --warning: 34 89% 28%;
+  --warning-foreground: 0 0% 100%;
+  --warning-muted: 40 100% 92%;
+  --info: 221 84% 43%;
+  --info-foreground: 0 0% 100%;
+  --info-muted: 220 100% 96%;
+  --brand-accent: 39 100% 59%;
+  --brand-accent-foreground: 221 52% 13%;
+  --shadow-card: 0 12px 40px #1028581c;
+  --shadow-modal: 0 12px 40px #1028581c;
+  --radius: 0.75rem;
+  --ease-premium: cubic-bezier(0.2, 0.78, 0.2, 1);
+  --color-gold: #ffb52e;
+}
+
+:root[data-theme='dark'] {
+  --background: 220 48% 10%;
+  --foreground: 222 100% 97%;
+  --card: 218 42% 15%;
+  --card-foreground: 222 100% 97%;
+  --popover: 218 42% 15%;
+  --popover-foreground: 222 100% 97%;
+  --primary: 222 73% 50%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 218 42% 15%;
+  --secondary-foreground: 222 100% 97%;
+  --muted: 218 42% 15%;
+  --muted-foreground: 217 27% 76%;
+  --accent: 217 53% 21%;
+  --accent-foreground: 218 100% 79%;
+  --destructive: 355 100% 84%;
+  --destructive-foreground: 341 28% 22%;
+  --border: 217 33% 25%;
+  --input: 217 33% 25%;
+  --ring: 218 100% 82%;
+  --success: 154 72% 72%;
+  --success-foreground: 166 58% 15%;
+  --success-muted: 166 58% 15%;
+  --warning: 41 100% 77%;
+  --warning-foreground: 31 48% 18%;
+  --warning-muted: 31 48% 18%;
+  --info: 218 100% 79%;
+  --info-foreground: 220 48% 10%;
+  --info-muted: 217 53% 21%;
+  --brand-accent: 39 100% 59%;
+  --brand-accent-foreground: 221 52% 13%;
+  --shadow-card: 0 12px 44px #0005;
+  --shadow-modal: 0 12px 44px #0005;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+  --background: 220 48% 10%;
+  --foreground: 222 100% 97%;
+  --card: 218 42% 15%;
+  --card-foreground: 222 100% 97%;
+  --popover: 218 42% 15%;
+  --popover-foreground: 222 100% 97%;
+  --primary: 222 73% 50%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 218 42% 15%;
+  --secondary-foreground: 222 100% 97%;
+  --muted: 218 42% 15%;
+  --muted-foreground: 217 27% 76%;
+  --accent: 217 53% 21%;
+  --accent-foreground: 218 100% 79%;
+  --destructive: 355 100% 84%;
+  --destructive-foreground: 341 28% 22%;
+  --border: 217 33% 25%;
+  --input: 217 33% 25%;
+  --ring: 218 100% 82%;
+  --success: 154 72% 72%;
+  --success-foreground: 166 58% 15%;
+  --success-muted: 166 58% 15%;
+  --warning: 41 100% 77%;
+  --warning-foreground: 31 48% 18%;
+  --warning-muted: 31 48% 18%;
+  --info: 218 100% 79%;
+  --info-foreground: 220 48% 10%;
+  --info-muted: 217 53% 21%;
+  --brand-accent: 39 100% 59%;
+  --brand-accent-foreground: 221 52% 13%;
+  --shadow-card: 0 12px 44px #0005;
+  --shadow-modal: 0 12px 44px #0005;
+  }
+}
+
+/* One family everywhere: DM Sans, with the naira face covering the ₦ sign. */
+@theme {
+  --font-sans: var(--font-dm), var(--font-naira), system-ui, sans-serif;
+  --font-display: var(--font-dm), var(--font-naira), system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-sans);
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 3px solid hsl(var(--ring));
+    outline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Page container shared by the header, every page and the footer (design: .wrap). */
+:root { --edge: 4.45%; --logo: #102c70; }
+:root[data-theme='dark'] { --logo: #f4f7ff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) { --logo: #f4f7ff; }
+}
+@media (max-width: 1100px) { :root { --edge: 3.7%; } }
+@media (max-width: 700px) { :root { --edge: 4.4%; } }
+
+.avdan-wrap {
+  margin-inline: auto;
+  width: min(calc(100% - var(--edge) * 2), 1376px);
+}
+
+/* AVDAN logo: the original stacked mark (emblem with the name beneath), never redrawn. */
+.avdan-brand { display: inline-flex; align-items: center; border-radius: 12px; }
+.avdan-brand img { height: 56px; width: auto; }
+@media (max-width: 700px) { .avdan-brand img { height: 44px; } }
+/* The name is dark navy, so on dark backgrounds the logo sits on a light plate to stay legible. */
+:root[data-theme='dark'] .avdan-brand { background: #fff; padding: 3px 8px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .avdan-brand { background: #fff; padding: 3px 8px; }
+}
+
+/* Tabular figures for money and counts; the naira face covers the sign. */
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* Purple group colour (status language, charts). */
+:root { --purple: 270 38% 45%; --purple-muted: 262 100% 96%; }
+:root[data-theme='dark'] { --purple: 268 100% 85%; --purple-muted: 262 36% 25%; }
+
+@keyframes avdan-spin-quiet { to { transform: rotate(360deg); } }
+
+/* Page canvas behind cards: soft grey in light, the deepest navy in dark (design: --canvas). */
+:root { --canvas: 220 43% 97%; }
+:root[data-theme='dark'] { --canvas: 220 48% 10%; }

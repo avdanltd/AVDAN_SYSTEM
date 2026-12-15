@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
-import { toast } from '@avdan/ui'
 
 import { authService, type LoginPayload } from '../services/auth.service'
 import { useAuthStore } from '../store/auth.store'
@@ -30,9 +29,7 @@ export function useLogin() {
   return useMutation({
     mutationFn: (payload: LoginPayload) => authService.login(payload),
     onSuccess: finish,
-    onError: (error: Error) => {
-      toast.error(error.message)
-    },
+    // The form shows the failure inline next to the fields; no toast.
   })
 }
 

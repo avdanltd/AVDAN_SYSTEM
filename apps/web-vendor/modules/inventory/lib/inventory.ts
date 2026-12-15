@@ -35,7 +35,7 @@ const COMPARE: Record<InventorySort, (a: Product, b: Product) => number> = {
   worst: (a, b) => (a.units_sold ?? 0) - (b.units_sold ?? 0),
 }
 
-function matches(p: Product, filter: InventoryFilter) {
+export function matches(p: Product, filter: InventoryFilter) {
   if (filter === 'all') return true
   if (filter === 'hidden') return !p.available
   // "In stock" includes the ones running low: they can still be bought.
@@ -52,4 +52,46 @@ export function arrange(products: Product[], search: string, filter: InventoryFi
       (a, b) =>
         Number(stockState(b) === 'out') - Number(stockState(a) === 'out') || COMPARE[sort](a, b) || a.name.localeCompare(b.name),
     )
+}
+
+export function inventoryCounts(products: Product[]): Record<InventoryFilter, number> {
+  return Object.fromEntries(FILTERS.map((f) => [f.value, products.filter((p) => matches(p, f.value)).length])) as Record<InventoryFilter, number>
+}
+
+export interface StockField {
+  key: string
+  label: string
+  value: number
+}
+
+export interface StockLayout {
+  kind: 'single' | 'sizes' | 'matrix'
+  /** Matrix only: the colours across and the sizes down. Cells use the server's own "size|colour" keys. */
+  colours: string[]
+  sizes: string[]
+  fields: StockField[]
+}
+
+/**
+ * How a product's stock is counted. Keys are the server's, case and all, so a save never
+ * invents or renames a combination: one entry per existing key.
+ */
+export function stockLayout(p: Product): StockLayout {
+  const variant = p.variant_stock ?? {}
+  if ((p.colors?.length ?? 0) > 0 && Object.keys(variant).length > 0) {
+    const sizes = [...new Set(Object.keys(variant).map((k) => k.split('|')[0] ?? ''))]
+    return {
+      kind: 'matrix',
+      colours: p.colors ?? [],
+      sizes,
+      fields: Object.entries(variant).map(([key, value]) => ({ key, label: key.split('|').filter(Boolean).join(' · '), value })),
+    }
+  }
+  const sizeStock = p.size_stock ?? {}
+  if (Object.keys(sizeStock).length > 0) {
+    const order = (p.sizes ?? []).filter((s) => s in sizeStock)
+    const sizes = [...order, ...Object.keys(sizeStock).filter((s) => !order.includes(s))]
+    return { kind: 'sizes', colours: [], sizes, fields: sizes.map((s) => ({ key: s, label: s, value: sizeStock[s] ?? 0 })) }
+  }
+  return { kind: 'single', colours: [], sizes: [], fields: [{ key: 'total', label: 'Units in stock', value: p.stock_qty }] }
 }

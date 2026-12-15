@@ -55,6 +55,7 @@ export { OrderStatsCharts, type OrderStatsData } from './components/order-stats-
 export { ContactSupport } from './components/contact-support'
 export { AccountLegal } from './components/account-legal'
 export { LegalFooter } from './components/legal-footer'
+export { LegalModalHost, openLegal, useLegalModal } from './components/legal-modal'
 export { AttentionBanner, useAlertChime } from './components/attention-alert'
 export { ProblemBanner } from './components/problem-banner'
 export { SizeStockEditor, SizeChoice, completeStock, draftFrom, totalStock } from './components/size-picker'
@@ -115,3 +116,6 @@ export {
   type LoginFormValues,
   type RegisterFormValues,
 } from './auth/schemas/auth.schemas'
+
+/* ── Customer redesign (handoff Review 03): tokens, stacked logo, icons, primitives ───────── */
+export * from './design'

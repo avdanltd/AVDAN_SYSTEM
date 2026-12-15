@@ -1,119 +1,155 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Dimensions, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { ArrowLeft, Search as SearchIcon, Store as StoreIcon, X } from 'lucide-react-native'
-import { EmptyState, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
+import { BlockTitle, Chip, EmptyBlock, Notice, SearchBar, ShimmerBlock, SquareBtn, Txt, designLayout, useDesign } from '@avdan/mobile'
 
+import { LoadFailed, SubTabs, useCardWidth } from '@/components/catalog'
+import { CATEGORY_COLUMN_GAP, CategoryTile } from '@/components/category-tile'
 import { ProductCard } from '@/components/product-card'
-import { useSearch } from '../hooks/use-shop'
+import { StoreRow } from '@/components/store-row'
+import { useCategories, useSearch } from '../hooks/use-shop'
+import type { Category } from '../types'
+import { useRecentSearches } from '../store/recent-searches.store'
 
-const GUTTER = spacing.lg
-const GAP = spacing.md
-const CARD_W = (Dimensions.get('window').width - GUTTER * 2 - GAP) / 2
+const EDGE = designLayout.edge
 const DEBOUNCE_MS = 350
+/** Search starts at two characters (handoff Search spec). */
+const MIN_CHARS = 2
 
 export function Search() {
-  const { colors } = useTheme()
+  const { t } = useDesign()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const w = useCardWidth()
   const [input, setInput] = useState('')
   const [term, setTerm] = useState('')
+  const [picked, setPicked] = useState<{ term: string; tab: 'products' | 'stores' } | null>(null)
+  const recent = useRecentSearches((s) => s.terms)
+  const addRecent = useRecentSearches((s) => s.add)
+  const clearRecent = useRecentSearches((s) => s.clear)
+  const hydrateRecent = useRecentSearches((s) => s.hydrate)
+  const { data: categories } = useCategories()
+  const topLevel = useMemo(() => (categories ?? []).filter((c) => !c.parent_id), [categories])
 
-  // Debounced ourselves rather than pulling in a dependency for one effect: wait for the user
-  // to pause typing before hitting the API, but keep the input itself instantly responsive.
   useEffect(() => {
-    const t = setTimeout(() => setTerm(input), DEBOUNCE_MS)
-    return () => clearTimeout(t)
+    void hydrateRecent()
+  }, [hydrateRecent])
+
+  // Wait for a pause in typing before calling the API; the box itself stays instant. React Query
+  // keys on the settled term, so a slow answer for an old term can never replace a newer one.
+  useEffect(() => {
+    const id = setTimeout(() => setTerm(input.trim()), DEBOUNCE_MS)
+    return () => clearTimeout(id)
   }, [input])
 
-  const { data, isLoading, isFetching } = useSearch(term)
+  const typed = input.trim()
+  const ready = term.length >= MIN_CHARS && typed.length >= MIN_CHARS
+  const { data, isLoading, isFetching, isError, refetch } = useSearch(ready ? term : '')
   const products = useMemo(() => data?.products ?? [], [data])
   const vendors = useMemo(() => data?.vendors ?? [], [data])
+  const hasResults = products.length > 0 || vendors.length > 0
+
+  // A term that found something is worth remembering.
+  useEffect(() => {
+    if (ready && data && (data.products.length > 0 || data.vendors.length > 0)) addRecent(term)
+  }, [ready, data, term, addRecent])
+
+  const tab = picked && picked.term === term ? picked.tab : products.length > 0 || vendors.length === 0 ? 'products' : 'stores'
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
+  // Skeleton from the first keystroke past the minimum until the settled term has answered.
+  const waiting = typed.length >= MIN_CHARS && (term !== typed || isLoading || (isFetching && !data))
 
   return (
-    <View style={styles.screen}>
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel="Back">
-          <ArrowLeft size={22} color={colors.foreground} />
-        </Pressable>
-        <View style={[styles.inputWrap, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <SearchIcon size={16} color={colors.subtleForeground} />
-          <TextInput
-            style={[styles.input, { color: colors.foreground }]}
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <View style={[styles.top, { paddingTop: insets.top + 3 }]}>
+        <SquareBtn icon="left" label="Back" size={25} onPress={back} />
+        <View style={{ flex: 1 }}>
+          <SearchBar
             value={input}
             onChangeText={setInput}
             placeholder="Search products and stores"
-            placeholderTextColor={colors.subtleForeground}
             autoFocus
-            autoCorrect={false}
-            returnKeyType="search"
+            onSubmit={() => {
+              setTerm(typed)
+              addRecent(typed)
+            }}
           />
-          {input ? (
-            <Pressable onPress={() => setInput('')} hitSlop={8} accessibilityLabel="Clear search">
-              <X size={16} color={colors.subtleForeground} />
-            </Pressable>
-          ) : null}
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        {term.trim().length < 2 ? (
-          <Text style={[styles.hint, { color: colors.subtleForeground }]}>
-            Keep typing — search starts at 2 characters.
-          </Text>
-        ) : isLoading || isFetching ? (
-          <View style={styles.grid}>
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} height={CARD_W} width={CARD_W} />
-            ))}
-          </View>
-        ) : products.length === 0 && vendors.length === 0 ? (
-          <EmptyState
-            icon={<SearchIcon size={30} color={colors.subtleForeground} />}
-            title="No results"
-            description={`Nothing matched "${term}".`}
-          />
-        ) : (
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
+        {typed.length === 0 ? (
           <>
-            {vendors.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Stores</Text>
-                {vendors.map((v) => (
-                  <Pressable
-                    key={v.id}
-                    onPress={() => router.push(`/store/${v.slug}`)}
-                    style={({ pressed }) => [
-                      styles.vendorRow,
-                      { backgroundColor: colors.card, borderColor: colors.border },
-                      pressed && { opacity: 0.75 },
-                    ]}
-                  >
-                    {v.logo_url ? (
-                      <Image source={{ uri: v.logo_url }} style={styles.vendorLogo} />
-                    ) : (
-                      <View style={[styles.vendorLogo, styles.vendorLogoEmpty, { backgroundColor: colors.primaryMuted }]}>
-                        <StoreIcon size={16} color={colors.primary} />
-                      </View>
-                    )}
-                    <Text style={[styles.vendorName, { color: colors.foreground }]} numberOfLines={1}>
-                      {v.name}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-
-            {products.length > 0 ? (
-              <View style={styles.section}>
-                <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Products</Text>
-                <View style={styles.grid}>
-                  {products.map((p) => (
-                    <ProductCard key={p.id} product={p} width={CARD_W} />
+            {recent.length > 0 ? (
+              <View>
+                <BlockTitle title="Recent searches" link="Clear" onLink={clearRecent} />
+                <View style={styles.wrap}>
+                  {recent.map((r) => (
+                    <Chip key={r} label={r} onPress={() => setInput(r)} />
                   ))}
                 </View>
               </View>
-            ) : null}
+            ) : (
+              <Txt color="muted">Search for a product, a brand or a store.</Txt>
+            )}
+            <Browse categories={topLevel} onAll={() => router.push('/categories')} />
+          </>
+        ) : typed.length < MIN_CHARS ? (
+          <>
+            <Notice tone="info">Type one more character to start searching.</Notice>
+            <Browse categories={topLevel} onAll={() => router.push('/categories')} />
+          </>
+        ) : waiting ? (
+          <View style={styles.grid} accessibilityLabel="Searching">
+            {[0, 1, 2, 3].map((i) => (
+              <View key={i} style={{ width: w, gap: 8 }}>
+                <ShimmerBlock height={w} radius={17} />
+                <ShimmerBlock height={14} width="80%" />
+              </View>
+            ))}
+          </View>
+        ) : isError ? (
+          <LoadFailed what="results" onRetry={() => void refetch()} />
+        ) : !ready ? null : !hasResults ? (
+          <EmptyBlock
+            icon="search"
+            title={`No results for “${term}”`}
+            text="Try a shorter term or browse a category."
+            action="Browse categories"
+            onAction={() => router.push('/categories')}
+          />
+        ) : (
+          <>
+            <View style={{ marginHorizontal: -EDGE }}>
+              <SubTabs
+                tabs={[
+                  { key: 'products', label: `Products (${products.length})` },
+                  { key: 'stores', label: `Stores (${vendors.length})` },
+                ]}
+                active={tab}
+                onChange={(key) => setPicked({ term, tab: key === 'stores' ? 'stores' : 'products' })}
+              />
+            </View>
+            {tab === 'products' ? (
+              products.length === 0 ? (
+                <EmptyBlock icon="search" title="No products found" text="Stores matched your search. Check the Stores tab." />
+              ) : (
+                <View style={styles.grid}>
+                  {products.map((p) => (
+                    <ProductCard key={p.id} product={p} width={w} />
+                  ))}
+                </View>
+              )
+            ) : vendors.length === 0 ? (
+              <EmptyBlock icon="store" title="No stores found" text="Products matched your search. Check the Products tab." />
+            ) : (
+              <View style={{ gap: 12 }}>
+                {vendors.map((v) => (
+                  <StoreRow key={v.id} vendor={v} />
+                ))}
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -121,40 +157,24 @@ export function Search() {
   )
 }
 
+function Browse({ categories, onAll }: { categories: Category[]; onAll: () => void }) {
+  if (categories.length === 0) return null
+  return (
+    <View>
+      <BlockTitle title="Categories" link="See all" onLink={onAll} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+        {categories.map((c) => (
+          <CategoryTile key={c.id} category={c} variant="rail" />
+        ))}
+      </ScrollView>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  inputWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    minHeight: 42,
-  },
-  input: { flex: 1, fontFamily: fonts.sans, fontSize: 14.5 },
-  container: { padding: GUTTER, gap: spacing.lg, paddingBottom: spacing.xxxl },
-  hint: { fontFamily: fonts.sans, fontSize: 13.5, textAlign: 'center', marginTop: spacing.xl },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  section: { gap: spacing.md },
-  sectionTitle: { fontFamily: fonts.display, fontSize: 17 },
-  vendorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
-  vendorLogo: { width: 36, height: 36, borderRadius: radius.sm },
-  vendorLogoEmpty: { alignItems: 'center', justifyContent: 'center' },
-  vendorName: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 14.5 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 5, paddingRight: EDGE, paddingBottom: 10 },
+  body: { paddingHorizontal: EDGE, paddingBottom: 32, gap: 20 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 15, columnGap: 12 },
+  rail: { gap: CATEGORY_COLUMN_GAP, paddingRight: EDGE },
 })
