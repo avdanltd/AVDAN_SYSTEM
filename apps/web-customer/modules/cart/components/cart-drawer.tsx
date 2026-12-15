@@ -106,8 +106,10 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-medium text-foreground line-clamp-2 leading-tight">
                         {item.name}
-                        {item.size && (
-                          <span className="block text-xs font-normal text-muted-foreground">Size {item.size}</span>
+                        {(item.size || item.color) && (
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            {[item.size, item.color].filter(Boolean).join(' · ')}
+                          </span>
                         )}
                       </p>
                       <button

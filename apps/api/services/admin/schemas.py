@@ -18,6 +18,10 @@ class AdminProductResponse(BaseModel):
     image_urls: list[str]
     sizes: list[str] = []
     size_stock: dict[str, int] = {}
+    colors: list[str] = []
+    variant_stock: dict[str, int] = {}
+    # Each size or unit: label -> {vendor, shown, price} in kobo. Empty = one price for all.
+    size_prices: dict[str, dict[str, int]] = {}
     stock_qty: int
     approval_status: str
     rejection_reason: str | None
@@ -59,6 +63,9 @@ class ApproveProductRequest(BaseModel):
     discount_value: int | None = Field(default=None, gt=0, description="Kobo if FIXED, whole percent if PERCENT")
     # Per-unit extra delivery charge in kobo; omit to leave unchanged, 0 to clear.
     special_delivery_fee_kobo: int | None = Field(default=None, ge=0, le=100_000_000)
+    # Products priced per size or unit: price_kobo is for the cheapest option and its markup is
+    # added to every option. Give a shown price for a size here to override that for it.
+    option_prices: dict[str, int] = Field(default_factory=dict)
 
 
 class RejectProductRequest(BaseModel):

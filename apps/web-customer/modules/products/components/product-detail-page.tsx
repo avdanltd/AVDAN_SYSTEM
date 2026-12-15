@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { ShoppingCart, Minus, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { Badge, Button, StarRating, ConfirmDialog, SizeChoice, Skeleton } from '@avdan/ui'
+import { Badge, Button, StarRating, ConfirmDialog, OptionChoice, hasPriceRange, missingChoice, unitsLeft, Skeleton } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useProduct } from '../hooks/use-product'
 import { useCartStore } from '@/modules/cart/store/cart.store'
@@ -35,12 +35,21 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
   const [activeImage, setActiveImage] = useState(0)
   const [pickedSize, setPickedSize] = useState<string | null>(null)
   const [sizeMissing, setSizeMissing] = useState(false)
+  const [pickedColor, setPickedColor] = useState<string | null>(null)
   const sizes = product?.sizes ?? []
+  const colors = product?.colors ?? []
   const size = pickedSize && sizes.includes(pickedSize) ? pickedSize : null
-  // What can still be added: the chosen size's stock (or the product's), less what's in the cart.
-  const available = (size ? product?.size_stock?.[size] : undefined) ?? product?.stock_qty ?? 0
+  const color = pickedColor && colors.includes(pickedColor) ? pickedColor : null
+  // What can still be added: the stock of the chosen size and colour (or the product's), less
+  // what's in the cart.
+  const available = (product ? unitsLeft(product, size, color) : undefined) ?? product?.stock_qty ?? 0
+  const optionPrice = size ? product?.size_prices?.[size] : undefined
+  const unitPrice = optionPrice?.price_kobo ?? product?.price_kobo ?? 0
+  const unitCompareAt = optionPrice ? optionPrice.compare_at_price_kobo : product?.compare_at_price_kobo
   const inCart = useCartStore(
-    (s) => s.items.find((i) => i.product_id === product?.id && (i.size ?? null) === size)?.quantity ?? 0,
+    (s) =>
+      s.items.find((i) => i.product_id === product?.id && (i.size ?? null) === size && (i.color ?? null) === color)
+        ?.quantity ?? 0,
   )
   const room = Math.max(available - inCart, 0)
   const wanted = Math.min(quantity, Math.max(room, 1))
@@ -52,21 +61,24 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       vendor_id: product.vendor_id,
       vendorName: product.vendor_name,
       name: product.name,
-      price_kobo: product.price_kobo,
+      price_kobo: unitPrice,
       quantity: wanted,
       max: available,
       image_url: product.image_urls?.[0] ?? null,
       size,
+      color,
     })
-    if (added) toast.success(`${product.name}${size ? ` (size ${size})` : ''} added to cart`)
+    const chosen = [size, color].filter(Boolean).join(', ')
+    if (added) toast.success(`${product.name}${chosen ? ` (${chosen})` : ''} added to cart`)
     else toast.error(`All ${available} available are already in your cart`)
   }
 
   function handleAddToCart() {
     if (!product) return
-    if (sizes.length > 0 && !size) {
+    const missing = missingChoice(product, size, color)
+    if (missing) {
       setSizeMissing(true)
-      toast.error('Choose your size first')
+      toast.error(missing)
       return
     }
     if (vendorId && vendorId !== product.vendor_id) {
@@ -200,11 +212,12 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
             <div className="flex items-center gap-3">
               <span className="text-3xl font-bold text-foreground">
-                {formatPrice(product.price_kobo)}
+                {hasPriceRange(product) && !size ? 'From ' : ''}
+                {formatPrice(unitPrice)}
               </span>
-              {product.compare_at_price_kobo ? (
+              {unitCompareAt ? (
                 <span className="text-lg text-muted-foreground line-through">
-                  {formatPrice(product.compare_at_price_kobo)}
+                  {formatPrice(unitCompareAt)}
                 </span>
               ) : null}
               <Badge variant={inStock ? 'secondary' : 'destructive'} className={inStock ? 'bg-success-muted text-success' : ''}>
@@ -223,8 +236,15 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
               <p className="text-sm leading-relaxed text-muted-foreground">{product.description}</p>
             )}
 
-            {sizes.length > 0 && (
-              <SizeChoice sizes={sizes} stock={product.size_stock} value={size} onChange={setPickedSize} highlight={sizeMissing} />
+            {(sizes.length > 0 || colors.length > 0) && (
+              <OptionChoice
+                product={product}
+                size={size}
+                color={color}
+                onSize={setPickedSize}
+                onColor={setPickedColor}
+                highlight={sizeMissing}
+              />
             )}
 
             {/* Quantity stepper */}

@@ -26,6 +26,7 @@ import {
 import { useAdminProducts } from '../hooks/use-admin-products'
 import { useReviewProduct } from '../hooks/use-review-product'
 import { ProductDetails } from './product-details'
+import { OptionPricingTable, hasOptions, initialOverrides, overridePayload, priceOptions } from './option-pricing'
 import { useProductCounts } from '../hooks/use-product-counts'
 import type { AdminProduct } from '../types'
 import { Pagination } from '@/modules/shared/components/pagination'
@@ -83,6 +84,8 @@ export function ProductsPage({ vendorId, vendorName, embedded = false }: Product
   const [discountType, setDiscountType] = useState<'FIXED' | 'PERCENT'>('PERCENT')
   const [discountInput, setDiscountInput] = useState('')
   const [specialFeeInput, setSpecialFeeInput] = useState('')
+  // Products priced per size: shown prices typed over the shared markup, by size (naira text).
+  const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
 
   const params: Record<string, string> = { page: String(page), page_size: '20' }
@@ -100,6 +103,7 @@ export function ProductsPage({ vendorId, vendorName, embedded = false }: Product
 
   function openPricing(product: AdminProduct) {
     setPricing(product)
+    setOverrides(initialOverrides(product))
     // Start from the price before any discount (the vendor's own, for a new product), and keep
     // an existing discount ticked and filled in so it can be edited or removed.
     setPriceInput(String((product.compare_at_price_kobo ?? product.price_kobo) / 100))
@@ -135,7 +139,11 @@ export function ProductsPage({ vendorId, vendorName, embedded = false }: Product
   // Optional extra delivery charge per unit (naira), blank = none.
   const specialFeeKobo = specialFeeInput.trim() === '' ? 0 : Math.round(Number(specialFeeInput) * 100)
   const specialFeeValid = Number.isFinite(specialFeeKobo) && specialFeeKobo >= 0
-  const canSubmit = priceValid && discountValid && specialFeeValid
+  const optionRows = pricing && hasOptions(pricing)
+    ? priceOptions(pricing, shownKobo, overrides, { on: discountOn && discountEntered, type: discountType, value: discountValue })
+    : []
+  const optionsValid = optionRows.every((r) => r.valid)
+  const canSubmit = priceValid && discountValid && specialFeeValid && optionsValid
 
   function submitApprove() {
     if (!pricing || !canSubmit) return
@@ -145,6 +153,7 @@ export function ProductsPage({ vendorId, vendorName, embedded = false }: Product
         body: {
           price_kobo: shownKobo,
           special_delivery_fee_kobo: specialFeeKobo,
+          ...(optionRows.length > 0 ? { option_prices: overridePayload(pricing, shownKobo, overrides) } : {}),
           ...(discountOn ? { discount_type: discountType, discount_value: discountValue } : {}),
         },
       },
@@ -335,7 +344,9 @@ export function ProductsPage({ vendorId, vendorName, embedded = false }: Product
                 </p>
               )}
               <div className="space-y-1.5">
-                <Label htmlFor="shown-price">Price customers will see (₦)</Label>
+                <Label htmlFor="shown-price">
+                  {optionRows.length > 0 ? 'Price customers will see for the cheapest size (₦)' : 'Price customers will see (₦)'}
+                </Label>
                 <Input
                   id="shown-price"
                   readOnly={pricing.pricing_model === 'COMMISSION'}
@@ -395,6 +406,16 @@ export function ProductsPage({ vendorId, vendorName, embedded = false }: Product
                     />
                   </div>
                 </div>
+              )}
+
+              {optionRows.length > 0 && (
+                <OptionPricingTable
+                  product={pricing}
+                  rows={optionRows}
+                  overrides={overrides}
+                  onOverride={(label, value) => setOverrides((prev) => ({ ...prev, [label]: value }))}
+                  discountOn={discountOn && discountEntered}
+                />
               )}
 
               <div className="space-y-1.5">

@@ -65,11 +65,22 @@ function ProductRow({ product, onPress }: { product: Product; onPress: () => voi
         <ChevronRight size={16} color={colors.subtleForeground} />
       </Pressable>
 
+      {product.colors?.length ? (
+        <Text style={[styles.availabilityLabel, { color: colors.mutedForeground }]}>Colours: {product.colors.join(', ')}</Text>
+      ) : null}
       {product.sizes?.length ? (
         <Text style={[styles.availabilityLabel, { color: colors.mutedForeground }]}>
-          {Object.keys(product.size_stock ?? {}).length > 0
-            ? product.sizes.map((s) => `${s}: ${product.size_stock?.[s] ?? 0}`).join(' · ')
-            : `Sizes ${product.sizes.join(', ')}. Edit to enter how many of each.`}
+          {product.sizes
+            .map((s) => {
+              const left = product.colors?.length
+                ? product.colors.reduce((n, c) => n + (product.variant_stock?.[`${s}|${c}`] ?? 0), 0)
+                : product.size_stock?.[s]
+              const price = product.size_prices?.[s]
+              return [s, price ? formatKobo(price) : null, left === undefined ? null : `${left} left`]
+                .filter(Boolean)
+                .join(' ')
+            })
+            .join(' · ')}
         </Text>
       ) : null}
 

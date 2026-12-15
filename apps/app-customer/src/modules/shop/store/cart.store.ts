@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import * as SecureStore from 'expo-secure-store'
 
+import { unitsLeft } from '@avdan/mobile'
+
 import type { CartLine, Product } from '../types'
 
 const STORAGE_KEY = 'avdan_cart'
@@ -8,7 +10,7 @@ const STORAGE_KEY = 'avdan_cart'
 interface CartState {
   lines: CartLine[]
   hydrated: boolean
-  add: (product: Product, quantity?: number, size?: string | null) => void
+  add: (product: Product, quantity?: number, size?: string | null, color?: string | null) => void
   setQuantity: (key: string, quantity: number) => void
   remove: (key: string) => void
   clearVendor: (vendorId: string) => void
@@ -16,9 +18,9 @@ interface CartState {
   hydrate: () => Promise<void>
 }
 
-/** Identifies a cart line: the product, and its size when it has one. */
-export function lineKey(line: Pick<CartLine, 'productId' | 'size'>): string {
-  return line.size ? `${line.productId}|${line.size}` : line.productId
+/** Identifies a cart line: the product, with its size and colour when it has them. */
+export function lineKey(line: Pick<CartLine, 'productId' | 'size' | 'color'>): string {
+  return [line.productId, line.size, line.color].filter(Boolean).join('|')
 }
 
 /** How many of this line the vendor can supply. Without per-size stock, a product's sizes share it. */
@@ -39,22 +41,23 @@ export const useCartStore = create<CartState>((set, get) => ({
   lines: [],
   hydrated: false,
 
-  add: (product, quantity = 1, size = null) => {
+  add: (product, quantity = 1, size = null, color = null) => {
     const lines = [...get().lines]
-    const key = lineKey({ productId: product.id, size })
-    const sizeStock = size ? product.size_stock?.[size] : undefined
+    const key = lineKey({ productId: product.id, size, color })
+    const sizeStock = unitsLeft(product, size, color)
     const i = lines.findIndex((l) => lineKey(l) === key)
     const line: CartLine = {
       ...(i >= 0 ? lines[i] : { quantity: 0 }),
       productId: product.id,
       name: product.name,
-      priceKobo: product.price_kobo,
+      priceKobo: (size ? product.size_prices?.[size]?.price_kobo : undefined) ?? product.price_kobo,
       imageUrl: product.image_urls?.[0] ?? null,
       stockQty: sizeStock ?? product.stock_qty,
       perSize: sizeStock !== undefined,
       vendorId: product.vendor_id,
       vendorName: product.vendor_name,
       size,
+      color,
     }
     // Never let the cart exceed what the vendor actually has; the server rejects it anyway
     // and failing at checkout is a worse place to find out.

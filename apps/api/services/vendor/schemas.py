@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from core.address import StructuredAddressFields
-from core.sizes import clean_size_stock
+from core.sizes import clean_colours, clean_size, clean_size_stock, clean_variant_stock
 
 # ── Product ──────────────────────────────────────────────────────────────────
 
@@ -29,6 +29,11 @@ class ProductResponse(BaseModel):
     sizes: list[str] = []
     # Units left per size; empty when the product shares one stock figure.
     size_stock: dict[str, int] = {}
+    colors: list[str] = []
+    # Units per "size|colour" when the product has colours.
+    variant_stock: dict[str, int] = {}
+    # The vendor's own price for each size or unit (empty = one price for all).
+    size_prices: dict[str, int] = {}
     units_sold: int = 0  # filled on the vendor's own catalogue only
     # Vendor's own view only. On commission, price_kobo is the selling price they entered and
     # vendor_earning_kobo what is left after AVDAN's percent.
@@ -76,6 +81,10 @@ class PublicProductResponse(BaseModel):
     sizes: list[str] = []
     # Units left per size; empty when the product shares one stock figure.
     size_stock: dict[str, int] = {}
+    colors: list[str] = []
+    variant_stock: dict[str, int] = {}
+    # What customers pay for each size or unit: label -> {price_kobo, compare_at_price_kobo}.
+    size_prices: dict[str, dict[str, int | None]] = {}
     created_at: str
 
 
@@ -97,6 +106,33 @@ class CreateProductRequest(BaseModel):
     # Units per size for footwear and clothing. When given, stock_qty is their sum.
     size_stock: dict[str, int] = Field(default_factory=dict)
 
+    colors: list[str] = Field(default_factory=list)
+    # Units per "size|colour" (either part may be empty). When given, stock_qty is their sum.
+    variant_stock: dict[str, int] = Field(default_factory=dict)
+    # Price per size or unit, in kobo (what the vendor receives on markup, what customers pay on
+    # commission). The product's own price becomes the lowest of them.
+    size_prices: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("colors")
+    @classmethod
+    def tidy_colors(cls, v: list[str]) -> list[str]:
+        return clean_colours(v)
+
+    @field_validator("variant_stock")
+    @classmethod
+    def tidy_variants(cls, v: dict[str, int]) -> dict[str, int]:
+        return clean_variant_stock(v)
+
+    @field_validator("size_prices")
+    @classmethod
+    def tidy_prices(cls, v: dict[str, int]) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for label, price in v.items():
+            if price <= 0:
+                raise ValueError("Every size needs a price above zero.")
+            out[clean_size(label)] = price
+        return out
+
     @field_validator("size_stock")
     @classmethod
     def tidy_sizes(cls, v: dict[str, int]) -> dict[str, int]:
@@ -114,6 +150,35 @@ class UpdateProductRequest(BaseModel):
     # Null leaves sizes alone; {} removes them (stock_qty applies again).
     size_stock: dict[str, int] | None = None
 
+    colors: list[str] | None = None
+    # Units per "size|colour" (either part may be empty). When given, stock_qty is their sum.
+    variant_stock: dict[str, int] | None = None
+    # Price per size or unit, in kobo (what the vendor receives on markup, what customers pay on
+    # commission). The product's own price becomes the lowest of them.
+    size_prices: dict[str, int] | None = None
+
+    @field_validator("colors")
+    @classmethod
+    def tidy_colors(cls, v: list[str] | None) -> list[str] | None:
+        return None if v is None else clean_colours(v)
+
+    @field_validator("variant_stock")
+    @classmethod
+    def tidy_variants(cls, v: dict[str, int] | None) -> dict[str, int] | None:
+        return None if v is None else clean_variant_stock(v)
+
+    @field_validator("size_prices")
+    @classmethod
+    def tidy_prices(cls, v: dict[str, int] | None) -> dict[str, int] | None:
+        if v is None:
+            return None
+        out: dict[str, int] = {}
+        for label, price in v.items():
+            if price <= 0:
+                raise ValueError("Every size needs a price above zero.")
+            out[clean_size(label)] = price
+        return out
+
     @field_validator("size_stock")
     @classmethod
     def tidy_sizes(cls, v: dict[str, int] | None) -> dict[str, int] | None:
@@ -127,6 +192,12 @@ class UpdateProductAvailabilityRequest(BaseModel):
 class UpdateProductStockRequest(BaseModel):
     stock_qty: int | None = Field(default=None, ge=0, le=1_000_000)
     size_stock: dict[str, int] | None = None
+    variant_stock: dict[str, int] | None = None
+
+    @field_validator("variant_stock")
+    @classmethod
+    def check_variant_stock(cls, v: dict[str, int] | None) -> dict[str, int] | None:
+        return None if v is None else clean_variant_stock(v)
 
     @field_validator("size_stock")
     @classmethod
@@ -331,3 +402,7 @@ class BusinessDetailResponse(BaseModel):
     review_count: int = 0
     branch_count: int
     branches: list[VendorResponse]
+
+
+class RoutineCheckConfirm(BaseModel):
+    items: list[str]

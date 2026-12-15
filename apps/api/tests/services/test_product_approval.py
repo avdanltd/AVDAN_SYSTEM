@@ -27,7 +27,7 @@ def _admin_with(product) -> AdminService:
 def _product(**kw):
     return SimpleNamespace(
         vendor_price_kobo=100_000, price_kobo=100_000, approval_status="PENDING", rejection_reason=None,
-        pricing_model="MARKUP", category_id=None, **kw
+        pricing_model="MARKUP", category_id=None, size_prices={}, **kw
     )
 
 
@@ -80,7 +80,7 @@ def _discount_product():
     return SimpleNamespace(
         pricing_model="MARKUP", category_id=None,
         vendor_price_kobo=100_000, price_kobo=100_000, approval_status="PENDING", rejection_reason=None,
-        compare_at_price_kobo=None, discount_type=None, discount_value=None,
+        compare_at_price_kobo=None, discount_type=None, discount_value=None, size_prices={},
     )
 
 
@@ -128,7 +128,7 @@ def _live_product():
     return SimpleNamespace(
         name="Rice", description="Good rice", vendor_price_kobo=100_000, price_kobo=120_000,
         approval_status="APPROVED", rejection_reason=None, image_urls=["a.jpg"], stock_qty=5,
-        category_id=None, id=uuid.uuid4(), sizes=[], size_stock={}, pricing_model="MARKUP",
+        category_id=None, id=uuid.uuid4(), sizes=[], size_stock={}, colors=[], variant_stock={}, size_prices={}, pricing_model="MARKUP",
     )
 
 

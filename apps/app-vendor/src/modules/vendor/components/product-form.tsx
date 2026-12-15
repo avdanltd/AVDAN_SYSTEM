@@ -24,7 +24,7 @@ import {
   useUpdateProduct,
   useVendorProfile,
 } from '../hooks/use-vendor'
-import { Button, Card, ConfirmDialog, EmptyState, SizeStockEditor, Skeleton, completeStock, draftFrom, totalStock, fonts, radius, spacing, useTheme, type SizeStockDraft } from '@avdan/mobile'
+import { Button, Card, ConfirmDialog, EmptyState, OptionsEditor, Skeleton, hasOptions, optionsDraftFrom, optionsPayload, optionsTotal, fonts, radius, spacing, useTheme, type OptionsDraft } from '@avdan/mobile'
 
 /**
  * Mirrors CreateProductRequest in services/vendor/schemas.py: name 1-255, price_kobo > 0,
@@ -102,7 +102,7 @@ export function ProductForm({ productId }: Props) {
   const { data: commissions } = useCategoryCommissions()
   const [model, setModel] = useState<'MARKUP' | 'COMMISSION'>(existing?.pricing_model ?? 'MARKUP')
   const [imageUrls, setImageUrls] = useState<string[]>(existing?.image_urls ?? [])
-  const [sizeDraft, setSizeDraft] = useState<SizeStockDraft>(() => draftFrom(existing?.sizes, existing?.size_stock))
+  const [options, setOptions] = useState<OptionsDraft>(() => optionsDraftFrom(existing))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [focused, setFocused] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -139,12 +139,14 @@ export function ProductForm({ productId }: Props) {
   }
 
   const sizeType = (categories ?? []).find((c) => c.id === categoryId)?.size_type
-  // A product that already has sizes keeps them editable even if its category no longer asks.
-  const keepsSizes = Boolean(existing?.sizes?.length) && categoryId === existing?.category_id
-  const editorType = sizeType ?? (keepsSizes ? 'clothing' : null)
-  const countedBySize = Boolean(editorType) && Object.keys(sizeDraft).length > 0
+  // Shoes and clothes list sizes; everything else lists units (kg, litres…) if it has them.
+  const editorKind = sizeType ?? 'unit'
+  const countedBySize = hasOptions(options)
+  const pricedBySize = Object.keys(options.rows).some((k) => k !== '')
+  const sizePrices = Object.values(options.rows).flatMap((r) => (r.price && r.price > 0 ? [r.price] : []))
+  const lowestSize = sizePrices.length > 0 ? Math.min(...sizePrices) : null
 
-  const priceKobo = Math.round(Number(priceNaira) * 100) || 0
+  const priceKobo = Math.round(Number(pricedBySize && lowestSize !== null ? lowestSize : priceNaira) * 100) || 0
   // A product keeps the rate it was priced at until its price, category or model changes.
   const unchanged =
     existing?.pricing_model === 'COMMISSION' &&
@@ -158,8 +160,8 @@ export function ProductForm({ productId }: Props) {
     const result = productSchema.safeParse({
       name,
       description: description || undefined,
-      priceNaira,
-      stock: countedBySize ? String(totalStock(sizeDraft)) : stock,
+      priceNaira: pricedBySize && lowestSize !== null ? String(lowestSize) : priceNaira,
+      stock: countedBySize ? String(optionsTotal(options)) : stock,
       categoryId,
     })
     if (!result.success) {
@@ -171,9 +173,9 @@ export function ProductForm({ productId }: Props) {
       setErrors(next)
       return
     }
-    const sizeStock = editorType ? completeStock(sizeDraft) : {}
-    if (!sizeStock) {
-      setErrors({ sizes: 'Enter how many you have of every ticked size (0 if sold out).' })
+    const picked = optionsPayload(options)
+    if (picked.error) {
+      setErrors({ sizes: picked.error })
       return
     }
     setErrors({})
@@ -187,8 +189,11 @@ export function ProductForm({ productId }: Props) {
       image_urls: imageUrls,
       pricing_model: model,
       category_id: result.data.categoryId,
-      // Moving a product out of a sized category drops its sizes; until categories load, leave them.
-      size_stock: categories ? sizeStock : undefined,
+      // Taking every option off sends empty values, which clears them.
+      colors: picked.colors ?? [],
+      variant_stock: picked.variant_stock ?? {},
+      size_stock: picked.size_stock ?? {},
+      size_prices: picked.size_prices ?? {},
     }
 
     if (productId) update.mutate(payload)
@@ -279,11 +284,12 @@ export function ProductForm({ productId }: Props) {
 
           <View style={styles.pairRow}>
             <View style={styles.flex1}>
-              <Field label={model === 'COMMISSION' ? 'Selling price (₦)' : 'Your price (₦): AVDAN sets the customer price'} error={errors.priceNaira}>
+              <Field label={(model === 'COMMISSION' ? 'Selling price (₦)' : 'Your price (₦): AVDAN sets the customer price') + (pricedBySize ? ' (lowest size)' : '')} error={errors.priceNaira}>
                 <View style={fieldStyle('priceNaira')}>
                   <TextInput
                     style={[styles.input, { color: colors.foreground }]}
-                    value={priceNaira}
+                    value={pricedBySize && lowestSize !== null ? String(lowestSize) : priceNaira}
+                    editable={!pricedBySize}
                     onChangeText={setPriceNaira}
                     onFocus={() => setFocused('priceNaira')}
                     onBlur={() => setFocused(null)}
@@ -295,11 +301,11 @@ export function ProductForm({ productId }: Props) {
               </Field>
             </View>
             <View style={styles.flex1}>
-              <Field label={countedBySize ? 'Stock (all sizes)' : 'Stock'} error={errors.stock}>
+              <Field label={countedBySize ? 'Stock (all options)' : 'Stock'} error={errors.stock}>
                 <View style={fieldStyle('stock')}>
                   <TextInput
                     style={[styles.input, { color: colors.foreground }]}
-                    value={countedBySize ? String(totalStock(sizeDraft)) : stock}
+                    value={countedBySize ? String(optionsTotal(options)) : stock}
                     editable={!countedBySize}
                     onChangeText={setStock}
                     onFocus={() => setFocused('stock')}
@@ -358,11 +364,12 @@ export function ProductForm({ productId }: Props) {
             )}
           </Field>
 
-          {editorType ? (
-            <Field label={editorType === 'shoe' ? 'Shoe sizes and stock' : 'Clothing sizes and stock'} error={errors.sizes}>
-              <SizeStockEditor type={editorType} value={sizeDraft} onChange={setSizeDraft} />
-            </Field>
-          ) : null}
+          <Field
+            label={editorKind === 'shoe' ? 'Shoe sizes, prices and stock' : editorKind === 'clothing' ? 'Clothing sizes, prices and stock' : 'Sizes or units, prices and stock'}
+            error={errors.sizes}
+          >
+            <OptionsEditor kind={editorKind} value={options} onChange={setOptions} />
+          </Field>
         </Card>
 
         <Button

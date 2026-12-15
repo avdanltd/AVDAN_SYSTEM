@@ -144,6 +144,17 @@ function AppShell() {
           }}
         />
         <Stack.Screen
+          name="store/[slug]"
+          options={{
+            headerShown: true,
+            title: 'Store',
+            headerStyle: { backgroundColor: colors.background },
+            headerTintColor: colors.foreground,
+            headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
+            headerShadowVisible: false,
+          }}
+        />
+        <Stack.Screen
           name="store-reviews/[id]"
           options={{
             headerShown: true,

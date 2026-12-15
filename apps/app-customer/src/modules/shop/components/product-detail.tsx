@@ -9,7 +9,10 @@ import {
   Button,
   Card,
   EmptyState,
-  SizeChoice,
+  OptionChoice,
+  hasPriceRange,
+  missingChoice,
+  unitsLeft,
   Skeleton,
   fonts,
   formatKobo,
@@ -32,6 +35,7 @@ export function ProductDetail({ productId }: { productId: string }) {
   const [quantity, setQuantity] = useState(1)
   const [imageIndex, setImageIndex] = useState(0)
   const [pickedSize, setPickedSize] = useState<string | null>(null)
+  const [pickedColor, setPickedColor] = useState<string | null>(null)
   const [sizeMissing, setSizeMissing] = useState(false)
 
   if (isLoading) {
@@ -66,25 +70,32 @@ export function ProductDetail({ productId }: { productId: string }) {
 
   const sizes = product.sizes ?? []
   const size = pickedSize && sizes.includes(pickedSize) ? pickedSize : null
-  const available = (size ? product.size_stock?.[size] : undefined) ?? product.stock_qty
+  const productColors = product.colors ?? []
+  const color = pickedColor && productColors.includes(pickedColor) ? pickedColor : null
+  const available = unitsLeft(product, size, color) ?? product.stock_qty
+  const optionPrice = size ? product.size_prices?.[size] : undefined
+  const unitPrice = optionPrice?.price_kobo ?? product.price_kobo
+  const unitCompareAt = optionPrice ? optionPrice.compare_at_price_kobo : product.compare_at_price_kobo
   const max = Math.max(available, 1)
   const wanted = Math.min(quantity, max)
 
   const handleAdd = () => {
-    if (sizes.length > 0 && !size) {
+    const missing = missingChoice(product, size, color)
+    if (missing) {
       setSizeMissing(true)
-      toast.error('Choose your size first')
+      toast.error(missing)
       return
     }
     const held = useCartStore
       .getState()
-      .lines.find((l) => l.productId === product.id && (l.size ?? null) === size)?.quantity ?? 0
+      .lines.find((l) => l.productId === product.id && (l.size ?? null) === size && (l.color ?? null) === color)?.quantity ?? 0
     if (held >= available) {
       toast.error(`All ${available} available are already in your cart`)
       return
     }
-    add(product, Math.min(wanted, available - held), size)
-    toast.success('Added to cart', `${Math.min(wanted, available - held)} × ${product.name}${size ? ` (size ${size})` : ''}`)
+    add(product, Math.min(wanted, available - held), size, color)
+    const chosen = [size, color].filter(Boolean).join(', ')
+    toast.success('Added to cart', `${Math.min(wanted, available - held)} × ${product.name}${chosen ? ` (${chosen})` : ''}`)
     // Back down to the tabs, on the cart, rather than opening a second copy of them on top.
     router.dismissTo('/cart')
   }
@@ -140,13 +151,14 @@ export function ProductDetail({ productId }: { productId: string }) {
           </View>
 
           <Text style={[styles.price, { color: colors.foreground }]}>
-            {formatKobo(product.price_kobo)}
-            {product.compare_at_price_kobo ? (
+            {hasPriceRange(product) && !size ? 'From ' : ''}
+            {formatKobo(unitPrice)}
+            {unitCompareAt ? (
               <Text
                 style={{ fontSize: 16, color: colors.mutedForeground, textDecorationLine: 'line-through' }}
               >
                 {' '}
-                {formatKobo(product.compare_at_price_kobo)}
+                {formatKobo(unitCompareAt)}
               </Text>
             ) : null}
           </Text>
@@ -160,13 +172,20 @@ export function ProductDetail({ productId }: { productId: string }) {
             {soldOut ? 'Sold out' : `${product.stock_qty} available`}
           </Text>
 
-          {sizes.length > 0 ? (
-            <SizeChoice sizes={sizes} stock={product.size_stock} value={size} onChange={setPickedSize} highlight={sizeMissing} />
+          {sizes.length > 0 || productColors.length > 0 ? (
+            <OptionChoice
+              product={product}
+              size={size}
+              color={color}
+              onSize={setPickedSize}
+              onColor={setPickedColor}
+              highlight={sizeMissing}
+            />
           ) : null}
 
           {/* Seller */}
           <Pressable
-            onPress={() => router.push(`/vendors/${product.vendor_slug}`)}
+            onPress={() => router.push(`/store/${product.vendor_slug}`)}
             style={({ pressed }) => [
               styles.vendorRow,
               { backgroundColor: colors.card, borderColor: colors.border },

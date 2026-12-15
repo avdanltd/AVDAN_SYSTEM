@@ -78,7 +78,7 @@ export function ProductDetails({ product }: { product: AdminProduct }) {
         )}
       </div>
 
-      {product.sizes && product.sizes.length > 0 && (
+      {!product.colors?.length && product.sizes && product.sizes.length > 0 && (
         <div className="space-y-1.5">
           <Label>Sizes and stock</Label>
           <div className="flex flex-wrap gap-1.5">
@@ -89,6 +89,20 @@ export function ProductDetails({ product }: { product: AdminProduct }) {
               </span>
             ))}
           </div>
+        </div>
+      )}
+
+      {product.colors && product.colors.length > 0 && (
+        <div className="space-y-1.5">
+          <Label>Colours and stock</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {product.colors.map((c) => (
+              <span key={c} className="rounded-md border border-border px-2 py-1 text-xs font-medium">
+                {c}
+              </span>
+            ))}
+          </div>
+          <VariantGrid product={product} />
         </div>
       )}
 
@@ -123,6 +137,41 @@ export function ProductDetails({ product }: { product: AdminProduct }) {
           </Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Units per size (rows) and colour (columns). A product with colours but no sizes is one row. */
+function VariantGrid({ product }: { product: AdminProduct }) {
+  const colors = product.colors ?? []
+  const stock = product.variant_stock ?? {}
+  const sizes = product.sizes && product.sizes.length > 0 ? product.sizes : ['']
+  return (
+    <div className="overflow-x-auto rounded-md border border-border">
+      <table className="w-full text-xs">
+        <thead className="bg-muted text-left text-muted-foreground">
+          <tr>
+            <th className="px-2 py-1.5 font-medium">{sizes[0] === '' ? '' : 'Size'}</th>
+            {colors.map((c) => (
+              <th key={c} className="px-2 py-1.5 font-medium">
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sizes.map((s) => (
+            <tr key={s || 'all'} className="border-t border-border">
+              <td className="px-2 py-1.5 font-medium">{s || 'All'}</td>
+              {colors.map((c) => (
+                <td key={c} className="px-2 py-1.5">
+                  {stock[`${s}|${c}`] ?? 0}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

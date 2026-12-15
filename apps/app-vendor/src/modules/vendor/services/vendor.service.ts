@@ -22,10 +22,24 @@ export interface CreateProductPayload {
   image_urls: string[]
   category_id?: string | null
   size_stock?: Record<string, number>
+  colors?: string[]
+  variant_stock?: Record<string, number>
+  size_prices?: Record<string, number>
   pricing_model?: 'MARKUP' | 'COMMISSION'
 }
 
+export interface RoutineCheck {
+  due: boolean
+  confirmed_at: string | null
+  slow_orders: { id: string; ref: string; minutes_waiting: number; total_kobo: number }[]
+}
+
 export const vendorService = {
+  getRoutineCheck: () => apiClient.get<RoutineCheck>('/vendors/me/routine-check'),
+  confirmRoutineCheck: (items: string[]) =>
+    apiClient.post<RoutineCheck>('/vendors/me/routine-check/confirm', { items }),
+  snoozeRoutineCheck: () => apiClient.post<RoutineCheck>('/vendors/me/routine-check/snooze', {}),
+
   /* ── Storefront ─────────────────────────────────────────────────────────── */
   /** Returns the storefront AND its products — there is no GET /vendors/me/products. */
   getProfile: () => apiClient.get<VendorDetail>('/vendors/me'),
@@ -66,7 +80,10 @@ export const vendorService = {
   updateProduct: (productId: string, payload: Partial<CreateProductPayload>) =>
     apiClient.patch<Product>(`/vendors/me/products/${productId}`, payload),
 
-  updateStock: (productId: string, stock: { stock_qty?: number; size_stock?: Record<string, number> }) =>
+  updateStock: (
+    productId: string,
+    stock: { stock_qty?: number; size_stock?: Record<string, number>; variant_stock?: Record<string, number> },
+  ) =>
     apiClient.patch<Product>(`/vendors/me/products/${productId}/stock`, stock),
 
   deleteProduct: (productId: string) => apiClient.delete<void>(`/vendors/me/products/${productId}`),

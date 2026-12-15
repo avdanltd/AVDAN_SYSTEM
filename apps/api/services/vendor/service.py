@@ -19,7 +19,29 @@ from services.vendor.schemas import (
 )
 
 from workers.tasks.images import queue_shrink
-from services.vendor.pricing import COMMISSION, MARKUP, apply_commission, selling_price
+from services.vendor.pricing import COMMISSION, MARKUP, apply_commission, entered_prices, option_prices, selling_price
+
+def _check_variants(colors: list[str], variant_stock: dict[str, int]) -> None:
+    """Stock per size and colour has to name only colours the product lists, and every colour."""
+    if variant_stock and not colors:
+        raise ValidationException("Add the colours this product comes in first.")
+    for key in variant_stock:
+        colour = key.partition("|")[2]
+        if colour not in colors:
+            raise ValidationException(f"'{colour or 'No colour'}' is not one of this product's colours.")
+
+
+def _set_option_prices(product: Product, entered: dict[str, int]) -> None:
+    """Store a price for each size or unit; every size the product lists needs one."""
+    if not entered:
+        product.size_prices = {}
+        return
+    if set(entered) != set(product.sizes or []):
+        raise ValidationException("Give a price for every size or unit, and only for the ones you offer.")
+    product.size_prices = option_prices(product.pricing_model, product.commission_percent, entered)
+    product.price_kobo = min(v["price"] for v in product.size_prices.values())
+    product.vendor_price_kobo = min(v["vendor"] for v in product.size_prices.values())
+
 
 class VendorService:
     def __init__(self, db: AsyncSession) -> None:
@@ -373,6 +395,9 @@ class VendorService:
     async def create_product(self, user_id: str, data: CreateProductRequest) -> Product:
         vendor = await self._get_vendor_for_user(user_id)
         category_id = uuid.UUID(data.category_id) if data.category_id else None
+        _check_variants(data.colors, data.variant_stock)
+        if data.size_prices:
+            data.price_kobo = min(data.size_prices.values())
         product = Product(
             vendor_id=vendor.id,
             category_id=category_id,
@@ -386,10 +411,13 @@ class VendorService:
             stock_qty=data.stock_qty,
             image_urls=data.image_urls,
         )
-        if data.size_stock:
+        if data.colors or data.variant_stock:
+            product.set_variants(data.colors, data.variant_stock)
+        elif data.size_stock:
             product.set_size_stock(data.size_stock)
         if data.pricing_model == COMMISSION:
             await apply_commission(self.db, product, data.price_kobo)
+        _set_option_prices(product, data.size_prices)
         self.db.add(product)
         await self.db.flush()
         # Enqueue embedding generation
@@ -423,6 +451,22 @@ class VendorService:
         if data.image_urls is not None and list(data.image_urls) != list(product.image_urls or []):
             product.image_urls = data.image_urls
             needs_review = True
+        # Sizes and colours are the vendor's call, but their prices are part of what customers pay.
+        if data.colors is not None or data.variant_stock is not None:
+            colors = data.colors if data.colors is not None else list(product.colors)
+            stock = data.variant_stock if data.variant_stock is not None else dict(product.variant_stock)
+            _check_variants(colors, stock)
+            if colors:
+                product.set_variants(colors, stock)
+            else:
+                product.clear_colors()
+                if data.size_stock is None and not product.size_stock:
+                    product.sizes = []
+        options_changed = False
+        if data.size_prices is not None:
+            if data.size_prices:
+                data.price_kobo = min(data.size_prices.values())
+            options_changed = data.size_prices != entered_prices(product)
         model = data.pricing_model or product.pricing_model or MARKUP
         category_id = uuid.UUID(data.category_id) if data.category_id is not None else product.category_id
         category_changed = category_id != product.category_id
@@ -431,10 +475,10 @@ class VendorService:
             current = selling_price(product) if was_commission else None
             selling = data.price_kobo or current or product.price_kobo
             price_changed = not was_commission or selling != current
-            if price_changed or category_changed:
+            if price_changed or category_changed or options_changed:
                 product.category_id = category_id
                 await apply_commission(self.db, product, selling)
-                needs_review = needs_review or price_changed
+                needs_review = needs_review or price_changed or options_changed
         elif product.pricing_model == COMMISSION:
             # Back to markup: the price they now give is what they want to receive.
             product.pricing_model, product.commission_percent = MARKUP, None
@@ -443,12 +487,16 @@ class VendorService:
         elif data.price_kobo is not None and data.price_kobo != product.vendor_price_kobo:
             product.vendor_price_kobo = data.price_kobo
             needs_review = True
+        if options_changed and model != COMMISSION:
+            needs_review = True
         if needs_review or product.approval_status == "REJECTED":
             # A rejected product the vendor edited is resubmitted; a live one goes back for review.
             product.approval_status = "PENDING"
             product.rejection_reason = None
         # Like stock, which sizes are on the shelf is the vendor's call and needs no review.
-        if data.size_stock:
+        if data.colors or (data.colors is None and product.colors):
+            pass  # counted per size and colour above
+        elif data.size_stock:
             product.set_size_stock(data.size_stock)
         else:
             if data.size_stock is not None:
@@ -458,6 +506,8 @@ class VendorService:
                 product.stock_qty = data.stock_qty
         if data.category_id is not None:
             product.category_id = uuid.UUID(data.category_id)
+        if data.size_prices is not None:
+            _set_option_prices(product, data.size_prices)
 
         try:
             from workers.tasks.embeddings import generate_product_embedding
@@ -485,7 +535,14 @@ class VendorService:
         """Stock only: it is the vendor's to change and never sends a product back to review
         (or resubmits a rejected one)."""
         product = await self._get_product_for_user(user_id, product_id)
-        if data.size_stock is not None:
+        if product.colors:
+            if data.variant_stock is None:
+                raise ValidationException("Set the stock for each size and colour of this product.")
+            _check_variants(list(product.colors), data.variant_stock)
+            product.set_variants(list(product.colors), data.variant_stock)
+        elif data.variant_stock is not None:
+            raise ValidationException("This product has no colours.")
+        elif data.size_stock is not None:
             if not product.sizes:
                 raise ValidationException("This product has no sizes. Set its stock instead.")
             if not data.size_stock:

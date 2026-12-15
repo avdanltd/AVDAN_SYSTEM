@@ -25,6 +25,12 @@ export interface ProductListing {
   /** Footwear sizes on offer; empty or absent = no size choice. */
   sizes?: string[]
   size_stock?: Record<string, number>
+  /** Colours on offer; empty or absent = no colour choice. */
+  colors?: string[]
+  /** Units left per "size|colour" when the product has colours. */
+  variant_stock?: Record<string, number>
+  /** A price per size or unit; empty or absent = one price for all. */
+  size_prices?: Record<string, { price_kobo: number; compare_at_price_kobo?: number | null }>
   created_at: string
 }
 

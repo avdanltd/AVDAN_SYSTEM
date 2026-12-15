@@ -20,6 +20,7 @@ import {
   EmptyState,
   Skeleton,
   cn,
+  hasPriceRange,
 } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useVendor } from '../hooks/use-vendor'
@@ -77,7 +78,7 @@ function StoreProductCard({ product, vendorId, vendorName }: StoreProductCardPro
     e.preventDefault()
     if (!inStock) return
     // Footwear needs a size, which is picked on the product page.
-    if (product.sizes?.length) {
+    if (product.sizes?.length || product.colors?.length) {
       router.push(ROUTES.product(product.id))
       return
     }
@@ -117,7 +118,10 @@ function StoreProductCard({ product, vendorId, vendorName }: StoreProductCardPro
           </p>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-1.5">
-              <span className="text-base font-bold text-foreground">{formatPrice(product.price_kobo)}</span>
+              <span className="text-base font-bold text-foreground">
+                {hasPriceRange(product) ? 'From ' : ''}
+                {formatPrice(product.price_kobo)}
+              </span>
               {product.compare_at_price_kobo ? (
                 <span className="text-xs text-muted-foreground line-through">
                   {formatPrice(product.compare_at_price_kobo)}
@@ -131,7 +135,7 @@ function StoreProductCard({ product, vendorId, vendorName }: StoreProductCardPro
               className="h-8 gap-1 text-xs"
             >
               <ShoppingCart className="h-3.5 w-3.5" />
-              {product.sizes?.length ? 'Size' : 'Add'}
+              {product.sizes?.length || product.colors?.length ? 'Options' : 'Add'}
             </Button>
           </div>
         </CardContent>
