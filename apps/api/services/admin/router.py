@@ -488,6 +488,9 @@ def _admin_product_response(p: object) -> AdminProductResponse:
         image_urls=product.image_urls or [],
         sizes=product.sizes or [],
         size_stock=product.size_stock or {},
+        colors=product.colors or [],
+        variant_stock=product.variant_stock or {},
+        size_prices=product.size_prices or {},
         stock_qty=product.stock_qty,
         approval_status=product.approval_status,
         rejection_reason=product.rejection_reason,
@@ -552,7 +555,8 @@ async def approve_product(
 ) -> AdminProductResponse:
     """Approve a product and set the price customers will see. Also re-prices a live product."""
     product = await AdminService(db).approve_product(
-        product_id, data.price_kobo, data.discount_type, data.discount_value, data.special_delivery_fee_kobo
+        product_id, data.price_kobo, data.discount_type, data.discount_value, data.special_delivery_fee_kobo,
+        data.option_prices,
     )
     record_audit(
         db, current_user.user_id, "product.approve", "product", product_id, None,

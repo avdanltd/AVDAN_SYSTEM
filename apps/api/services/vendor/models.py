@@ -7,7 +7,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, S
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from core.sizes import ordered
+from core.sizes import ordered, variant_key
 from models.base import BaseModel
 
 if TYPE_CHECKING:
@@ -145,6 +145,14 @@ class Product(BaseModel):
     # for ones listed before per-size stock existed, which share stock_qty until the vendor edits.
     size_stock: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
 
+    # Colours on offer. When there are any, stock is counted per size and colour in
+    # `variant_stock` ("size|colour" -> units) and `size_stock` is empty.
+    colors: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]", nullable=False)
+    variant_stock: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
+    # A price per size or unit: label -> {"vendor": paid to the vendor, "shown": before any
+    # discount, "price": what the customer pays}. Empty = every size costs the product's price.
+    size_prices: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
+
     vendor: Mapped["Vendor"] = relationship("Vendor", back_populates="products")
     category: Mapped["Category | None"] = relationship("Category", back_populates="products")
 
@@ -154,6 +162,25 @@ class Product(BaseModel):
         self.size_stock = dict(size_stock)
         self.sizes = ordered(list(size_stock))
         self.stock_qty = sum(size_stock.values())
+
+    def set_variants(self, colors: list[str], variant_stock: dict[str, int]) -> None:
+        """Count stock per size and colour; the size list and total follow from it."""
+        self.colors = list(colors)
+        self.variant_stock = dict(variant_stock)
+        self.size_stock = {}
+        self.sizes = ordered(sorted({k.partition("|")[0] for k in variant_stock if k.partition("|")[0]}))
+        self.stock_qty = sum(variant_stock.values())
+
+    def clear_colors(self) -> None:
+        self.colors, self.variant_stock = [], {}
+
+    def stock_for(self, size: str | None, colour: str | None) -> int | None:
+        """Units of one size and colour; None when the product does not count stock that finely."""
+        if self.colors:
+            return self.variant_stock.get(variant_key(size, colour), 0)
+        if size and self.size_stock:
+            return self.size_stock.get(size, 0)
+        return None
 
     @property
     def category_name(self) -> str | None:

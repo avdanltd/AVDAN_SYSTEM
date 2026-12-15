@@ -38,7 +38,7 @@ from services.vendor.schemas import (
 )
 from services.vendor.service import VendorService
 
-from services.vendor.pricing import COMMISSION, selling_price
+from services.vendor.pricing import COMMISSION, entered_prices, selling_price
 
 router = APIRouter()
 
@@ -112,6 +112,9 @@ def _product_response(product: object, public: bool = False) -> ProductResponse:
         image_urls=p.image_urls or [],
         sizes=p.sizes or [],
         size_stock=p.size_stock or {},
+        colors=p.colors or [],
+        variant_stock=p.variant_stock or {},
+        size_prices=entered_prices(p) if not public else {},
     )
 
 
@@ -144,6 +147,15 @@ def _public_product_response(product: object) -> PublicProductResponse:
         image_urls=p.image_urls or [],
         sizes=p.sizes or [],
         size_stock=p.size_stock or {},
+        colors=p.colors or [],
+        variant_stock=p.variant_stock or {},
+        size_prices={
+            label: {
+                "price_kobo": o["price"],
+                "compare_at_price_kobo": o["shown"] if o["shown"] != o["price"] else None,
+            }
+            for label, o in (p.size_prices or {}).items()
+        },
         created_at=p.created_at.isoformat(),
     )
 

@@ -27,6 +27,21 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return R * 2 * math.asin(math.sqrt(a))
 
 
+_SIZE_WORDS = {"XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL", "4XL", "5XL"}
+
+
+def _line_name(name: str, size: str | None, color: str | None) -> str:
+    """The product's name with what was chosen, as shown on every order screen:
+    "Shirt (Size XL, Red)", "Rice (5KG)"."""
+    parts: list[str] = []
+    if size:
+        plain = size in _SIZE_WORDS or size.replace(".", "", 1).isdigit()
+        parts.append(f"Size {size}" if plain else size)
+    if color:
+        parts.append(color)
+    return f"{name[:240]} ({', '.join(parts)})" if parts else name
+
+
 class OrderService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -167,10 +182,11 @@ class OrderService:
             raise ValidationException(f"{vendor.name} is closed right now and isn't taking orders.")
 
         # The same product (in the same size) listed twice in one order is one line.
-        merged: dict[tuple[str, str | None], OrderItemRequest] = {}
+        merged: dict[tuple[str, str | None, str | None], OrderItemRequest] = {}
         for item in data.items:
             item.size = " ".join(item.size.split()).upper() if item.size and item.size.strip() else None
-            key = (item.product_id, item.size)
+            item.color = " ".join(item.color.split()).title() if item.color and item.color.strip() else None
+            key = (item.product_id, item.size, item.color)
             if key in merged:
                 merged[key].quantity += item.quantity
             else:
@@ -206,10 +222,26 @@ class OrderService:
                 if not item.size:
                     raise ValidationException(f"Choose a size for '{product.name}'.")
                 if item.size not in product.sizes:
-                    raise ValidationException(f"'{product.name}' isn't available in size {item.size}.")
+                    raise ValidationException(f"'{product.name}' isn't available in {item.size}.")
             else:
                 item.size = None
-            if item.size and product.size_stock:
+            if product.colors:
+                if not item.color:
+                    raise ValidationException(f"Choose a colour for '{product.name}'.")
+                if item.color not in product.colors:
+                    raise ValidationException(f"'{product.name}' isn't available in {item.color}.")
+                left = product.stock_for(item.size, item.color) or 0
+                if left < item.quantity:
+                    which = ", ".join(p for p in (item.size, item.color) if p)
+                    raise ValidationException(
+                        f"Only {left} left of '{product.name}' ({which}) (you asked for {item.quantity})."
+                        if left else f"'{product.name}' ({which}) is sold out."
+                    )
+            else:
+                item.color = None
+            if product.colors:
+                pass
+            elif item.size and product.size_stock:
                 left = product.size_stock.get(item.size, 0)
                 if left < item.quantity:
                     raise ValidationException(
@@ -227,20 +259,25 @@ class OrderService:
         order_items: list[dict] = []
         for item in data.items:
             product = products_by_id[item.product_id]
-            subtotal = product.price_kobo * item.quantity
+            # A product priced per size charges the price of the size that was chosen.
+            option = (product.size_prices or {}).get(item.size or "")
+            unit_price = option["price"] if option else product.price_kobo
+            unit_vendor_price = option["vendor"] if option else product.vendor_price_kobo
+            subtotal = unit_price * item.quantity
             total_kobo += subtotal
-            vendor_total_kobo += product.vendor_price_kobo * item.quantity
+            vendor_total_kobo += unit_vendor_price * item.quantity
             order_items.append(
                 {
                     "product": product,
                     "product_id": product.id,
-                    "product_name": f"{product.name[:240]} (Size {item.size})" if item.size else product.name,
+                    "product_name": _line_name(product.name, item.size, item.color),
                     "size": item.size,
+                    "color": item.color,
                     # Snapshot the primary image with the name and price, so a later catalogue
                     # edit cannot change what an existing order shows.
                     "product_image_url": (product.image_urls or [None])[0],
-                    "price_kobo": product.price_kobo,
-                    "vendor_price_kobo": product.vendor_price_kobo,
+                    "price_kobo": unit_price,
+                    "vendor_price_kobo": unit_vendor_price,
                     "quantity": item.quantity,
                     "subtotal_kobo": subtotal,
                 }
@@ -298,6 +335,7 @@ class OrderService:
                     product_id=item_data["product_id"],
                     product_name=item_data["product_name"],
                     size=item_data["size"],
+                    color=item_data["color"],
                     product_image_url=item_data["product_image_url"],
                     price_kobo=item_data["price_kobo"],
                     vendor_price_kobo=item_data["vendor_price_kobo"],
@@ -305,7 +343,7 @@ class OrderService:
                     subtotal_kobo=item_data["subtotal_kobo"],
                 )
             )
-            self._move_stock(item_data["product"], item_data["size"], -item_data["quantity"])
+            self._move_stock(item_data["product"], item_data["size"], item_data["color"], -item_data["quantity"])
 
         # Record creation event
         self.db.add(
@@ -600,12 +638,16 @@ class OrderService:
             raise ForbiddenException("Access denied")
 
     @staticmethod
-    def _move_stock(product: object, size: str | None, change: int) -> None:
-        """Take units off the shelf (negative) or put them back, for one size when the product
-        counts stock per size."""
+    def _move_stock(product: object, size: str | None, color: str | None, change: int) -> None:
+        """Take units off the shelf (negative) or put them back, for one size and colour when
+        the product counts stock that finely."""
+        from core.sizes import variant_key
         from services.vendor.models import Product
         p: Product = product  # type: ignore[assignment]
-        if not p.size_stock:
+        if p.colors:
+            key = variant_key(size, color)
+            p.set_variants(p.colors, {**p.variant_stock, key: max(p.variant_stock.get(key, 0) + change, 0)})
+        elif not p.size_stock:
             p.stock_qty += change
         elif size:
             # Returned units of a size the vendor has since removed bring that size back.
@@ -625,4 +667,4 @@ class OrderService:
             )
             product = product_result.scalar_one_or_none()
             if product:
-                self._move_stock(product, item.size, item.quantity)
+                self._move_stock(product, item.size, item.color, item.quantity)
