@@ -5,8 +5,7 @@ interface PageWrapperProps {
   className?: string
 }
 
+/** Kept for existing pages. The shell already supplies the 1376px container and gutters. */
 export function PageWrapper({ children, className }: PageWrapperProps) {
-  return (
-    <div className={cn('mx-auto w-full max-w-5xl px-4 py-6 sm:px-6', className)}>{children}</div>
-  )
+  return <div className={cn('mx-auto w-full', className)}>{children}</div>
 }

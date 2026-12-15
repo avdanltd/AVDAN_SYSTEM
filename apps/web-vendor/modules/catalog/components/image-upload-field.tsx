@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, RefreshCw, Star, X } from 'lucide-react'
 import { Button, Progress, cn, toast } from '@avdan/ui'
 import { uploadsService } from '../services/uploads.service'
@@ -15,6 +15,14 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024 // matches settings.max_upload_bytes
 interface Props {
   value: string[]
   onChange: (urls: string[]) => void
+  /** Tells the editor an upload is running so it can hold the Save button until it finishes. */
+  onBusyChange?: (busy: boolean) => void
+}
+
+interface FailedUpload {
+  file: File
+  replaceUrl?: string
+  message: string
 }
 
 interface InFlightUpload {
@@ -31,8 +39,12 @@ interface InFlightUpload {
  * Capped at 3 on web (mobile stays at 5 — see image-picker-field.tsx) since the vendor dashboard
  * is desktop-first bulk data entry, not a single hero shot per product.
  */
-export function ImageUploadField({ value, onChange }: Props) {
+export function ImageUploadField({ value, onChange, onBusyChange }: Props) {
   const [uploads, setUploads] = useState<InFlightUpload[]>([])
+  const [failed, setFailed] = useState<FailedUpload | null>(null)
+  useEffect(() => {
+    onBusyChange?.(uploads.length > 0)
+  }, [uploads.length, onBusyChange])
   const inputRef = useRef<HTMLInputElement>(null)
   const replaceInputRef = useRef<HTMLInputElement>(null)
   // Which existing image the next picked file should replace.
@@ -45,6 +57,7 @@ export function ImageUploadField({ value, onChange }: Props) {
   const atCap = slotsUsed >= MAX_IMAGES
 
   const uploadOne = (file: File, replaceUrl?: string) => {
+    setFailed(null)
     const id = `${file.name}-${crypto.randomUUID()}`
     setUploads((prev) => [...prev, { id, name: file.name, progress: 0 }])
 
@@ -85,7 +98,7 @@ export function ImageUploadField({ value, onChange }: Props) {
             : [...current, publicUrl],
         )
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Failed to upload image')
+        setFailed({ file, replaceUrl, message: e instanceof Error ? e.message : 'Failed to upload image' })
       } finally {
         setUploads((prev) => prev.filter((u) => u.id !== id))
       }
@@ -164,59 +177,70 @@ export function ImageUploadField({ value, onChange }: Props) {
       {(value.length > 0 || uploads.length > 0) && (
         <div className="flex flex-wrap gap-3">
           {value.map((url, i) => (
-            <div key={url} className="group relative h-20 w-20 shrink-0">
+            <div key={url} className="w-32 shrink-0 overflow-hidden rounded-xl border border-border bg-card">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={url}
-                alt={`Product image ${i + 1}`}
-                className="h-20 w-20 rounded-lg border border-border object-cover"
-              />
-
-              {i === 0 ? (
-                <span className="absolute bottom-1 left-1 flex items-center gap-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
-                  <Star className="h-2.5 w-2.5 fill-current" />
-                  Main
-                </span>
-              ) : (
+              <img src={url} alt={`Product photo ${i + 1}`} className="aspect-square w-full object-cover" />
+              <div className="flex items-center justify-between border-t border-border">
+                {i === 0 ? (
+                  <span className="flex min-h-11 flex-1 items-center justify-center gap-1 text-xs font-semibold text-primary">
+                    <Star className="h-3 w-3 fill-current" aria-hidden />
+                    Main
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => makePrimary(url)}
+                    aria-label={`Make photo ${i + 1} the main photo`}
+                    className="flex min-h-11 flex-1 items-center justify-center text-muted-foreground hover:text-foreground"
+                  >
+                    <Star className="h-4 w-4" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => makePrimary(url)}
-                  aria-label="Make this the main image"
-                  className="absolute bottom-1 left-1 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-card"
+                  onClick={() => startReplace(url)}
+                  aria-label={`Replace photo ${i + 1}`}
+                  className="flex min-h-11 flex-1 items-center justify-center text-muted-foreground hover:text-foreground"
                 >
-                  <Star className="h-3 w-3" />
+                  <RefreshCw className="h-4 w-4" />
                 </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => startReplace(url)}
-                aria-label="Replace this image"
-                className="absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-card"
-              >
-                <RefreshCw className="h-3 w-3" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => remove(url)}
-                aria-label="Remove image"
-                className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-card"
-              >
-                <X className="h-3 w-3" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => remove(url)}
+                  aria-label={`Remove photo ${i + 1}`}
+                  className="flex min-h-11 flex-1 items-center justify-center text-destructive"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           ))}
 
           {uploads.map((u) => (
             <div
               key={u.id}
-              className="flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-secondary/40 p-2"
+              className="flex h-32 w-32 shrink-0 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-secondary/40 p-2"
             >
               <ImagePlus className="h-4 w-4 animate-pulse text-muted-foreground" />
               <Progress value={u.progress} className="h-1.5 w-full" />
             </div>
           ))}
+        </div>
+      )}
+
+      {failed && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm">
+          <span>
+            <b>{failed.file.name}</b> did not upload. {failed.message}
+          </span>
+          <span className="flex gap-1">
+            <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => uploadOne(failed.file, failed.replaceUrl)}>
+              Retry
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={() => setFailed(null)}>
+              Dismiss
+            </Button>
+          </span>
         </div>
       )}
 
@@ -247,7 +271,7 @@ export function ImageUploadField({ value, onChange }: Props) {
           variant="outline"
           size="sm"
           disabled={atCap}
-          className={cn('h-9 gap-2', atCap ? 'cursor-not-allowed' : 'cursor-pointer')}
+          className={cn('min-h-11 gap-2', atCap ? 'cursor-not-allowed' : 'cursor-pointer')}
           asChild
         >
           <span>
@@ -259,7 +283,7 @@ export function ImageUploadField({ value, onChange }: Props) {
 
       <p className="text-xs text-muted-foreground">
         {slotsUsed
-          ? `${slotsUsed} of ${MAX_IMAGES}. The main image is what customers see first. Use the refresh icon on a photo to swap it.`
+          ? `${slotsUsed} of ${MAX_IMAGES}. The star sets the main photo customers see first; the arrows swap a photo.`
           : `Up to ${MAX_IMAGES} images. JPEG, PNG or WebP, max 8 MB each.`}
       </p>
     </div>

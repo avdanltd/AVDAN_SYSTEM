@@ -2,6 +2,7 @@ export const ROUTES = {
   home: '/',
   login: '/login',
   register: '/register',
+  forgotPassword: '/forgot-password',
 
   orders: '/orders',
   order: (id: string) => `/orders/${id}`,

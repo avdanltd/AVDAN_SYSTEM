@@ -2,106 +2,129 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Boxes, GitBranch, LayoutDashboard, MessageSquare, ShoppingBag, Package, TrendingUp, User } from 'lucide-react'
+import {
+  Boxes,
+  CircleHelp,
+  GitBranch,
+  LayoutDashboard,
+  MessageSquare,
+  Package,
+  ShoppingBag,
+  TrendingUp,
+  User,
+} from 'lucide-react'
 
-import { Avatar, AvatarFallback, Separator, cn, Logo } from '@avdan/ui'
+import { cn } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
-import { useSession } from '@/modules/auth/hooks/use-session'
 import { useAttention } from '@/modules/attention/hooks/use-attention'
 import type { Attention } from '@/modules/attention/services/attention.service'
+import { BrandMark, badgeCount } from '@/components/ui-vendor'
 
-export const navItems: {
+interface NavItem {
   label: string
   href: string
   icon: typeof LayoutDashboard
   attention?: keyof Attention
-}[] = [
-  { label: 'Dashboard', href: ROUTES.home, icon: LayoutDashboard },
-  { label: 'Orders', href: ROUTES.orders, icon: ShoppingBag, attention: 'orders' as const },
-  { label: 'Products', href: ROUTES.products, icon: Package, attention: 'products' as const },
-  { label: 'Inventory', href: ROUTES.inventory, icon: Boxes },
-  { label: 'Messages', href: ROUTES.messages, icon: MessageSquare, attention: 'messages' as const },
-  { label: 'Branches', href: ROUTES.branches, icon: GitBranch },
-  { label: 'Earnings', href: ROUTES.earnings, icon: TrendingUp },
-  { label: 'Profile', href: ROUTES.profile, icon: User },
-]
-
-function getUserInitials(name: string | null | undefined): string {
-  if (!name) return 'V'
-  return name
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
 }
 
+/** Eight destinations, selling actions first, then store setup. */
+export const navGroups: { heading: string; items: NavItem[] }[] = [
+  {
+    heading: 'Workspace',
+    items: [
+      { label: 'Dashboard', href: ROUTES.home, icon: LayoutDashboard },
+      { label: 'Orders', href: ROUTES.orders, icon: ShoppingBag, attention: 'orders' },
+      { label: 'Products', href: ROUTES.products, icon: Package, attention: 'products' },
+      { label: 'Inventory', href: ROUTES.inventory, icon: Boxes },
+      { label: 'Earnings', href: ROUTES.earnings, icon: TrendingUp },
+    ],
+  },
+  {
+    heading: 'Store',
+    items: [
+      { label: 'Messages', href: ROUTES.messages, icon: MessageSquare, attention: 'messages' },
+      { label: 'Branches', href: ROUTES.branches, icon: GitBranch },
+      { label: 'Profile', href: ROUTES.profile, icon: User },
+    ],
+  },
+]
+
+export const navItems = navGroups.flatMap((g) => g.items)
+
+function isCurrent(pathname: string, href: string): boolean {
+  return href === ROUTES.home ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
+}
+
+/** Navigation list used by the fixed sidebar and by the mobile sheet. */
 export function SidebarContent({ onNav }: { onNav?: () => void }) {
   const pathname = usePathname()
-  const { user } = useSession()
   const { data: attention } = useAttention()
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-20 flex-col justify-center gap-1 border-b border-border px-6">
-        <Logo href="/" size="sm" />
-        <span className="font-display text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-          Vendor Portal
-        </span>
+    <div className="flex h-full flex-col gap-3 p-4">
+      <div className="mb-2 flex justify-center">
+        <Link href={ROUTES.home} onClick={onNav} aria-label="AVDAN vendor dashboard" className="rounded-xl">
+          <BrandMark />
+        </Link>
       </div>
 
-      <nav className="flex-1 px-3 py-4">
-        <ul className="flex flex-col gap-1">
-          {navItems.map((item) => {
-            const Icon = item.icon
-            const waiting = item.attention ? (attention?.[item.attention] ?? 0) : 0
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  onClick={onNav}
-                  className={cn(
-                    'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                    pathname === item.href
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="flex-1">{item.label}</span>
-                  {waiting > 0 && (
-                    <span
-                      className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-semibold leading-none text-destructive-foreground"
-                      title={`${waiting} waiting for action`}
-                      aria-label={`${waiting} waiting for action`}
+      <nav aria-label="Main" className="flex flex-1 flex-col gap-4 overflow-y-auto">
+        {navGroups.map((group) => (
+          <div key={group.heading}>
+            <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+              {group.heading}
+            </p>
+            <ul className="flex flex-col gap-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon
+                const current = isCurrent(pathname, item.href)
+                const waiting = badgeCount(item.attention ? (attention?.[item.attention] ?? 0) : 0)
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={onNav}
+                      aria-current={current ? 'page' : undefined}
+                      className={cn(
+                        'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold transition-colors',
+                        current ? 'bg-info-muted text-info' : 'text-muted-foreground hover:bg-info-muted hover:text-info',
+                      )}
                     >
-                      {waiting > 99 ? '99+' : waiting}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+                      <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                      <span className="flex-1">{item.label}</span>
+                      {waiting && (
+                        <span
+                          className="grid h-5 min-w-5 place-items-center rounded-full bg-destructive px-1.5 text-[11px] font-bold leading-none text-destructive-foreground"
+                          aria-label={`${waiting} waiting for action`}
+                        >
+                          {waiting}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
-      <Separator />
-      <div className="flex items-center gap-3 px-4 py-4">
-        <Avatar className="h-8 w-8 shrink-0">
-          <AvatarFallback className="text-xs">{getUserInitials(user?.name)}</AvatarFallback>
-        </Avatar>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-foreground">{user?.name ?? '—'}</p>
-          <p className="truncate text-xs capitalize text-muted-foreground">{user?.role ?? ''}</p>
-        </div>
-      </div>
+      <hr className="border-border" />
+      <Link
+        href={`${ROUTES.profile}?section=support`}
+        onClick={onNav}
+        className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-bold text-muted-foreground hover:bg-info-muted hover:text-info"
+      >
+        <CircleHelp className="h-[18px] w-[18px]" aria-hidden />
+        Help &amp; support
+      </Link>
     </div>
   )
 }
 
 export function Sidebar() {
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-background lg:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[222px] overflow-y-auto border-r border-border bg-card lg:block">
       <SidebarContent />
     </aside>
   )

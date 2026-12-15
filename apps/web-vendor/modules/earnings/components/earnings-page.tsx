@@ -1,62 +1,64 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { Card, CardContent, WalletPanel } from '@avdan/ui'
-import { DEFAULT_WALLET_RANGE, type WalletRangeValue } from '@avdan/types'
-
-import { ROUTES } from '@/config/routes'
-import { formatDateTime, formatPrice } from '@/lib/format'
-import { useRequestWithdrawal, useWallet, useWalletExport } from '../hooks/use-wallet'
+import { EmptyState, PageHeader } from '@/components/ui-vendor'
+import { useWallet, useWalletExport } from '../hooks/use-wallet'
+import { Balances } from './balances'
+import { ActivitySection, RequestsSection } from './history'
+import { MoneyJourney } from './money-journey'
+import { Notice } from '@/components/ui-vendor'
+import { RangeBar } from './range-bar'
+import { WithdrawPanel } from './withdraw-panel'
 
 export function EarningsPage() {
-  const router = useRouter()
-  const [range, setRange] = useState<WalletRangeValue>(DEFAULT_WALLET_RANGE)
-  const { summary, entries, requests, refetchAll } = useWallet(range)
-  const withdraw = useRequestWithdrawal()
-  const exportCsv = useWalletExport(range)
+  const w = useWallet()
+  const csv = useWalletExport(w.params)
+  const summary = w.summary.data
+  // Total across both lists, so "nothing to export" is decided from the server's counts, not page 1.
+  const nothing = (w.entries.data?.total ?? 0) + (w.requests.data?.total ?? 0) === 0
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-foreground">Earnings</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Your balances, withdrawals and payment history.
-        </p>
-      </div>
+      <PageHeader title="Earnings" description="Your balances, withdrawals and payment history." className="mb-0" />
 
-      <WalletPanel
-        summary={summary.data}
-        entries={entries.data?.items}
-        requests={requests.data?.items}
-        loading={summary.isLoading}
-        error={summary.isError}
-        onRetry={refetchAll}
-        showClearing
-        onRequestWithdrawal={async (amountKobo) => {
-          await withdraw.mutateAsync(amountKobo)
-        }}
-        submitting={withdraw.isPending}
-        formatMoney={formatPrice}
-        formatDate={formatDateTime}
-        onSetupAccount={() => router.push(ROUTES.profile)}
-        range={range}
-        onRangeChange={setRange}
-        onExport={() => exportCsv.mutate()}
-        exporting={exportCsv.isPending}
+      <RangeBar
+        range={w.range}
+        onChange={w.setRange}
+        onExport={() => void csv.run()}
+        exporting={csv.outcome === 'busy'}
+        exportDisabled={w.summary.isLoading || (!w.summary.isError && nothing)}
       />
 
-      <Card className="shadow-card">
-        <CardContent className="p-6">
-          <h2 className="text-sm font-semibold text-foreground">How your money moves</h2>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-            <li><span className="font-medium text-foreground">Ongoing</span> — a customer has paid; the order is being prepared or delivered.</li>
-            <li><span className="font-medium text-foreground">Delivered</span> — the customer has the goods; funds clear after the dispute window.</li>
-            <li><span className="font-medium text-foreground">Available</span> — AVDAN&apos;s commission has been deducted and the rest is yours to withdraw.</li>
-            <li><span className="font-medium text-foreground">Requested → Paid out</span> — you ask for an amount, an admin approves it, and it is sent to your bank.</li>
-          </ol>
-        </CardContent>
-      </Card>
+      {csv.outcome === 'empty' && <Notice tone="gold">There are no entries to export for this period.</Notice>}
+      {csv.outcome === 'failed' && (
+        <Notice
+          tone="red" urgent
+          action={
+            <button type="button" className="min-h-11 px-3 text-sm font-bold underline" onClick={() => void csv.run()}>
+              Retry
+            </button>
+          }
+        >
+          The export failed. Please retry.
+        </Notice>
+      )}
+
+      {w.summary.isError && !summary ? (
+        <EmptyState
+          art="error"
+          title="We could not load your balances"
+          message="There was a problem reaching AVDAN. Please try again."
+          action={{ label: 'Retry', onClick: w.refetchAll }}
+        />
+      ) : (
+        <>
+          <Balances summary={summary} range={w.range} loading={w.summary.isLoading} />
+          <WithdrawPanel summary={summary} loading={w.summary.isLoading} />
+        </>
+      )}
+
+      <MoneyJourney />
+      <RequestsSection query={w.requests} page={w.requestPage} onPage={w.setRequestPage} />
+      <ActivitySection query={w.entries} page={w.entryPage} onPage={w.setEntryPage} />
     </div>
   )
 }

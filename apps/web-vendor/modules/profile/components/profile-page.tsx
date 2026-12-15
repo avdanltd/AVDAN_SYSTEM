@@ -1,601 +1,99 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
+import { useSearchParams } from 'next/navigation'
+import { Banknote, HelpCircle, Lock, Store, User } from 'lucide-react'
+import { cn } from '@avdan/ui'
 
-import { LogoField } from './logo-field'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { PageHeader } from '@/components/ui-vendor'
 
-import {
-  AddressFields,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  ConfirmDialog,
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-  Input,
-  LocationPrompt,
-  Skeleton,
-  Separator,
-  Textarea,
-  toast,
-  ContactSupport,
-} from '@avdan/ui'
-import { CONTACT_EMAILS } from '@avdan/types'
-import { addressFromApi, addressProblem, EMPTY_ADDRESS, type AddressValue } from '@avdan/types'
-import { profileService } from '../services/profile.service'
-import type { Bank } from '../services/profile.service'
+import { AccountForm } from './account-form'
+import { BankForm } from './bank-form'
+import { BusinessForm } from './business-form'
 import { ChangePasswordCard } from './change-password-card'
+import { StorePreview } from './store-preview'
+import { SupportSection } from './support-section'
 
-// ── Account form ───────────────────────────────────────────────────────────────
-const accountSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Enter a valid email').or(z.literal('')).optional(),
-  phone: z.string().min(7, 'Enter a valid phone number').or(z.literal('')).optional(),
-})
-type AccountFormValues = z.infer<typeof accountSchema>
+const SECTIONS = [
+  { id: 'account', label: 'Account', icon: User, blurb: 'Your name and how AVDAN reaches you.', Body: AccountForm },
+  { id: 'business', label: 'Business', icon: Store, blurb: 'Your store logo, description and pickup location.', Body: BusinessForm },
+  { id: 'payout', label: 'Payout account', icon: Banknote, blurb: 'The bank account approved withdrawals are sent to.', Body: BankForm },
+  { id: 'password', label: 'Password', icon: Lock, blurb: 'Change the password you sign in with.', Body: ChangePasswordCard },
+  { id: 'support', label: 'Support', icon: HelpCircle, blurb: 'Contact the AVDAN team.', Body: SupportSection },
+] as const
 
-// ── Business form ──────────────────────────────────────────────────────────────
-const businessSchema = z.object({
-  name: z.string().min(2, 'Business name must be at least 2 characters'),
-  description: z.string().optional(),
-})
-type BusinessFormValues = z.infer<typeof businessSchema>
+type SectionId = (typeof SECTIONS)[number]['id']
 
-function AccountForm() {
-  const queryClient = useQueryClient()
-
-  const { data: user, isLoading } = useQuery({
-    queryKey: ['auth-me'],
-    queryFn: profileService.getMe,
-  })
-
-  const { mutate: updateMe, isPending } = useMutation({
-    mutationFn: profileService.updateMe,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['auth-me'] })
-      toast.success('Account updated')
-    },
-    onError: (error: Error) => {
-      toast.error(error.message ?? 'Failed to update account')
-    },
-  })
-
-  const form = useForm<AccountFormValues>({
-    resolver: zodResolver(accountSchema),
-    defaultValues: { name: '', email: '', phone: '' },
-  })
-
-  useEffect(() => {
-    if (user) {
-      form.reset({
-        name: user.name ?? '',
-        email: user.email ?? '',
-        phone: user.phone ?? '',
-      })
-    }
-  }, [user, form])
-
-  function onSubmit(values: AccountFormValues) {
-    updateMe({
-      name: values.name,
-      email: values.email || undefined,
-      phone: values.phone || undefined,
-    })
-  }
-
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-      </div>
-    )
-  }
-
-  return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        <FormField
-          control={form.control}
-          name="name"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Full Name</FormLabel>
-              <FormControl>
-                <Input placeholder="Your name" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Email</FormLabel>
-              <FormControl>
-                <Input type="email" placeholder="you@example.com" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="phone"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Phone</FormLabel>
-              <FormControl>
-                <Input type="tel" placeholder="+234 800 000 0000" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <div className="flex justify-end">
-          <Button type="submit" disabled={isPending}>
-            {isPending ? 'Saving…' : 'Save Changes'}
-          </Button>
-        </div>
-      </form>
-    </Form>
-  )
-}
-
-function BusinessForm() {
-  const queryClient = useQueryClient()
-
-  const { data: vendor, isLoading } = useQuery({
-    queryKey: ['vendor-catalog'],
-    queryFn: profileService.getVendorProfile,
-  })
-
-  const { mutate: updateVendor, isPending } = useMutation({
-    mutationFn: profileService.updateVendorProfile,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['vendor-catalog'] })
-      toast.success('Business profile updated')
-    },
-    onError: (error: Error) => {
-      toast.error(error.message ?? 'Failed to update business profile')
-    },
-  })
-
-  const form = useForm<BusinessFormValues>({
-    resolver: zodResolver(businessSchema),
-    defaultValues: { name: '', description: '' },
-  })
-  const [address, setAddress] = useState<AddressValue>(EMPTY_ADDRESS)
-  const [addressError, setAddressError] = useState<string | null>(null)
-  const [deviceCoords, setDeviceCoords] = useState<{ lat: number; lng: number } | null>(null)
-  const [locating, setLocating] = useState(false)
-
-  function shareDeviceLocation() {
-    if (!navigator.geolocation) {
-      toast.error('This browser cannot share its location. Enter your address instead.')
-      return
-    }
-    setLocating(true)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude }
-        setDeviceCoords(coords)
-        setLocating(false)
-        // The pickup point is saved on its own, right now: it doesn't wait for (or touch) the rest of
-        // the form, so nothing typed in the address boxes is lost or has to be re-entered.
-        updateVendor(coords, { onSuccess: () => setDeviceCoords(null) })
-      },
-      () => {
-        setLocating(false)
-        toast.error('Could not get your location. Allow location access, or enter a more specific address.')
-      },
-      { enableHighAccuracy: true, timeout: 15_000 },
-    )
-  }
-
-  // Fill the form from the server once per vendor, and again after a full save. Refetches in
-  // between (e.g. after the location is saved on its own) must not overwrite what is being typed.
-  const hydratedFor = useRef<string | null>(null)
-  useEffect(() => {
-    if (vendor && hydratedFor.current !== vendor.id) {
-      hydratedFor.current = vendor.id
-      form.reset({
-        name: vendor.name ?? '',
-        description: vendor.description ?? '',
-      })
-      setAddress(addressFromApi(vendor))
-    }
-  }, [vendor, form])
-
-  function onSubmit(values: BusinessFormValues) {
-    const problem = addressProblem(address, { requireAll: false })
-    setAddressError(problem)
-    if (problem) return
-    const hasAddress = address.street.trim() !== ''
-    updateVendor({
-      name: values.name,
-      description: values.description || undefined,
-      ...(hasAddress
-        ? {
-            street: address.street.trim(),
-            city: address.city.trim(),
-            state: address.state,
-            lga: address.lga,
-            landmark: address.landmark.trim() || undefined,
-          }
-        : {}),
-      ...(deviceCoords ?? {}),
-    }, { onSuccess: () => { setDeviceCoords(null); hydratedFor.current = null } })
-  }
-
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-24 w-full" />
-      </div>
-    )
-  }
-
-  return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        <LogoField
-          logoUrl={vendor?.logo_url}
-          name={vendor?.name ?? ''}
-          saving={isPending}
-          onChange={(url) => updateVendor({ logo_url: url })}
-        />
-        <FormField
-          control={form.control}
-          name="name"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Business Name</FormLabel>
-              <FormControl>
-                <Input placeholder="Your store or business name" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="description"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Business Description (optional)</FormLabel>
-              <FormControl>
-                <Textarea
-                  placeholder="Tell customers about your business…"
-                  rows={4}
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <div className="space-y-3">
-          <div>
-            <p className="text-sm font-medium text-foreground">Pickup Address</p>
-            <p className="text-xs text-muted-foreground">
-              This is where riders will come to collect your goods, and it decides the delivery fee your
-              customers pay, so it must be the place the goods are actually picked up from. It is also
-              shown to customers as your town and state so they can choose vendors close to them.
-            </p>
-          </div>
-          {vendor?.address && !vendor.street && (
-            <p className="rounded-md bg-secondary p-2 text-xs text-muted-foreground">
-              Saved address: {vendor.address}. Please re-enter it in the boxes below.
-            </p>
-          )}
-          <AddressFields value={address} onChange={setAddress} disabled={isPending} idPrefix="vendor" />
-          {addressError && <p className="text-sm text-destructive">{addressError}</p>}
-        </div>
-        <LocationPrompt
-          instruction="Click here to share your pick up location for riders to locate you"
-          captured={vendor?.lat != null && vendor?.lng != null}
-          capturedText={
-            vendor?.lat != null && vendor?.lng != null
-              ? `Pickup location saved (${Number(vendor.lat).toFixed(5)}, ${Number(vendor.lng).toFixed(5)})`
-              : undefined
-          }
-          loading={locating || isPending}
-          onClick={shareDeviceLocation}
-        />
-        {(vendor?.lat == null || vendor?.lng == null) && (
-          <p className="text-xs text-amber-600">
-            Until your pickup location is shared, customers are charged only the flat delivery fee and riders
-            can&apos;t be matched by distance. Stand at the exact spot riders will collect from.
-          </p>
-        )}
-        <div className="flex justify-end">
-          <Button type="submit" disabled={isPending}>
-            {isPending ? 'Saving…' : 'Save Changes'}
-          </Button>
-        </div>
-      </form>
-    </Form>
-  )
-}
-
-const payoutSchema = z.object({
-  bank_code: z.string().min(1, 'Select a bank'),
-  account_number: z
-    .string()
-    .length(10, 'Account number must be exactly 10 digits')
-    .regex(/^\d+$/, 'Account number must be digits only'),
-})
-type PayoutFormValues = z.infer<typeof payoutSchema>
-
-function PayoutAccountForm() {
-  const queryClient = useQueryClient()
-  const [banks, setBanks] = useState<Bank[]>([])
-  const [verifiedName, setVerifiedName] = useState<string | null>(null)
-  const [isVerifying, setIsVerifying] = useState(false)
-  const [discardOpen, setDiscardOpen] = useState(false)
-
-  const { data: existing, isLoading: loadingExisting } = useQuery({
-    queryKey: ['payout-account'],
-    queryFn: profileService.getPayoutAccount,
-  })
-
-  useEffect(() => {
-    // Paystack's bank list occasionally repeats the same `code` under a couple of entries —
-    // deduping here (not just at render) matters because a <select> with two <option>s sharing
-    // one value is ambiguous to select from, not just a React key warning.
-    profileService.getBanks().then((list) => {
-      const seen = new Set<string>()
-      setBanks(list.filter((b) => (seen.has(b.code) ? false : (seen.add(b.code), true))))
-    }).catch(() => {})
-  }, [])
-
-  const form = useForm<PayoutFormValues>({
-    resolver: zodResolver(payoutSchema),
-    defaultValues: { bank_code: '', account_number: '' },
-  })
-
-  const { mutate: saveAccount, isPending: isSaving } = useMutation({
-    mutationFn: profileService.savePayoutAccount,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['payout-account'] })
-      void queryClient.invalidateQueries({ queryKey: ['vendor-catalog'] })
-      toast.success('Payout account saved')
-      form.reset()
-      setVerifiedName(null)
-    },
-    onError: (error: Error) => {
-      toast.error(error.message ?? 'Failed to save payout account')
-    },
-  })
-
-  async function handleVerify() {
-    const { bank_code, account_number } = form.getValues()
-    if (!bank_code || account_number.length !== 10) {
-      toast.error('Select a bank and enter a 10-digit account number')
-      return
-    }
-    setIsVerifying(true)
-    setVerifiedName(null)
-    try {
-      const result = await profileService.verifyAccount({ account_number, bank_code })
-      setVerifiedName(result.account_name)
-    } catch {
-      toast.error('Could not verify account — check account number and bank')
-    } finally {
-      setIsVerifying(false)
-    }
-  }
-
-  function onSubmit(values: PayoutFormValues) {
-    if (!verifiedName) {
-      toast.error('Verify your account number first')
-      return
-    }
-    const bank = banks.find((b) => b.code === values.bank_code)
-    saveAccount({
-      account_number: values.account_number,
-      bank_code: values.bank_code,
-      bank_name: bank?.name ?? values.bank_code,
-      account_name: verifiedName,
-    })
-  }
-
-  // The vendor may have picked a bank and typed part of an account number without saving — that
-  // is "progress" worth protecting with a confirmation, per STATUS_DESIGN.md §5.
-  const isDirty = form.formState.isDirty
-
-  function handleCancelClick() {
-    if (isDirty) {
-      setDiscardOpen(true)
-      return
-    }
-    form.reset()
-    setVerifiedName(null)
-  }
-
-  function confirmDiscard() {
-    form.reset()
-    setVerifiedName(null)
-    setDiscardOpen(false)
-  }
-
-  if (loadingExisting) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-4">
-      {existing?.has_payout_account && (
-        <div className="rounded-md border border-success/20 bg-success-muted p-4 text-sm">
-          <p className="font-medium text-success">Payout account linked</p>
-          <p className="mt-1 text-foreground">
-            {existing.account_name} &mdash; {existing.bank_name}
-          </p>
-          <p className="text-muted-foreground">
-            Account: ****{existing.account_number?.slice(-4)}
-          </p>
-        </div>
-      )}
-
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-          <FormField
-            control={form.control}
-            name="bank_code"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Bank</FormLabel>
-                <FormControl>
-                  <select
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    {...field}
-                    onChange={(e) => {
-                      field.onChange(e)
-                      setVerifiedName(null)
-                    }}
-                  >
-                    <option value="">Select your bank…</option>
-                    {banks.map((b) => (
-                      <option key={b.code} value={b.code}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="account_number"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Account Number</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder="0123456789"
-                    maxLength={10}
-                    {...field}
-                    onChange={(e) => {
-                      field.onChange(e)
-                      setVerifiedName(null)
-                    }}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          {verifiedName && (
-            <div className="rounded-md border border-info/20 bg-info-muted px-4 py-3 text-sm">
-              <span className="text-muted-foreground">Account name: </span>
-              <span className="font-semibold text-info">{verifiedName}</span>
-            </div>
-          )}
-
-          <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleVerify}
-              disabled={isVerifying}
-            >
-              {isVerifying ? 'Verifying…' : 'Verify Account'}
-            </Button>
-            <Button type="submit" disabled={!verifiedName || isSaving}>
-              {isSaving ? 'Saving…' : existing?.has_payout_account ? 'Update Account' : 'Save Account'}
-            </Button>
-            {isDirty && (
-              <Button type="button" variant="ghost" onClick={handleCancelClick} disabled={isSaving}>
-                Cancel
-              </Button>
-            )}
-          </div>
-        </form>
-      </Form>
-
-      <ConfirmDialog
-        open={discardOpen}
-        onOpenChange={setDiscardOpen}
-        title="Discard payout account changes?"
-        description="You've started entering a payout account but haven't saved it. Discarding will clear what you've entered."
-        confirmLabel="Discard"
-        cancelLabel="Keep editing"
-        destructive
-        onConfirm={confirmDiscard}
-      />
-    </div>
-  )
-}
+const isSection = (v: string | null): v is SectionId => SECTIONS.some((s) => s.id === v)
 
 export function ProfilePage() {
+  const params = useSearchParams()
+  const requested = params.get('section')
+  const [active, setActive] = useState<SectionId>(isSection(requested) ? requested : 'account')
+  const navRef = useRef<HTMLElement>(null)
+
+  // A deep link (for example from Earnings) can change the section while this page is mounted.
+  useEffect(() => {
+    if (isSection(requested)) setActive(requested)
+  }, [requested])
+
+  // Keep the chosen pill visible in the phone/tablet strip without scrolling the whole page.
+  useEffect(() => {
+    navRef.current
+      ?.querySelector<HTMLElement>('[aria-current="true"]')
+      ?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [active])
+
   return (
-    <div className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-foreground">Profile</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Manage your account and business information.
-        </p>
+    <div className="space-y-6">
+      <PageHeader className="mb-0" title="Profile" description="Manage your account, store and payout details." actions={<StorePreview />} />
+
+      <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start">
+        <nav
+          ref={navRef}
+          aria-label="Profile sections"
+          className="flex gap-2 overflow-x-auto rounded-2xl border border-border bg-card p-2 shadow-card lg:sticky lg:top-24 lg:flex-col lg:overflow-visible"
+        >
+          {SECTIONS.map((s) => {
+            const selected = s.id === active
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-current={selected ? 'true' : undefined}
+                onClick={() => setActive(s.id)}
+                className={cn(
+                  'flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+                  selected ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted',
+                )}
+              >
+                <s.icon className="h-4 w-4" aria-hidden />
+                {s.label}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div className="min-w-0">
+          {/* Every section stays mounted so unsaved typing survives a switch; only the active one shows. */}
+          {SECTIONS.map((s) => (
+            <section
+              key={s.id}
+              id={`profile-${s.id}`}
+              aria-labelledby={`profile-${s.id}-title`}
+              hidden={s.id !== active}
+              className="rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6"
+            >
+              <h2 id={`profile-${s.id}-title`} className="text-xl font-bold text-foreground">
+                {s.label}
+              </h2>
+              <p className="mb-5 mt-1 text-sm text-muted-foreground">{s.blurb}</p>
+              <s.Body />
+            </section>
+          ))}
+        </div>
       </div>
-
-      <Card className="shadow-card">
-        <CardHeader>
-          <CardTitle className="font-display text-base">Account Information</CardTitle>
-        </CardHeader>
-        <Separator />
-        <CardContent className="pt-6">
-          <AccountForm />
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-card">
-        <CardHeader>
-          <CardTitle className="font-display text-base">Business Profile</CardTitle>
-        </CardHeader>
-        <Separator />
-        <CardContent className="pt-6">
-          <BusinessForm />
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-card">
-        <CardHeader>
-          <CardTitle className="font-display text-base">Payout Account</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Link your Nigerian bank account. Earnings collect in your wallet; this is the account an
-            approved withdrawal is sent to.
-          </p>
-        </CardHeader>
-        <Separator />
-        <CardContent className="pt-6">
-          <PayoutAccountForm />
-        </CardContent>
-      </Card>
-      <ChangePasswordCard />
-      <ContactSupport email={CONTACT_EMAILS.business} audience="Vendors" />
     </div>
   )
 }
