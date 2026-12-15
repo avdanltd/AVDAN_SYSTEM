@@ -74,7 +74,7 @@ export function BusinessDetail({ slug }: { slug: string }) {
         const place = formatVendorLocation(b.city, b.state)
         const closed = b.is_open === false
         return (
-          <Pressable key={b.id} onPress={() => router.push(`/vendors/${b.slug}`)} style={({ pressed }) => pressed && { opacity: 0.75 }}>
+          <Pressable key={b.id} onPress={() => router.push(`/store/${b.slug}`)} style={({ pressed }) => pressed && { opacity: 0.75 }}>
             <Card style={styles.branch}>
               <View style={styles.branchTop}>
                 <Text style={[styles.branchName, { color: colors.foreground }]} numberOfLines={2}>
