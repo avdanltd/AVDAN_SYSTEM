@@ -9,10 +9,6 @@ import {
   Avatar,
   AvatarFallback,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   Form,
   FormControl,
   FormField,
@@ -20,17 +16,19 @@ import {
   FormLabel,
   FormMessage,
   Input,
-  Separator,
   UserStatusBadge,
   toast,
   ContactSupport,
 } from '@avdan/ui'
 import { CONTACT_EMAILS } from '@avdan/types'
-import { Loader2, User } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { apiClient } from '@/lib/api-client'
 import { useSession } from '@/modules/auth/hooks/use-session'
 import { useAuthStore } from '@/modules/auth/store/auth.store'
 import type { User as UserType } from '@/modules/auth/services/auth.service'
+import { Crumbs, PageHead } from '@/components/common/page-head'
+import { ROUTES } from '@/config/routes'
+import { SavedAddresses } from './saved-addresses'
 import { ChangePasswordCard } from './change-password-card'
 import { DeleteAccountCard } from './delete-account-card'
 
@@ -89,42 +87,24 @@ export function ProfilePage() {
     updateProfile(data)
   }
 
+  const box = 'rounded-[20px] border border-border bg-background p-6 max-sm:p-5'
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Profile</h1>
-        <p className="mt-1 text-muted-foreground">Manage your account information</p>
-      </div>
+    <div>
+      <Crumbs items={[{ label: 'Home', href: ROUTES.home }, { label: 'Profile' }]} />
+      <PageHead title="My profile" intro="Manage your details, saved addresses and password." />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
-        {/* User card */}
-        <Card className="h-fit">
-          <CardContent className="flex flex-col items-center gap-4 pt-8 pb-6">
-            <Avatar className="h-20 w-20 text-2xl">
-              <AvatarFallback className="bg-primary/10 text-primary font-bold text-2xl">
-                {getInitials(user?.name)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="text-center">
-              <p className="font-semibold text-foreground">{user?.name ?? '—'}</p>
-              <p className="text-sm text-muted-foreground">{user?.email ?? user?.phone ?? ''}</p>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+        <div className="space-y-6">
+          <section className={`${box} space-y-5`}>
+            <div className="flex items-center gap-4">
+              <Avatar className="h-14 w-14">
+                <AvatarFallback className="bg-accent text-lg font-bold text-info">{getInitials(user?.name)}</AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                <h2 className="truncate text-[1.3rem] font-bold tracking-[-0.02em]">{user?.name ?? '—'}</h2>
+                {user?.status && <UserStatusBadge status={user.status} />}
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs capitalize text-muted-foreground">{user?.role}</span>
-              {user?.status && <UserStatusBadge status={user.status} />}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Edit form */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <User className="h-4 w-4" />
-              Edit Profile
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
                 <FormField
@@ -132,7 +112,7 @@ export function ProfilePage() {
                   name="name"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Full Name</FormLabel>
+                      <FormLabel>Full name</FormLabel>
                       <FormControl>
                         <Input placeholder="Your full name" {...field} />
                       </FormControl>
@@ -140,23 +120,17 @@ export function ProfilePage() {
                     </FormItem>
                   )}
                 />
-
                 <div className="space-y-2">
-                  <label className="text-sm font-medium leading-none">Email</label>
-                  <Input
-                    value={user?.email ?? ''}
-                    disabled
-                    className="bg-muted text-muted-foreground"
-                  />
-                  <p className="text-xs text-muted-foreground">Email cannot be changed.</p>
+                  <label className="text-sm font-medium leading-none" htmlFor="profile-email">Email address</label>
+                  <Input id="profile-email" value={user?.email ?? ''} disabled className="bg-muted text-muted-foreground" />
+                  <p className="text-xs text-muted-foreground">Your email address can’t be changed.</p>
                 </div>
-
                 <FormField
                   control={form.control}
                   name="phone"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Phone Number</FormLabel>
+                      <FormLabel>Phone number</FormLabel>
                       <FormControl>
                         <Input placeholder="e.g. 08012345678" type="tel" {...field} />
                       </FormControl>
@@ -164,27 +138,28 @@ export function ProfilePage() {
                     </FormItem>
                   )}
                 />
-
-                <Separator />
-
-                <Button type="submit" disabled={isPending} className="w-full sm:w-auto">
+                <Button type="submit" disabled={isPending} className="h-[54px] w-full rounded-xl text-[1.03rem] font-bold">
                   {isPending ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       Saving…
                     </>
                   ) : (
-                    'Save Changes'
+                    'Save changes'
                   )}
                 </Button>
               </form>
             </Form>
-          </CardContent>
-        </Card>
+          </section>
+          <SavedAddresses />
+        </div>
+
+        <div className="space-y-6">
+          <ChangePasswordCard />
+          <DeleteAccountCard />
+          <ContactSupport email={CONTACT_EMAILS.customer} />
+        </div>
       </div>
-      <ChangePasswordCard />
-      <DeleteAccountCard />
-      <ContactSupport email={CONTACT_EMAILS.customer} />
     </div>
   )
 }

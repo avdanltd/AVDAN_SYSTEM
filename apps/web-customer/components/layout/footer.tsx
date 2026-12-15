@@ -2,35 +2,59 @@
 import { CONTACT_EMAILS } from '@avdan/types'
 import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import { Logo, toast } from '@avdan/ui'
+import { Lock } from 'lucide-react'
+import { toast } from '@avdan/ui'
+import { Brand } from './brand'
 import { apiClient } from '@/lib/api-client'
 import { ROUTES } from '@/config/routes'
 
-const shopLinks = [
-  { label: 'All Products', href: ROUTES.products },
-  { label: 'Categories', href: ROUTES.categories },
-  { label: 'Vendors', href: ROUTES.vendors },
-]
+interface FooterLink {
+  label: string
+  href: string
+}
 
-const accountLinks = [
-  { label: 'My Orders', href: ROUTES.orders },
-  { label: 'Profile', href: ROUTES.profile },
-  { label: 'Notifications', href: ROUTES.notifications },
-]
-
-const companyLinks = [
-  { label: 'About', href: '#' },
-  { label: 'Careers', href: '#' },
-  { label: 'Blog', href: '#' },
-]
-
-const supportLinks = [
-  { label: 'Help Center', href: '#' },
-  { label: 'Contact Us', href: `mailto:${CONTACT_EMAILS.customer}` },
-  { label: 'Raise a Dispute', href: '#' },
-  { label: 'Privacy Policy', href: '/privacy' },
-  { label: 'Terms of Service', href: '/terms' },
-  { label: 'Delete my account', href: '/delete-account' },
+// Columns follow Handoff 03 (section 24). About, Careers and Blog are left out until we have
+// real pages or official URLs for them; nothing in the footer points at a dead link.
+const COLUMNS: { title: string; links: FooterLink[] }[] = [
+  {
+    title: 'Marketplace',
+    links: [
+      { label: 'All products', href: ROUTES.products },
+      { label: 'Categories', href: ROUTES.categories },
+      { label: 'Vendors', href: ROUTES.vendors },
+      { label: 'Today’s deals', href: ROUTES.productList('deals') },
+      { label: 'Best sellers', href: ROUTES.productList('best') },
+      { label: 'New arrivals', href: ROUTES.productList('new') },
+    ],
+  },
+  {
+    title: 'My shopping',
+    links: [
+      { label: 'My orders', href: ROUTES.orders },
+      { label: 'Wishlist', href: ROUTES.wishlist },
+      { label: 'Followed stores', href: ROUTES.following },
+      { label: 'Profile', href: ROUTES.profile },
+      { label: 'Notifications', href: ROUTES.notifications },
+      { label: 'Delete my account', href: '/delete-account' },
+    ],
+  },
+  {
+    title: 'Company',
+    links: [
+      { label: 'Privacy Policy', href: '/privacy' },
+      { label: 'Terms of Service', href: '/terms' },
+    ],
+  },
+  {
+    title: 'Help & selling',
+    links: [
+      { label: 'Help Centre', href: ROUTES.help },
+      { label: 'Delivery information', href: ROUTES.delivery },
+      { label: 'Contact us', href: `mailto:${CONTACT_EMAILS.customer}` },
+      { label: 'Raise a dispute', href: ROUTES.orders },
+      { label: 'Sell on AVDAN', href: process.env.NEXT_PUBLIC_VENDOR_URL ?? 'https://vendor.avdanstore.com/register' },
+    ],
+  },
 ]
 
 const CARE_LINE = '020 1330 0269'
@@ -69,22 +93,16 @@ const socialLinks = [
   },
 ]
 
-function FooterColumn({
-  title,
-  links,
-}: {
-  title: string
-  links: { label: string; href: string }[]
-}) {
+function FooterColumn({ title, links }: { title: string; links: FooterLink[] }) {
   return (
     <div>
-      <p className="mb-4 text-xs font-bold uppercase tracking-widest text-foreground">{title}</p>
-      <ul className="space-y-2.5">
+      <h4 className="mb-3.5 mt-2.5 text-base font-bold tracking-tight text-foreground">{title}</h4>
+      <ul>
         {links.map((link) => (
           <li key={link.label}>
             <Link
               href={link.href}
-              className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+              className="flex min-h-[35px] items-center text-[0.9rem] text-muted-foreground transition-colors hover:text-info"
             >
               {link.label}
             </Link>
@@ -97,39 +115,32 @@ function FooterColumn({
 
 export function Footer() {
   return (
-    <footer className="border-t border-border bg-background">
-      <div className="mx-auto max-w-8xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-2 gap-8 lg:grid-cols-5">
-          {/* Brand */}
-          <div className="col-span-2 lg:col-span-1">
-            <Link href={ROUTES.home}>
-              <Logo size="md" />
+    <footer className="mt-[35px] border-t border-border bg-secondary pb-[calc(69px+env(safe-area-inset-bottom))] text-[0.9rem] text-muted-foreground md:mt-[60px] md:pb-0">
+      <div className="avdan-wrap">
+        <div className="grid grid-cols-2 gap-x-[18px] gap-y-4 pb-6 pt-6 md:grid-cols-4 md:gap-6 md:pt-[30px] lg:grid-cols-[1.55fr_repeat(4,1fr)] lg:pb-8 lg:pt-[45px]">
+          <div className="col-span-2 md:col-span-4 lg:col-span-1">
+            <Link href={ROUTES.home} aria-label="AVDAN home" className="inline-flex">
+              <Brand />
             </Link>
-            <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-              Shop from local vendors. Experience trust, speed, and convenience with AVDAN
-            </p>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Customer care:{' '}
-              <a href={`tel:${CARE_LINE.replace(/\s/g, '')}`} className="font-medium text-foreground hover:underline">
+            <p className="my-3">Shop local stores across Nigeria.</p>
+            <p className="my-3">
+              Customer care{' '}
+              <a href={`tel:${CARE_LINE.replace(/\s/g, '')}`} className="font-bold text-foreground hover:text-info">
                 {CARE_LINE}
               </a>
-            </p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Email:{' '}
-              <a href={`mailto:${CONTACT_EMAILS.customer}`} className="font-medium text-foreground hover:underline">
+              <br />
+              <a href={`mailto:${CONTACT_EMAILS.customer}`} className="font-bold text-foreground hover:text-info">
                 {CONTACT_EMAILS.customer}
               </a>
             </p>
-            <div className="mt-3 text-sm text-muted-foreground">
-              <p className="font-semibold text-foreground">For Business:</p>
-              <p>
-                Vendors, Riders &amp; Investors:{' '}
-                <a href={`mailto:${CONTACT_EMAILS.business}`} className="font-medium text-foreground hover:underline">
-                  {CONTACT_EMAILS.business}
-                </a>
-              </p>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-3">
+            <p className="my-3">
+              Vendors, riders &amp; investors
+              <br />
+              <a href={`mailto:${CONTACT_EMAILS.business}`} className="font-bold text-foreground hover:text-info">
+                {CONTACT_EMAILS.business}
+              </a>
+            </p>
+            <div className="-ml-2.5 flex flex-wrap">
               {socialLinks.map(({ label, href, path }) => (
                 <a
                   key={label}
@@ -137,9 +148,9 @@ export function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
-                  className="text-muted-foreground transition-colors hover:text-foreground"
+                  className="grid h-11 w-[39px] place-items-center text-foreground transition-colors hover:text-info"
                 >
-                  <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+                  <svg className="h-[18px] w-[18px]" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path d={path} />
                   </svg>
                 </a>
@@ -147,34 +158,24 @@ export function Footer() {
             </div>
           </div>
 
-          <FooterColumn title="Shop" links={shopLinks} />
-          <FooterColumn title="Account" links={accountLinks} />
-          <FooterColumn title="Company" links={companyLinks} />
-          <FooterColumn title="Support" links={supportLinks} />
+          {COLUMNS.map((c) => (
+            <FooterColumn key={c.title} title={c.title} links={c.links} />
+          ))}
         </div>
 
-        {/* Newsletter */}
-        <div className="mt-10 border-t border-border pt-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-foreground">Stay in the loop</p>
-              <p className="text-sm text-muted-foreground">Get deals and new vendor alerts in your inbox.</p>
-            </div>
-            <NewsletterForm />
+        <div className="flex flex-col items-start justify-between gap-4 border-t border-border py-[26px] md:flex-row md:items-center">
+          <div>
+            <h4 className="text-base font-bold tracking-tight text-foreground">Stay in the loop</h4>
+            <p className="mt-1.5">Get deals and new vendor alerts in your inbox.</p>
           </div>
+          <NewsletterForm />
         </div>
 
-        {/* Bottom strip */}
-        <div className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-border pt-6 sm:flex-row">
-          <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} AVDAN. All rights reserved.
-          </p>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Secure payments via</span>
-            <span className="rounded bg-secondary px-2 py-0.5 text-xs font-semibold text-foreground">
-              Paystack
-            </span>
-          </div>
+        <div className="flex flex-col items-start justify-between gap-4 border-t border-border py-[26px] text-sm md:flex-row md:items-center">
+          <span>© {new Date().getFullYear()} AVDAN. All rights reserved.</span>
+          <span className="inline-flex items-center gap-2">
+            <Lock className="h-[15px] w-[15px]" /> Secure payments via <b className="text-foreground">Paystack</b>
+          </span>
         </div>
       </div>
     </footer>
@@ -202,7 +203,7 @@ function NewsletterForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex gap-2 sm:w-80">
+    <form onSubmit={onSubmit} className="flex w-full gap-2 md:w-[min(420px,45%)]">
       <input
         type="email"
         required
@@ -210,12 +211,12 @@ function NewsletterForm() {
         onChange={(e) => setEmail(e.target.value)}
         placeholder="you@example.com"
         aria-label="Email address"
-        className="h-10 flex-1 rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+        className="min-h-[46px] min-w-0 flex-1 rounded-[11px] border border-border bg-background px-3.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-info focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-accent"
       />
       <button
         type="submit"
         disabled={busy}
-        className="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+        className="min-h-[46px] rounded-[11px] bg-primary px-[22px] text-[0.9375rem] font-bold tracking-tight text-primary-foreground transition-colors hover:brightness-90 disabled:opacity-60"
       >
         {busy ? 'Subscribing…' : 'Subscribe'}
       </button>

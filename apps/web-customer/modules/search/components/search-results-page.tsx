@@ -1,107 +1,131 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Search } from 'lucide-react'
-import { Input, EmptyState, cn } from '@avdan/ui'
+import { cn } from '@avdan/ui'
+
+import { Chip } from '@/components/common/chip'
+import { Crumbs, PageHead } from '@/components/common/page-head'
 import { ROUTES } from '@/config/routes'
-import { useSearch } from '../hooks/use-search'
 import { ProductGrid } from '@/modules/products/components/product-grid'
-import { VendorGrid } from '@/modules/vendors/components/vendor-grid'
+import { VendorCard } from '@/modules/vendors/components/vendor-card'
+import { VendorCardSkeleton } from '@/modules/vendors/components/vendor-card-skeleton'
+import { useSearch } from '../hooks/use-search'
+
+const SUGGESTIONS = ['Phone', 'Shoes', 'Rice', 'Blender']
+const storeGrid = 'grid grid-cols-2 gap-x-3 gap-y-5 min-[701px]:gap-x-5 min-[701px]:gap-y-7 min-[1001px]:grid-cols-4'
 
 export function SearchResultsPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const q = searchParams.get('q') ?? ''
-  const initialType = (searchParams.get('type') as 'products' | 'vendors') ?? 'products'
-
-  const [query, setQuery] = useState(q)
-  const [activeType, setActiveType] = useState<'products' | 'vendors'>(initialType)
+  const q = (searchParams.get('q') ?? '').trim()
+  const tab: 'products' | 'vendors' = searchParams.get('type') === 'vendors' ? 'vendors' : 'products'
 
   const { data, isLoading } = useSearch(q, 'all')
-
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault()
-    if (!query.trim()) return
-    router.push(`${ROUTES.search}?q=${encodeURIComponent(query.trim())}&type=${activeType}`)
-  }
-
   const products = data?.products ?? []
   const vendors = data?.vendors ?? []
-  const hasResults = products.length > 0 || vendors.length > 0
+
+  function go(type: 'products' | 'vendors') {
+    router.replace(`${ROUTES.search}?q=${encodeURIComponent(q)}&type=${type}`)
+  }
+
+  const tabs = [
+    { key: 'products' as const, label: `Products (${isLoading ? '…' : products.length})` },
+    { key: 'vendors' as const, label: `Stores (${isLoading ? '…' : vendors.length})` },
+  ]
 
   return (
-    <div className="space-y-6">
-      {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Link href={ROUTES.home} className="hover:text-foreground">Home</Link>
-        <span>/</span>
-        <span className="text-foreground font-medium">Search</span>
-      </nav>
+    <div>
+      <Crumbs items={[{ label: 'Home', href: ROUTES.home }, { label: 'Search' }]} />
+      <PageHead title={q ? `Results for “${q}”` : 'Search'} intro={q ? undefined : 'Search products and stores across AVDAN.'} />
 
-      {/* Search bar */}
-      <form onSubmit={handleSearch} className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search products or vendors…"
-          className="h-12 pl-10 text-base"
-        />
-      </form>
+      {!q ? (
+        <div className="flex flex-col items-center gap-3 py-14 text-center">
+          <span className="grid h-16 w-16 place-items-center rounded-full bg-accent text-info">
+            <Search className="h-7 w-7" />
+          </span>
+          <h2 className="text-xl font-bold">What are you looking for?</h2>
+          <p className="text-muted-foreground">Use the search box at the top, or try one of these.</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
+            {SUGGESTIONS.map((s) => (
+              <Chip key={s} href={`${ROUTES.search}?q=${encodeURIComponent(s)}`}>
+                {s}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          <div role="tablist" className="mb-6 flex gap-1 border-b border-border">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={tab === t.key}
+                onClick={() => go(t.key)}
+                className={cn(
+                  '-mb-px min-h-12 border-b-[3px] px-4 text-[0.95rem] font-bold transition-colors',
+                  tab === t.key ? 'border-primary text-info' : 'border-transparent text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
 
-      {/* Type toggle pills */}
-      <div className="flex gap-2">
-        {(['products', 'vendors'] as const).map((type) => (
-          <button
-            key={type}
-            onClick={() => setActiveType(type)}
-            className={cn(
-              'rounded-full px-5 py-2 text-sm font-medium capitalize transition-colors',
-              activeType === type
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-secondary text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {type} {type === 'products' ? `(${products.length})` : `(${vendors.length})`}
-          </button>
-        ))}
-      </div>
+          {tab === 'products' && (
+            <ProductGrid
+              products={products}
+              loading={isLoading}
+              emptyTitle="No matching products"
+              emptyDescription="Check your spelling or try a shorter search."
+            />
+          )}
 
-      {q && (
-        <p className="text-sm text-muted-foreground">
-          {isLoading
-            ? 'Searching…'
-            : hasResults
-            ? `Results for "${q}"`
-            : `No results for "${q}"`}
-        </p>
-      )}
+          {tab === 'vendors' && (
+            <div className={storeGrid}>
+              {isLoading
+                ? Array.from({ length: 4 }).map((_, i) => <VendorCardSkeleton key={i} />)
+                : vendors.map((v) => <VendorCard key={v.id} vendor={v} />)}
+              {!isLoading && vendors.length === 0 && (
+                <p className="col-span-full py-10 text-center text-muted-foreground">
+                  No matching stores. Check your spelling or try a shorter search.
+                </p>
+              )}
+            </div>
+          )}
 
-      {!q && (
-        <EmptyState
-          icon={<Search className="h-10 w-10" />}
-          title="Search for products or vendors"
-          description="Enter a search term above to find what you're looking for."
-        />
-      )}
+          {!isLoading && products.length === 0 && vendors.length === 0 && (
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+              <span className="w-full text-center text-sm text-muted-foreground">Try one of these instead</span>
+              {SUGGESTIONS.map((s) => (
+                <Chip key={s} href={`${ROUTES.search}?q=${encodeURIComponent(s)}`}>
+                  {s}
+                </Chip>
+              ))}
+            </div>
+          )}
 
-      {q && activeType === 'products' && (
-        <ProductGrid
-          products={products}
-          loading={isLoading}
-          emptyTitle="No products found"
-          emptyDescription={`No products matched "${q}". Try different keywords.`}
-        />
-      )}
-
-      {q && activeType === 'vendors' && (
-        <VendorGrid
-          vendors={vendors}
-          loading={isLoading}
-          error={null}
-        />
+          {tab === 'products' && vendors.length > 0 && (
+            <section className="mt-12">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-2xl font-bold tracking-tight">Matching stores</h2>
+                <Link
+                  href={`${ROUTES.search}?q=${encodeURIComponent(q)}&type=vendors`}
+                  className="inline-flex min-h-11 items-center font-bold text-info hover:underline hover:underline-offset-4"
+                >
+                  See stores
+                </Link>
+              </div>
+              <div className={storeGrid}>
+                {vendors.slice(0, 4).map((v) => (
+                  <VendorCard key={v.id} vendor={v} />
+                ))}
+              </div>
+            </section>
+          )}
+        </>
       )}
     </div>
   )

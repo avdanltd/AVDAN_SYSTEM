@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 
 import { SetPasswordCard, buttonVariants } from '@avdan/ui'
 
+import { AuthCard } from './auth-card'
 import { ROUTES } from '@/config/routes'
 import { authService } from '../services/auth.service'
 
@@ -30,6 +31,11 @@ export function ResetPasswordPage() {
 
   return (
     <SetPasswordCard
+      frame={({ title, subtitle, children }) => (
+        <AuthCard title={title} subtitle={subtitle}>
+          {children}
+        </AuthCard>
+      )}
       mode="reset"
       invitee={reset.data ?? null}
       loading={Boolean(token) && reset.isPending}

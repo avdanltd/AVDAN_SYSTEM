@@ -1,5 +1,8 @@
 import { Navbar } from './navbar'
 import { Footer } from './footer'
+import { QuickView } from '@/components/common/quick-view'
+import { OfflineBanner } from '@/components/common/offline-banner'
+import { SignInPrompt } from '@/components/common/sign-in-prompt'
 
 interface AppShellProps {
   children: React.ReactNode
@@ -14,10 +17,13 @@ export function AppShell({ children, fullWidth }: AppShellProps) {
         {fullWidth ? (
           children
         ) : (
-          <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 lg:px-8">{children}</div>
+          <div className="avdan-wrap py-8">{children}</div>
         )}
       </main>
       <Footer />
+      <SignInPrompt />
+      <QuickView />
+      <OfflineBanner />
     </div>
   )
 }

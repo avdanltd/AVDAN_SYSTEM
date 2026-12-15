@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from core.dependencies import CurrentUser, get_current_user, require_role
 from services.payment.schemas import (
+    InitiateGroupPaymentRequest,
+    InitiateGroupPaymentResponse,
     EscrowStatusResponse,
     InitiatePaymentResponse,
     VerifyPaymentResponse,
@@ -44,6 +46,22 @@ async def initiate_payment(
         reference=reference,
         escrow_id=escrow_id,
     )
+
+
+@router.post("/initiate-group", response_model=InitiateGroupPaymentResponse)
+async def initiate_group_payment(
+    data: InitiateGroupPaymentRequest,
+    x_client_platform: str | None = Header(default=None),
+    current_user: CurrentUser = Depends(require_role("customer")),
+    db: AsyncSession = Depends(get_db),
+) -> InitiateGroupPaymentResponse:
+    """One payment for the orders of one cart that spanned several stores."""
+    svc = PaymentService(db)
+    is_mobile = (x_client_platform or "").lower() == "mobile"
+    payment_url, reference, _ = await svc.initiate_group_payment(
+        data.order_ids, current_user.user_id, is_mobile=is_mobile
+    )
+    return InitiateGroupPaymentResponse(payment_url=payment_url, reference=reference, order_ids=data.order_ids)
 
 
 @router.post("/verify/{reference}", response_model=VerifyPaymentResponse)

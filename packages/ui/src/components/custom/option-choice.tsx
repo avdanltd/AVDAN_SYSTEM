@@ -53,9 +53,9 @@ export function missingChoice(p: OptionStock, size: string | null, color: string
   return null
 }
 
-const chip = 'min-w-11 rounded-lg border px-3 py-2 text-sm font-medium transition-colors'
-const chipOn = 'border-primary bg-primary text-primary-foreground'
-const chipOff = 'border-border bg-background text-foreground hover:border-primary/60'
+const chip = 'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[10px] border px-3.5 text-sm font-semibold transition-colors'
+const chipOn = 'border-info bg-accent text-info'
+const chipOff = 'border-border bg-background text-foreground hover:border-info hover:text-info'
 
 function Chips({
   name,
@@ -119,13 +119,11 @@ export function OptionChoice({
   const sizes = product.sizes ?? []
   const colors = product.colors ?? []
   const kind = optionLabel(sizes)
-  const left = unitsLeft(product, size, color)
-  const ready = (!sizes.length || size) && (!colors.length || color)
   return (
     <div className="space-y-4">
       {sizes.length > 0 && (
         <div className="space-y-2">
-          <p className={cn('text-sm font-medium', highlight && !size ? 'text-destructive' : 'text-foreground')}>
+          <p className={cn('text-[0.95rem] font-bold', highlight && !size ? 'text-destructive' : 'text-foreground')}>
             {size ? `${kind === 'size' ? 'Size' : 'Option'}: ${size}` : `Choose your ${kind}`}
           </p>
           <Chips
@@ -140,7 +138,7 @@ export function OptionChoice({
       )}
       {colors.length > 0 && (
         <div className="space-y-2">
-          <p className={cn('text-sm font-medium', highlight && !color ? 'text-destructive' : 'text-foreground')}>
+          <p className={cn('text-[0.95rem] font-bold', highlight && !color ? 'text-destructive' : 'text-foreground')}>
             {color ? `Colour: ${color}` : 'Choose a colour'}
           </p>
           <Chips
@@ -153,7 +151,6 @@ export function OptionChoice({
           />
         </div>
       )}
-      {ready && left !== undefined && <p className="text-sm text-muted-foreground">{left} left</p>}
     </div>
   )
 }

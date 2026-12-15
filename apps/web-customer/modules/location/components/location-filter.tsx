@@ -20,6 +20,18 @@ export function nearParams(near?: string): { near_lat?: string; near_lng?: strin
   return lat && lng ? { near_lat: lat, near_lng: lng } : {}
 }
 
+/** Asks the browser for the customer's position; resolves to "lat,lng" or throws a readable message. */
+export function requestNearMe(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('Your browser cannot share its location.'))
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve(`${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`),
+      () => reject(new Error('Could not get your location. Allow location access and try again.')),
+      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
+    )
+  })
+}
+
 /**
  * Narrow vendors or products by where they are: State, then Local Government, or "Near me" to
  * put the closest vendors first. Near-me asks the browser for the customer's location only when

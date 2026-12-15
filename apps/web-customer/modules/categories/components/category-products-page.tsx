@@ -1,13 +1,13 @@
 'use client'
 
 import { useRouter, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 
-import { CategoryIcon } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useCategories } from '../hooks/use-categories'
 import { useProducts } from '@/modules/products/hooks/use-products'
+import { Crumbs, PageHead } from '@/components/common/page-head'
+import { Chip } from '@/components/common/chip'
 import { ProductGrid } from '@/modules/products/components/product-grid'
 import { ProductFilters, type FilterState } from '@/modules/products/components/product-filters'
 import { ProductPagination } from '@/modules/products/components/product-pagination'
@@ -32,7 +32,6 @@ export function CategoryProductsPage({ slug }: CategoryProductsPageProps) {
   const categories = mounted ? categoriesData : undefined
   const category = categories?.find((c) => c.slug === slug)
   const parent = category?.parent_id ? categories?.find((c) => c.id === category.parent_id) : undefined
-  const subCategories = category ? (categories ?? []).filter((c) => c.parent_id === category.id) : []
 
   const sort = (searchParams.get('sort') ?? 'popular') as ProductsParams['sort']
   const page = Math.max(1, Number(searchParams.get('page') ?? '1'))
@@ -90,48 +89,31 @@ export function CategoryProductsPage({ slug }: CategoryProductsPageProps) {
     router.push(`${basePath}?${params.toString()}`)
   }
 
+  // On a sub-category the chips show its siblings, so shoppers can move sideways without going back up.
+  const chipParent = parent ?? category
+  const chipItems = chipParent ? (categories ?? []).filter((c) => c.parent_id === chipParent.id) : []
+
   return (
-    <div className="space-y-6">
-      <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Link href={ROUTES.home} className="hover:text-foreground">Home</Link>
-        <span>/</span>
-        <Link href={ROUTES.categories} className="hover:text-foreground">Categories</Link>
-        <span>/</span>
-        {parent && (
-          <>
-            <Link href={ROUTES.category(parent.slug)} className="hover:text-foreground">{parent.name}</Link>
-            <span>/</span>
-          </>
-        )}
-        <span className="text-foreground font-medium">{category?.name ?? slug}</span>
-      </nav>
+    <div>
+      <Crumbs
+        items={[
+          { label: 'Home', href: ROUTES.home },
+          { label: 'Categories', href: ROUTES.categories },
+          ...(parent ? [{ label: parent.name, href: ROUTES.category(parent.slug) }] : []),
+          { label: category?.name ?? slug },
+        ]}
+      />
+      <PageHead title={category?.name ?? slug} intro={category?.description ?? undefined} />
 
-      {category ? (
-        <div className="flex items-center gap-4 rounded-xl border border-border bg-secondary/50 p-5">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-background shadow-sm">
-            <CategoryIcon name={category.icon} className="h-8 w-8 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">{category.name}</h1>
-            {category.description && (
-              <p className="mt-1 text-sm text-muted-foreground">{category.description}</p>
-            )}
-          </div>
-        </div>
-      ) : (
-        <h1 className="text-2xl font-bold tracking-tight text-foreground capitalize">{slug}</h1>
-      )}
-
-      {subCategories.length > 0 && (
-        <div className="flex flex-wrap gap-2" aria-label="Sub-categories">
-          {subCategories.map((sub) => (
-            <Link
-              key={sub.id}
-              href={ROUTES.category(sub.slug)}
-              className="rounded-full border border-border bg-background px-3.5 py-1.5 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-            >
-              {sub.name}
-            </Link>
+      {chipParent && chipItems.length > 0 && (
+        <div className="mb-2 flex flex-wrap items-center gap-2" aria-label="Sub-categories">
+          <Chip href={ROUTES.category(chipParent.slug)} pressed={!parent}>
+            All
+          </Chip>
+          {chipItems.map((sub) => (
+            <Chip key={sub.id} href={ROUTES.category(sub.slug)} pressed={sub.id === category?.id}>
+              {sub.name.trim()}
+            </Chip>
           ))}
         </div>
       )}
@@ -147,11 +129,11 @@ export function CategoryProductsPage({ slug }: CategoryProductsPageProps) {
         products={data?.items}
         loading={isLoading || (!category && !!categories)}
         error={error}
-        emptyTitle="No products in this category"
-        emptyDescription="Try adjusting your filters or check back later."
+        emptyTitle="No matches here"
+        emptyDescription="Try removing a filter or choosing another category."
       />
 
-      <ProductPagination page={page} totalPages={totalPages} onPageChange={handlePage} />
+      <ProductPagination page={page} totalPages={totalPages} onPageChange={handlePage} total={data?.total} pageSize={LIMIT} />
     </div>
   )
 }

@@ -1,55 +1,53 @@
 'use client'
 
-import { ReviewList } from '@/modules/reviews/components/review-list'
-import { formatVendorLocation } from '@avdan/types'
 import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { ShoppingCart, Minus, Plus } from 'lucide-react'
+import { Heart, Minus, Plus, ShoppingCart, Store, Truck } from 'lucide-react'
 import { toast } from 'sonner'
+import { formatVendorLocation } from '@avdan/types'
 
-import { Badge, Button, StarRating, ConfirmDialog, OptionChoice, hasPriceRange, missingChoice, unitsLeft, Skeleton } from '@avdan/ui'
+import { Button, EmptyState, OptionChoice, Skeleton, StarRating, hasPriceRange, missingChoice, unitsLeft } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
-import { useProduct } from '../hooks/use-product'
+import { Crumbs } from '@/components/common/page-head'
+import { useAuthStore } from '@/modules/auth/store/auth.store'
+import { useSignInPrompt } from '@/modules/auth/store/sign-in-prompt.store'
 import { useCartStore } from '@/modules/cart/store/cart.store'
+import { ReviewList } from '@/modules/reviews/components/review-list'
+import { useWishlistStore } from '@/modules/wishlist/store/wishlist.store'
+import { useProduct } from '../hooks/use-product'
 import { ProductGrid } from './product-grid'
 
 function formatPrice(kobo: number): string {
-  return new Intl.NumberFormat('en-NG', {
-    style: 'currency',
-    currency: 'NGN',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(kobo / 100)
+  return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(kobo / 100)
 }
 
-interface ProductDetailPageProps {
-  productId: string
-}
-
-export function ProductDetailPage({ productId }: ProductDetailPageProps) {
+export function ProductDetailPage({ productId }: { productId: string }) {
   const { data: product, isLoading, error } = useProduct(productId)
-  const { addItem, clearCart, vendorId } = useCartStore()
+  const { addItem } = useCartStore()
+  const isSignedIn = useAuthStore((s) => s.isAuthenticated)
+  const openPrompt = useSignInPrompt((s) => s.open)
+  const saved = useWishlistStore((s) => s.ids.includes(productId))
+  const toggleSaved = useWishlistStore((s) => s.toggle)
   const [quantity, setQuantity] = useState(1)
-  const [confirmOpen, setConfirmOpen] = useState(false)
   const [activeImage, setActiveImage] = useState(0)
   const [pickedSize, setPickedSize] = useState<string | null>(null)
   const [sizeMissing, setSizeMissing] = useState(false)
   const [pickedColor, setPickedColor] = useState<string | null>(null)
+
   const sizes = product?.sizes ?? []
   const colors = product?.colors ?? []
   const size = pickedSize && sizes.includes(pickedSize) ? pickedSize : null
   const color = pickedColor && colors.includes(pickedColor) ? pickedColor : null
-  // What can still be added: the stock of the chosen size and colour (or the product's), less
-  // what's in the cart.
+  // What can still be added: the stock of the chosen size and colour (or the product's), less what's in the cart.
   const available = (product ? unitsLeft(product, size, color) : undefined) ?? product?.stock_qty ?? 0
   const optionPrice = size ? product?.size_prices?.[size] : undefined
-  const unitPrice = optionPrice?.price_kobo ?? product?.price_kobo ?? 0
+  // With no unit chosen yet, show the lowest unit price ("From ...").
+  const lowest = Object.values(product?.size_prices ?? {}).map((o) => o.price_kobo)
+  const unitPrice = optionPrice?.price_kobo ?? (lowest.length > 1 ? Math.min(...lowest) : product?.price_kobo) ?? 0
   const unitCompareAt = optionPrice ? optionPrice.compare_at_price_kobo : product?.compare_at_price_kobo
   const inCart = useCartStore(
-    (s) =>
-      s.items.find((i) => i.product_id === product?.id && (i.size ?? null) === size && (i.color ?? null) === color)
-        ?.quantity ?? 0,
+    (s) => s.items.find((i) => i.product_id === product?.id && (i.size ?? null) === size && (i.color ?? null) === color)?.quantity ?? 0,
   )
   const room = Math.max(available - inCart, 0)
   const wanted = Math.min(quantity, Math.max(room, 1))
@@ -60,6 +58,7 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       product_id: product.id,
       vendor_id: product.vendor_id,
       vendorName: product.vendor_name,
+      vendorSlug: product.vendor_slug,
       name: product.name,
       price_kobo: unitPrice,
       quantity: wanted,
@@ -81,26 +80,19 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
       toast.error(missing)
       return
     }
-    if (vendorId && vendorId !== product.vendor_id) {
-      setConfirmOpen(true)
-      return
-    }
     doAddToCart()
   }
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
-        <div className="grid gap-8 lg:grid-cols-2">
-          <Skeleton className="aspect-square w-full rounded-xl" />
-          <div className="space-y-4">
-            <Skeleton className="h-6 w-24" />
-            <Skeleton className="h-9 w-3/4" />
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-8 w-32" />
-            <Skeleton className="h-20 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
+      <div className="grid gap-10 lg:grid-cols-2">
+        <Skeleton className="aspect-square w-full rounded-[20px]" />
+        <div className="space-y-4">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-12 w-3/4" />
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="h-10 w-40" />
+          <Skeleton className="h-14 w-full" />
         </div>
       </div>
     )
@@ -108,211 +100,222 @@ export function ProductDetailPage({ productId }: ProductDetailPageProps) {
 
   if (error || !product) {
     return (
-      <div className="py-20 text-center">
-        <p className="text-muted-foreground">Product not found.</p>
-        <Button asChild className="mt-4">
-          <Link href={ROUTES.products}>Browse products</Link>
-        </Button>
-      </div>
+      <EmptyState
+        title="Product not found"
+        description="It may have been removed, or the link is wrong."
+        action={{ label: 'Browse products', onClick: () => (window.location.href = ROUTES.products) }}
+      />
     )
   }
 
-  const images = product.image_urls?.length > 0 ? product.image_urls : []
-  const currentImage = images[activeImage] ?? null
-  const inStock = product.available && product.stock_qty > 0
+  const images = product.image_urls ?? []
+  const outOfStock = !(product.available && product.stock_qty > 0)
   const storeClosed = product.vendor_is_open === false
+  const needsChoice = Boolean(missingChoice(product, size, color))
+  const soldCombo = !outOfStock && !needsChoice && available === 0
+  const blocked = outOfStock || storeClosed || soldCombo
+  const discount = unitCompareAt && unitCompareAt > unitPrice ? Math.round((1 - unitPrice / unitCompareAt) * 100) : 0
+  const place = formatVendorLocation(product.vendor_city, product.vendor_state)
+  const reviews = product.review_count ?? 0
+  // Availability under the price: plain "In stock", or the count once 12 or fewer remain.
+  const showStock = !blocked && !needsChoice && available > 0
+  const scarce = showStock && available <= 12 ? available : 0
+  const priceTag = (
+    <div className="flex flex-wrap items-baseline gap-3">
+      <b className="text-[1.9rem] font-bold tracking-[-0.03em]">
+        {hasPriceRange(product) && !size ? 'From ' : ''}
+        {formatPrice(unitPrice)}
+      </b>
+      {unitCompareAt && unitCompareAt > unitPrice ? <s className="text-base text-muted-foreground">{formatPrice(unitCompareAt)}</s> : null}
+    </div>
+  )
+
+  const crumbs = [
+    { label: 'Home', href: ROUTES.home },
+    { label: 'Products', href: ROUTES.products },
+    ...(product.category_name ? [{ label: product.category_name, href: product.category_id ? `${ROUTES.products}?category_id=${product.category_id}` : ROUTES.products }] : []),
+    { label: product.name },
+  ]
 
   return (
     <>
-      <div className="space-y-10">
-        {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Link href={ROUTES.home} className="hover:text-foreground">Home</Link>
-          <span>/</span>
-          {product.category_name && (
-            <>
-              <Link
-                href={product.category_id ? `${ROUTES.categories}` : ROUTES.products}
-                className="hover:text-foreground"
-              >
-                {product.category_name}
-              </Link>
-              <span>/</span>
-            </>
-          )}
-          <span className="line-clamp-1 text-foreground font-medium">{product.name}</span>
-        </nav>
+      <div className="avpd">
+        <Crumbs items={crumbs} />
 
-        {/* Main product layout */}
-        <div className="grid gap-8 lg:grid-cols-2">
-          {/* Image column */}
-          <div className="space-y-3">
-            <div className="relative aspect-square overflow-hidden rounded-xl bg-secondary">
-              {currentImage ? (
-                <Image
-                  src={currentImage}
-                  alt={product.name}
-                  fill
-                  className="object-cover"
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  priority
-                />
+        <div className="grid gap-[5%] max-lg:gap-6 lg:grid-cols-2">
+          <div className="gallery">
+            <div className="hero">
+              {images[activeImage] ? (
+                <Image src={images[activeImage]} alt={product.name} fill sizes="(max-width: 1024px) 100vw, 50vw" priority />
               ) : (
-                <div className="flex h-full items-center justify-center text-muted-foreground/30">
-                  <ShoppingCart className="h-20 w-20" />
-                </div>
+                <span className="grid h-full place-items-center text-muted-foreground/40">
+                  <ShoppingCart size={64} />
+                </span>
               )}
+              {discount > 0 && <b className="discount">−{discount}%</b>}
+              <button
+                type="button"
+                className="heart"
+                aria-pressed={isSignedIn && saved}
+                aria-label={isSignedIn && saved ? 'Remove from wishlist' : 'Save to wishlist'}
+                onClick={() => (isSignedIn ? toggleSaved(productId) : openPrompt('save'))}
+              >
+                <Heart size={20} />
+              </button>
             </div>
             {images.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="thumbs">
                 {images.map((url, i) => (
-                  <button
-                    key={i}
-                    onClick={() => setActiveImage(i)}
-                    className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${
-                      i === activeImage ? 'border-primary' : 'border-border hover:border-primary/50'
-                    }`}
-                  >
-                    <Image src={url} alt={`${product.name} ${i + 1}`} fill className="object-cover" sizes="64px" />
+                  <button key={url + i} type="button" className="thumb" aria-pressed={i === activeImage} aria-label={`View photo ${i + 1}`} onClick={() => setActiveImage(i)}>
+                    <span>
+                      <Image src={url} alt="" fill sizes="76px" />
+                    </span>
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Details column */}
-          <div className="flex flex-col gap-4">
-            {product.category_name && (
-              <Badge variant="secondary" className="w-fit">
-                {product.category_name}
-              </Badge>
-            )}
-
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">{product.name}</h1>
-
-            {(product.review_count ?? 0) > 0 && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <StarRating value={product.rating ?? 0} size={16} />
-                <span className="font-medium text-foreground">{(product.rating ?? 0).toFixed(1)}</span>
-                <span>({product.review_count} review{product.review_count === 1 ? '' : 's'})</span>
-              </div>
-            )}
-
-            <Link
-              href={ROUTES.vendor(product.vendor_slug)}
-              className="flex items-center gap-2 text-sm text-muted-foreground hover:text-primary"
-            >
-              <span className="font-medium">{product.vendor_name}</span>
-            </Link>
-            {formatVendorLocation(product.vendor_city, product.vendor_state) && (
-              <p className="-mt-1 text-xs text-muted-foreground">
-                {formatVendorLocation(product.vendor_city, product.vendor_state)}
-              </p>
-            )}
-
-            <div className="flex items-center gap-3">
-              <span className="text-3xl font-bold text-foreground">
-                {hasPriceRange(product) && !size ? 'From ' : ''}
-                {formatPrice(unitPrice)}
-              </span>
-              {unitCompareAt ? (
-                <span className="text-lg text-muted-foreground line-through">
-                  {formatPrice(unitCompareAt)}
-                </span>
-              ) : null}
-              <Badge variant={inStock ? 'secondary' : 'destructive'} className={inStock ? 'bg-success-muted text-success' : ''}>
-                {inStock ? `In stock (${product.stock_qty})` : 'Out of stock'}
-              </Badge>
+          <div className="flex max-w-[640px] flex-col gap-5">
+            <div>
+              <Link href={ROUTES.vendor(product.vendor_slug)} className="inline-flex min-h-8 items-center gap-2 font-bold text-info hover:underline hover:underline-offset-4">
+                <Store className="h-[18px] w-[18px]" aria-hidden />
+                {product.vendor_name}
+              </Link>
+              <h1 className="mt-1 text-[clamp(1.8rem,3vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.04em]">{product.name}</h1>
             </div>
 
-            {product.special_delivery_fee_kobo ? (
-              <p className="text-sm text-muted-foreground">
-                Bulky item: {formatPrice(product.special_delivery_fee_kobo)} extra delivery per unit, added to your
-                delivery fee at checkout.
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.95rem] text-muted-foreground">
+              {reviews > 0 ? (
+                <span className="inline-flex items-center gap-2">
+                  <StarRating value={product.rating ?? 0} size={16} />
+                  <span className="font-bold text-foreground">{(product.rating ?? 0).toFixed(1)}</span>
+                  <span>({reviews})</span>
+                </span>
+              ) : (
+                <span>No reviews yet</span>
+              )}
+              {place && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="text-foreground">{place}</span>
+                </>
+              )}
+            </div>
+
+            <div className="border-b border-border pb-5">
+              {priceTag}
+              {showStock && (
+                <p className="mt-2 flex items-center gap-1.5 text-[0.9rem] font-bold" aria-live="polite">
+                  {scarce > 0 ? (
+                    <span className="rounded-md bg-[#fff1d6] px-2 py-0.5 text-[#8a5a00]">Only {scarce} left</span>
+                  ) : (
+                    <span className="text-success">● In stock</span>
+                  )}
+                </p>
+              )}
+            </div>
+
+            {(sizes.length > 0 || colors.length > 0) && (
+              <OptionChoice product={product} size={size} color={color} onSize={setPickedSize} onColor={setPickedColor} highlight={sizeMissing} />
+            )}
+
+            {storeClosed ? (
+              <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                This store is closed. Please check back when it reopens.
+              </p>
+            ) : outOfStock ? (
+              <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                This item is sold out.
+              </p>
+            ) : soldCombo ? (
+              <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                This size and colour are sold out. Choose another combination.
               </p>
             ) : null}
 
-            {product.description && (
-              <p className="text-sm leading-relaxed text-muted-foreground">{product.description}</p>
-            )}
-
-            {(sizes.length > 0 || colors.length > 0) && (
-              <OptionChoice
-                product={product}
-                size={size}
-                color={color}
-                onSize={setPickedSize}
-                onColor={setPickedColor}
-                highlight={sizeMissing}
-              />
-            )}
-
-            {/* Quantity stepper */}
-            <div className="flex items-center gap-3">
-              <span className="text-sm font-medium text-foreground">Quantity</span>
-              <div className="flex items-center gap-1 rounded-lg border border-border">
-                <button
-                  onClick={() => setQuantity(Math.max(1, wanted - 1))}
-                  disabled={wanted <= 1}
-                  className="flex h-9 w-9 items-center justify-center rounded-l-lg text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <span className="min-w-8 text-center text-sm font-medium">{wanted}</span>
-                <button
-                  onClick={() => setQuantity(wanted + 1)}
-                  disabled={wanted >= room}
-                  className="flex h-9 w-9 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:bg-secondary disabled:opacity-40"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
+            <div className="flex items-center justify-between gap-3">
+              <b>Quantity</b>
+              <div className="flex items-center gap-3">
+                <div className="inline-flex overflow-hidden rounded-xl border border-border">
+                  <button
+                    type="button"
+                    aria-label="Fewer"
+                    onClick={() => setQuantity(Math.max(1, wanted - 1))}
+                    disabled={wanted <= 1}
+                    className="grid h-11 w-11 place-items-center hover:bg-secondary disabled:opacity-40"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                  <b className="grid min-w-[2.2rem] place-items-center" aria-live="polite">
+                    {wanted}
+                  </b>
+                  <button
+                    type="button"
+                    aria-label="More"
+                    onClick={() => setQuantity(wanted + 1)}
+                    disabled={wanted >= room}
+                    className="grid h-11 w-11 place-items-center hover:bg-secondary disabled:opacity-40"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Add to cart */}
-            <div className="flex gap-3">
-              <Button
-                size="lg"
-                disabled={!inStock || storeClosed}
-                onClick={handleAddToCart}
-                className="flex-1 gap-2"
-              >
-                <ShoppingCart className="h-4 w-4" />
-                {storeClosed ? 'Store closed' : inStock ? 'Add to Cart' : 'Out of Stock'}
-              </Button>
-              <Button variant="outline" size="lg" asChild>
-                <Link href={ROUTES.vendor(product.vendor_slug)}>
-                  Visit Store
-                </Link>
-              </Button>
+            <Button size="lg" disabled={blocked} onClick={handleAddToCart} className="h-[54px] w-full gap-2 rounded-xl text-[1.03rem] font-bold">
+              <ShoppingCart className="h-5 w-5" aria-hidden />
+              {storeClosed ? 'Store closed' : outOfStock || soldCombo ? 'Sold out' : needsChoice ? 'Choose an option' : 'Add to cart'}
+            </Button>
+
+            <div className="grid grid-cols-[auto_1fr] gap-3.5 rounded-2xl bg-secondary p-4">
+              <Truck className="h-6 w-6 text-info" aria-hidden />
+              <div>
+                <b>Delivery</b>
+                <p className="mt-0.5 text-[0.92rem] text-muted-foreground">
+                  {product.special_delivery_fee_kobo
+                    ? `Bulky item: ${formatPrice(product.special_delivery_fee_kobo)} extra delivery per unit, added to your delivery fee at checkout. `
+                    : ''}
+                  Enter your address at checkout for a quote from this store.
+                </p>
+              </div>
             </div>
           </div>
         </div>
 
-        <ReviewList target="product" id={product.id} title="Customer reviews" />
+        <div className="mt-10 grid gap-5 lg:grid-cols-2">
+          <section className="rounded-[20px] border border-border p-6 max-sm:p-5">
+            <h2 className="text-[1.3rem] font-bold tracking-[-0.02em]">Product details</h2>
+            <p className="mt-3 leading-relaxed text-muted-foreground">{product.description || `${product.name} from ${product.vendor_name}.`}</p>
+            <Link href={ROUTES.vendor(product.vendor_slug)} className="mt-4 inline-flex min-h-11 items-center font-bold text-info hover:underline hover:underline-offset-4">
+              Visit store
+            </Link>
+          </section>
+          <section className="rounded-[20px] border border-border p-6 max-sm:p-5">
+            <ReviewList target="product" id={product.id} title="Customer reviews" />
+          </section>
+        </div>
 
-        {/* Related products */}
         {product.related_products && product.related_products.length > 0 && (
-          <section className="space-y-5">
-            <h2 className="text-xl font-bold tracking-tight text-foreground">
-              More from {product.vendor_name}
-            </h2>
-            <ProductGrid products={product.related_products} loading={false} skeletonCount={4} />
+          <section className="mt-10">
+            <div className="mb-4 flex items-baseline justify-between gap-3">
+              <h2 className="text-[1.5rem] font-bold tracking-[-0.03em]">More from {product.vendor_name}</h2>
+              <Link href={ROUTES.vendor(product.vendor_slug)} className="font-bold text-info hover:underline hover:underline-offset-4">
+                Visit store
+              </Link>
+            </div>
+            <ProductGrid products={product.related_products} loading={false} skeletonCount={5} />
+          </section>
+        )}
+
+        {product.similar_products && product.similar_products.length > 0 && (
+          <section className="mt-10">
+            <h2 className="mb-4 text-[1.5rem] font-bold tracking-[-0.03em]">You may also like</h2>
+            <ProductGrid products={product.similar_products} loading={false} skeletonCount={5} />
           </section>
         )}
       </div>
 
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="Replace cart?"
-        description="Your cart has items from a different vendor. Adding this item will clear your current cart. Continue?"
-        confirmLabel="Clear & add"
-        onConfirm={() => {
-          clearCart()
-          doAddToCart()
-        }}
-      />
     </>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { Button } from '@avdan/ui'
+import { Pagination as SharedPagination } from '@avdan/ui'
 
 interface PaginationProps {
   page: number
@@ -9,31 +9,7 @@ interface PaginationProps {
   onPageChange: (page: number) => void
 }
 
+/** Table footer pager: result count on the left, the shared AVDAN pager on the right. */
 export function Pagination({ page, pages, total, onPageChange }: PaginationProps) {
-  return (
-    <div className="flex items-center justify-between px-4 py-3 border-t border-border">
-      <p className="text-sm text-muted-foreground">{total} total results</p>
-      <div className="flex items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPageChange(page - 1)}
-          disabled={page <= 1}
-        >
-          Previous
-        </Button>
-        <span className="text-sm font-medium">
-          {page} / {pages}
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => onPageChange(page + 1)}
-          disabled={page >= pages}
-        >
-          Next
-        </Button>
-      </div>
-    </div>
-  )
+  return <SharedPagination variant="bar" page={page} totalPages={pages} total={total} onPageChange={onPageChange} />
 }

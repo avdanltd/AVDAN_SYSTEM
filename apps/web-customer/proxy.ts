@@ -19,6 +19,14 @@ function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 
+// Sign-in screens. A visitor with a valid session is redirected away from them (set-password stays
+// open: it is the emailed invitation link and must work whoever is signed in).
+const AUTH_PAGES = ['/login', '/register', '/forgot-password', '/reset-password']
+
+function isAuthPage(pathname: string): boolean {
+  return AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl
 
@@ -36,6 +44,25 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
 
     return NextResponse.rewrite(url, { request: { headers } })
+  }
+
+  // Signed-in visitors have no business on the sign-in screens: send them to where they were going.
+  if (isAuthPage(pathname)) {
+    const existing = request.cookies.get('avdan_token')?.value
+    if (existing) {
+      try {
+        const { payload } = await jwtVerify(existing, requireSecret())
+        const role = String(payload.role ?? '')
+        if (role === 'customer') {
+          const from = request.nextUrl.searchParams.get('from')
+          const target = from && from.startsWith('/') && !from.startsWith('//') ? from : '/'
+          return NextResponse.redirect(new URL(target, request.url))
+        }
+      } catch {
+        // Expired or invalid token: fall through and show the sign-in screen.
+      }
+    }
+    return NextResponse.next()
   }
 
   // Public routes — no auth required (home, vendor pages, etc.)
@@ -82,6 +109,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
 
     const loginUrl = new URL('/login', request.url)
+    // The session ended (an expired token that could not be refreshed): the login page says so.
+    loginUrl.searchParams.set('session', 'expired')
     const response = NextResponse.redirect(loginUrl)
     response.cookies.delete('avdan_token')
     response.cookies.delete('avdan_refresh_token')
@@ -90,5 +119,5 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  matcher: ['/((?!login|register|set-password|forgot-password|reset-password|_next|favicon).*)'],
+  matcher: ['/((?!set-password|maintenance|_next|favicon).*)'],
 }

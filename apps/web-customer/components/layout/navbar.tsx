@@ -1,50 +1,56 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import {
   ShoppingCart,
-  Bell,
   Menu,
-  Search,
   ChevronDown,
   Home,
-  Package,
+  Moon,
+  Sun,
   Grid3x3,
   User,
+  Heart,
+  ChevronRight,
+  Store,
+  Zap,
+  LayoutGrid,
   X,
 } from 'lucide-react'
 
 import {
   Avatar,
   AvatarFallback,
-  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Sheet,
+  SheetClose,
   SheetContent,
+  SheetTitle,
   SheetTrigger,
-  Input,
   cn,
-  CategoryIcon,
-  Logo,
   ThemeToggle,
   SignOutDialog,
 } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
+import { Brand } from './brand'
 import { useSession } from '@/modules/auth/hooks/use-session'
 import { NotificationBell } from '@/modules/notifications/components/notification-bell'
 import { DeliveryCodeBadge } from '@/modules/orders/components/delivery-code-badge'
+import { AccountList, accountGroups, useChangeTheme } from './account-rows'
 import { useLogout } from '@/modules/auth/hooks/use-logout'
+import { SearchBox } from '@/modules/search/components/search-box'
 import { useCartStore } from '@/modules/cart/store/cart.store'
 import { CartDrawer } from '@/modules/cart/components/cart-drawer'
 import { useCategories } from '@/modules/categories/hooks/use-categories'
 import type { Category } from '@/modules/categories/types'
 import { nestCategories } from '@/modules/categories/lib/nest'
+import { CategoryThumb } from '@/modules/categories/components/category-thumb'
 
 function getUserInitials(name: string | null | undefined): string {
   if (!name) return 'U'
@@ -56,157 +62,123 @@ function getUserInitials(name: string | null | undefined): string {
     .toUpperCase()
 }
 
-interface SearchOverlayProps {
-  onClose: () => void
-}
+const SELL_URL = process.env.NEXT_PUBLIC_VENDOR_URL ?? 'https://vendor.avdanstore.com/register'
 
-function SearchOverlay({ onClose }: SearchOverlayProps) {
-  const router = useRouter()
-  const [query, setQuery] = useState('')
-  const [searchType, setSearchType] = useState<'products' | 'vendors'>('products')
-  const inputRef = useRef<HTMLInputElement>(null)
+const NAV_LINKS: { label: string; href: string; icon?: typeof Zap }[] = [
+  { label: "Today's Deals", href: ROUTES.productList('deals'), icon: Zap },
+  { label: 'New Arrivals', href: ROUTES.productList('new') },
+  { label: 'Best Sellers', href: ROUTES.productList('best') },
+  { label: 'Top Vendors', href: ROUTES.vendors },
+]
 
-  useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!query.trim()) return
-    router.push(`${ROUTES.search}?q=${encodeURIComponent(query.trim())}&type=${searchType}`)
-    onClose()
-  }
-
-  return (
-    <form
-      onSubmit={handleSubmit}
-      className="flex flex-1 items-center gap-3"
-    >
-      <Search className="h-5 w-5 shrink-0 text-muted-foreground" />
-      <Input
-        ref={inputRef}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="What are you looking for?"
-        className="h-10 flex-1 border-0 bg-transparent px-0 text-base shadow-none ring-0 focus-visible:ring-0"
-      />
-      <div className="flex shrink-0 items-center gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">Search for:</span>
-        <button
-          type="button"
-          onClick={() => setSearchType('products')}
-          className={cn(
-            'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-            searchType === 'products'
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-secondary text-muted-foreground hover:text-foreground',
-          )}
-        >
-          Products
-        </button>
-        <button
-          type="button"
-          onClick={() => setSearchType('vendors')}
-          className={cn(
-            'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-            searchType === 'vendors'
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-secondary text-muted-foreground hover:text-foreground',
-          )}
-        >
-          Vendors
-        </button>
-      </div>
-      {query && (
-        <Button type="submit" size="sm" className="shrink-0">
-          Go
-        </Button>
-      )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        onClick={onClose}
-        aria-label="Close search"
-        className="shrink-0"
-      >
-        <X className="h-5 w-5" />
-      </Button>
-    </form>
-  )
-}
+const navItemClass =
+  'inline-flex min-h-11 items-center gap-[9px] whitespace-nowrap text-[0.94rem] font-bold tracking-tight text-foreground transition-colors hover:text-info'
 
 function CategoryMegaMenu() {
   const { data: categories } = useCategories()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const nodes = nestCategories(categories)
+  const active = nodes.find((n) => n.category.id === activeId) ?? nodes[0]
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false)
     }
     document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      document.removeEventListener('keydown', handleKey)
+    }
   }, [])
 
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        className={cn(navItemClass, open && 'text-info')}
       >
-        Categories
-        <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
+        <LayoutGrid className="h-[19px] w-[19px] text-info" />
+        All Categories
+        <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
       </button>
 
-      {open && categories && categories.length > 0 && (
-        <div className="absolute left-1/2 top-full z-50 mt-1 w-120 -translate-x-1/2 rounded-xl border border-border bg-background p-3 shadow-lg">
-          <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Shop by category
-          </p>
-          <div className="grid grid-cols-2 gap-1">
-            {nestCategories(categories).map(({ category: cat, children }) => (
-              <div key={cat.id}>
+      {open && nodes.length > 0 && (
+        <div className="absolute left-0 top-[calc(100%+8px)] z-50 flex h-[min(70dvh,460px)] w-[780px] max-w-[92vw] overflow-hidden rounded-2xl border border-border bg-background shadow-[var(--shadow-modal)]">
+          {/* Left rail: every top-level category. Scrolls, so any number of categories fits. */}
+          <ul className="w-[250px] shrink-0 space-y-0.5 overflow-y-auto overscroll-contain border-r border-border bg-secondary p-2.5">
+            {nodes.map(({ category: cat }) => (
+              <li key={cat.id}>
                 <Link
                   href={ROUTES.category(cat.slug)}
                   onClick={() => setOpen(false)}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                  onMouseEnter={() => setActiveId(cat.id)}
+                  onFocus={() => setActiveId(cat.id)}
+                  aria-current={cat.id === active?.category.id ? 'true' : undefined}
+                  className={cn(
+                    'flex min-h-12 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[0.9375rem] font-bold text-foreground transition-colors',
+                    cat.id === active?.category.id ? 'bg-background shadow-sm' : 'hover:bg-background/60',
+                  )}
                 >
-                  {cat.icon && <CategoryIcon name={cat.icon} className="h-4 w-4 shrink-0" />}
-                  <span className="line-clamp-1">{cat.name}</span>
+                  <CategoryThumb category={cat} />
+                  <span className="line-clamp-2 flex-1">{cat.name}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </Link>
-                {children.map((sub) => (
-                  <Link
-                    key={sub.id}
-                    href={ROUTES.category(sub.slug)}
-                    onClick={() => setOpen(false)}
-                    className="block rounded-lg py-1.5 pl-10 pr-3 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                  >
-                    <span className="line-clamp-1">{sub.name}</span>
-                  </Link>
-                ))}
-              </div>
+              </li>
             ))}
-          </div>
-          <div className="mt-2 border-t border-border pt-2">
-            <Link
-              href={ROUTES.categories}
-              onClick={() => setOpen(false)}
-              className="block rounded-lg px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
-            >
-              View all categories →
-            </Link>
-          </div>
+          </ul>
+
+          {/* Right pane: the highlighted category and its sub-categories. Wraps and scrolls as it grows. */}
+          {active && (
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="flex items-center gap-3 border-b border-border px-6 py-4">
+                <CategoryThumb category={active.category} className="h-14 w-14 rounded-xl" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-lg font-bold text-foreground">{active.category.name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {active.children.length > 0
+                      ? `${active.children.length} ${active.children.length === 1 ? 'sub-category' : 'sub-categories'}`
+                      : 'Browse everything in this category'}
+                  </p>
+                </div>
+                <Link
+                  href={ROUTES.category(active.category.slug)}
+                  onClick={() => setOpen(false)}
+                  className="shrink-0 rounded-[11px] bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground transition-colors hover:brightness-90"
+                >
+                  Shop all
+                </Link>
+              </div>
+              <div className="flex-1 overflow-y-auto overscroll-contain p-4">
+                <div className="grid grid-cols-[repeat(auto-fill,220px)] gap-x-4 gap-y-0.5">
+                  {active.children.map((sub) => (
+                    <Link
+                      key={sub.id}
+                      href={ROUTES.category(sub.slug)}
+                      onClick={() => setOpen(false)}
+                      className="flex min-h-11 items-center rounded-[10px] px-3 text-[0.9375rem] text-foreground transition-colors hover:bg-secondary hover:text-info"
+                    >
+                      <span className="line-clamp-2">{sub.name}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+              <Link
+                href={ROUTES.products}
+                onClick={() => setOpen(false)}
+                className="border-t border-border px-6 py-3 text-[0.9375rem] font-bold text-info hover:underline"
+              >
+                Shop all products
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -231,7 +203,7 @@ function MobileCategoryItem({
           onClick={onNav}
           className="flex flex-1 items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
         >
-          {category.icon && <CategoryIcon name={category.icon} className="h-4 w-4 shrink-0" />}
+          <CategoryThumb category={category} className="h-8 w-8" />
           {category.name}
         </Link>
         {subs.length > 0 && (
@@ -269,190 +241,169 @@ interface MobileNavProps {
   isPending: boolean
 }
 
-function MobileNav({ isAuthenticated, user, onNav, onLogout, isPending }: MobileNavProps) {
+const menuLinkClass =
+  'flex min-h-11 items-center gap-3 rounded-lg px-3 text-[0.9375rem] font-bold text-foreground transition-colors hover:bg-accent hover:text-accent-foreground'
+
+function MobileNav({ isAuthenticated, onNav, onLogout }: MobileNavProps) {
   const { data: categories } = useCategories()
-  const router = useRouter()
-  const [query, setQuery] = useState('')
-  const [searchType, setSearchType] = useState<'products' | 'vendors'>('products')
-
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault()
-    if (!query.trim()) return
-    router.push(`${ROUTES.search}?q=${encodeURIComponent(query.trim())}&type=${searchType}`)
-    onNav()
-  }
-
-  const linkClass =
-    'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground'
+  const [catsOpen, setCatsOpen] = useState(false)
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center justify-between border-b border-border px-4">
-        <Link href={ROUTES.home} onClick={onNav}>
-          <Logo size="sm" />
-        </Link>
-        <ThemeToggle />
+      <div className="flex h-[72px] items-center justify-between border-b border-border px-5">
+        <SheetTitle className="text-[1.3rem] font-bold tracking-[-0.02em]">Menu</SheetTitle>
+        <SheetClose
+          aria-label="Close menu"
+          className="grid h-11 w-11 place-items-center rounded-full text-foreground transition-colors hover:bg-accent"
+        >
+          <X className="h-5 w-5" />
+        </SheetClose>
       </div>
 
-      {/* Search with type toggle */}
-      <div className="border-b border-border px-4 py-3">
-        <form onSubmit={handleSearch}>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search products or vendors…"
-              className="h-10 pl-10"
-            />
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Search for:</span>
-            <button
-              type="button"
-              onClick={() => setSearchType('products')}
-              className={cn(
-                'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                searchType === 'products'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-secondary text-muted-foreground',
-              )}
-            >
-              Products
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchType('vendors')}
-              className={cn(
-                'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                searchType === 'vendors'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-secondary text-muted-foreground',
-              )}
-            >
-              Vendors
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <nav className="flex-1 overflow-y-auto px-4 py-4 space-y-0.5">
-        <Link href={ROUTES.home} onClick={onNav} className={linkClass}>
-          <Home className="h-4 w-4" /> Home
-        </Link>
-        <Link href={ROUTES.products} onClick={onNav} className={linkClass}>
-          <Package className="h-4 w-4" /> All Products
-        </Link>
-        <Link href={ROUTES.categories} onClick={onNav} className={linkClass}>
-          <Grid3x3 className="h-4 w-4" /> Categories
-        </Link>
-        <Link href={ROUTES.vendors} onClick={onNav} className={linkClass}>
-          <span className="h-4 w-4 text-center text-xs">🏪</span> Vendors
-        </Link>
-
-        {categories && categories.length > 0 && (
-          <div className="pt-2">
-            <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Shop by category
-            </p>
-            {nestCategories(categories).slice(0, 8).map(({ category, children }) => (
-              <MobileCategoryItem key={category.id} category={category} subs={children} onNav={onNav} />
-            ))}
-          </div>
-        )}
-
-        {isAuthenticated && (
-          <div className="pt-2 border-t border-border mt-2">
-            <Link href={ROUTES.orders} onClick={onNav} className={linkClass}>
-              <Package className="h-4 w-4" /> My Orders
-              <DeliveryCodeBadge className="ml-auto" />
-            </Link>
-            <Link href={ROUTES.notifications} onClick={onNav} className={linkClass}>
-              <Bell className="h-4 w-4" /> Notifications
-            </Link>
-            <Link href={ROUTES.profile} onClick={onNav} className={linkClass}>
-              <User className="h-4 w-4" /> Profile
-            </Link>
-          </div>
-        )}
-      </nav>
-
-      <div className="border-t border-border px-4 py-4">
-        {isAuthenticated ? (
-          <>
-            <div className="mb-2 flex items-center gap-3 rounded-md px-3 py-2">
-              <Avatar className="h-8 w-8 shrink-0">
-                <AvatarFallback className="bg-primary/10 text-primary text-xs">
-                  {getUserInitials(user?.name)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-foreground">{user?.name ?? '—'}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {user?.email ?? user?.phone ?? ''}
-                </p>
-              </div>
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
+        <div>
+          <button
+            type="button"
+            aria-expanded={catsOpen}
+            onClick={() => setCatsOpen((v) => !v)}
+            className={cn(menuLinkClass, 'w-full')}
+          >
+            <LayoutGrid className="h-[18px] w-[18px]" /> All Categories
+            <ChevronDown className={cn('ml-auto h-4 w-4 transition-transform', catsOpen && 'rotate-180')} />
+          </button>
+          {catsOpen && categories && (
+            <div className="pb-1 pl-2">
+              {nestCategories(categories).map(({ category, children }) => (
+                <MobileCategoryItem key={category.id} category={category} subs={children} onNav={onNav} />
+              ))}
+              <Link href={ROUTES.categories} onClick={onNav} className="block px-3 py-2.5 text-sm font-bold text-primary">
+                View all categories →
+              </Link>
             </div>
-            <button
-              onClick={onLogout}
-              disabled={isPending}
-              className="w-full rounded-md px-3 py-2.5 text-left text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
-            >
-              {isPending ? 'Signing out…' : 'Sign out'}
-            </button>
-          </>
-        ) : (
-          <div className="space-y-2">
-            <Button className="w-full" asChild>
-              <Link href={ROUTES.login} onClick={onNav}>
-                Sign in
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full" asChild>
-              <Link href={ROUTES.register} onClick={onNav}>
-                Create account
-              </Link>
-            </Button>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+
+        {NAV_LINKS.map(({ label, href, icon: Icon }) => (
+          <Link key={label} href={href} onClick={onNav} className={menuLinkClass}>
+            {Icon && <Icon className="h-[18px] w-[18px] text-[#f59e0b]" aria-hidden />}
+            {label}
+          </Link>
+        ))}
+        <a href={SELL_URL} onClick={onNav} className={menuLinkClass}>
+          <Store className="h-[18px] w-[18px]" /> Sell on AVDAN
+        </a>
+        <div className="mt-2 border-t border-border pt-2">
+          <AccountList isAuthenticated={isAuthenticated} onNav={onNav} onSignOut={onLogout} />
+        </div>
+      </nav>
     </div>
+  )
+}
+
+/** The desktop account menu: the same rows as the phone Account sheet. */
+function AccountDropdown({ isAuthenticated, onSignOut }: { isAuthenticated: boolean; onSignOut: () => void }) {
+  const theme = useChangeTheme()
+  return (
+    <DropdownMenuContent align="end" className="w-64 rounded-2xl p-2">
+      {accountGroups(isAuthenticated).map((group, gi) => (
+        <div key={gi}>
+          {gi > 0 && <DropdownMenuSeparator />}
+          {group.map((r) => {
+            const Icon = r.action === 'theme' ? (theme.isDark ? Sun : Moon) : r.icon
+            const inner = (
+              <>
+                <Icon className="h-[19px] w-[19px] shrink-0" aria-hidden />
+                {r.label}
+                {r.badge && <DeliveryCodeBadge className="ml-auto" />}
+              </>
+            )
+            return r.href ? (
+              <DropdownMenuItem key={r.key} asChild className="min-h-11 gap-0 font-bold">
+                <Link href={r.href} className="flex w-full items-center gap-3.5">
+                  {inner}
+                </Link>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                key={r.key}
+                className="min-h-11 gap-3.5 font-bold"
+                onSelect={(e) => {
+                  if (r.action === 'theme') theme.toggle()
+                  else {
+                    e.preventDefault()
+                    onSignOut()
+                  }
+                }}
+              >
+                {inner}
+              </DropdownMenuItem>
+            )
+          })}
+        </div>
+      ))}
+    </DropdownMenuContent>
   )
 }
 
 export function Navbar() {
   const { user, isAuthenticated } = useSession()
   const { mutate: logout, isPending } = useLogout()
+  const pathname = usePathname()
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(false)
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const persistedItemCount = useCartStore((s) => s.itemCount())
-  // The cart store persists to localStorage, which isn't available during SSR — the
-  // server always renders itemCount=0, then the client rehydrates a different value
-  // on mount. Gate on `mounted` so the first client render still matches the server,
-  // avoiding a hydration mismatch on this aria-label/badge.
+  // The cart store persists to localStorage, which isn't available during SSR, so the server
+  // renders 0 and the client rehydrates a different value. Gate on `mounted` to avoid a
+  // hydration mismatch on the badge.
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   const itemCount = mounted ? persistedItemCount : 0
 
-  const closeSearch = useCallback(() => setSearchOpen(false), [])
+  const cartBadge =
+    itemCount > 0 ? (
+      <span className="absolute -right-2 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand-accent px-1 text-[11px] font-bold leading-none text-brand-accent-foreground">
+        {itemCount > 99 ? '99+' : itemCount}
+      </span>
+    ) : null
+
+  const iconBtn =
+    'relative inline-flex h-11 w-11 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-accent hover:text-accent-foreground'
+
+  const tab = (href: string, label: string, Icon: typeof Home, extra?: React.ReactNode) => {
+    const active = href === '/' ? pathname === '/' : pathname.startsWith(href)
+    return (
+      <Link
+        href={href}
+        aria-current={active ? 'page' : undefined}
+        className={cn(
+          'relative flex flex-col items-center justify-center gap-1 text-xs font-bold tracking-tight',
+          active ? 'text-info' : 'text-muted-foreground',
+        )}
+      >
+        {active && <span className="absolute left-1/2 top-0 h-[3px] w-[30px] -translate-x-1/2 rounded-b bg-info" />}
+        <span className="relative">
+          <Icon className="h-[22px] w-[22px]" />
+          {extra}
+        </span>
+        {label}
+      </Link>
+    )
+  }
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="relative mx-auto flex h-16 max-w-8xl items-center px-4 sm:px-6 lg:px-8">
-
-          {/* ── Left: hamburger (mobile) + logo ── */}
-          <div className="flex shrink-0 items-center gap-1.5">
+      <header className="relative z-40 w-full border-b border-border bg-background">
+        <div className="avdan-wrap">
+          <div className="grid grid-cols-[44px_auto_1fr] items-center gap-x-3 gap-y-3 py-3 md:flex md:min-h-[76px] md:gap-5 md:py-0 lg:min-h-[84px] lg:gap-[clamp(26px,4vw,66px)]">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
-                  <Menu className="h-5 w-5" />
-                </Button>
+                <button type="button" aria-label="Open menu" className={cn(iconBtn, 'rounded-full bg-secondary lg:hidden')}>
+                  <Menu className="h-6 w-6" />
+                </button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-72 p-0">
+              <SheetContent side="left" hideClose className="w-80 max-w-[88vw] p-0">
                 <MobileNav
                   isAuthenticated={isAuthenticated}
                   user={user}
@@ -466,152 +417,149 @@ export function Navbar() {
               </SheetContent>
             </Sheet>
 
-            <Link href={ROUTES.home} className="shrink-0">
-              <Logo size="sm" className="lg:h-10" />
+            <Link href={ROUTES.home} className="inline-flex min-h-11 shrink-0 items-center" aria-label="AVDAN home">
+              <Brand />
             </Link>
-          </div>
 
-          {/* ── Center: desktop nav (absolute so it's truly centered) ── */}
-          {!searchOpen && (
-            <nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-0.5 lg:flex">
-              <Link
-                href={ROUTES.products}
-                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-              >
-                Products
-              </Link>
-              <CategoryMegaMenu />
-              <Link
-                href={ROUTES.vendors}
-                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-              >
-                Vendors
-              </Link>
-            </nav>
-          )}
-
-          {/* ── Desktop search overlay (full width, replaces center content) ── */}
-          {searchOpen && (
-            <div className="absolute inset-0 z-10 hidden items-center gap-3 border-b border-border bg-background px-4 lg:flex sm:px-6 lg:px-8">
-              <SearchOverlay onClose={closeSearch} />
+            <div className="order-last col-span-3 flex md:order-none md:flex-1">
+              <SearchBox />
             </div>
-          )}
 
-          {/* ── Right: actions ── */}
-          <div className="ml-auto flex items-center gap-1">
-            {/* Desktop search icon */}
-            {!searchOpen && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="hidden lg:inline-flex"
-                onClick={() => setSearchOpen(true)}
-                aria-label="Search"
-              >
-                <Search className="h-5 w-5" />
-              </Button>
-            )}
+            <div className="col-start-3 row-start-1 flex items-center gap-2 justify-self-end md:gap-1 lg:gap-2">
+              <ThemeToggle className="h-11 w-11 rounded-full bg-secondary" />
+              <span className="mx-1 hidden h-6 w-px bg-border lg:block" />
 
-            {/* Mobile search icon */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden"
-              onClick={() => setMobileSearchOpen((v) => !v)}
-              aria-label={mobileSearchOpen ? 'Close search' : 'Search'}
-            >
-              {mobileSearchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
-            </Button>
-
-            <ThemeToggle />
-
-            {/* Cart */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative"
-              aria-label={`Cart${itemCount > 0 ? ` (${itemCount} items)` : ''}`}
-              onClick={() => setCartOpen(true)}
-            >
-              <ShoppingCart className="h-5 w-5" />
-              {itemCount > 0 && (
-                <span
-                  className={cn(
-                    'absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center',
-                    'rounded-full bg-primary text-[10px] font-bold text-primary-foreground',
-                  )}
-                >
-                  {itemCount > 99 ? '99+' : itemCount}
-                </span>
-              )}
-            </Button>
-
-            {isAuthenticated ? (
-              <>
-                <NotificationBell />
-
+              {isAuthenticated ? (
+                <div className="hidden lg:block">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Account menu"
+                        className="relative flex min-h-11 items-center gap-2 rounded-lg px-2 text-[0.9375rem] font-bold text-foreground transition-colors hover:bg-accent"
+                      >
+                        <Avatar className="h-8 w-8">
+                          <AvatarFallback className="bg-accent text-xs font-bold text-accent-foreground">
+                            {getUserInitials(user?.name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="max-w-24 truncate">{user?.name?.split(' ')[0] ?? 'Account'}</span>
+                        <ChevronDown className="h-4 w-4" />
+                        <DeliveryCodeBadge showCount={false} className="absolute right-0 top-0" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <AccountDropdown isAuthenticated onSignOut={() => setSignOutOpen(true)} />
+                  </DropdownMenu>
+                </div>
+              ) : (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      className="relative h-9 w-9 rounded-full p-0"
+                    <button
+                      type="button"
                       aria-label="Account menu"
+                      className="hidden min-h-11 items-center gap-2 rounded-lg px-2 text-[0.9375rem] font-bold text-foreground transition-colors hover:bg-accent lg:flex"
                     >
-                      <Avatar className="h-8 w-8">
-                        <AvatarFallback className="bg-primary/10 text-primary text-xs">
-                          {getUserInitials(user?.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <DeliveryCodeBadge showCount={false} className="absolute right-0 top-0" />
-                    </Button>
+                      <User className="h-[21px] w-[21px]" />
+                      Account
+                      <ChevronDown className="h-4 w-4" />
+                    </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-48">
-                    <div className="px-2 py-1.5">
-                      <p className="text-sm font-medium">{user?.name ?? '—'}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {user?.email ?? user?.phone ?? ''}
-                      </p>
-                    </div>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link href={ROUTES.profile}>Profile</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href={ROUTES.orders} className="flex w-full items-center justify-between gap-2">
-                        My Orders
-                        <DeliveryCodeBadge />
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onSelect={() => setSignOutOpen(true)}
-                      disabled={isPending}
-                      className="text-destructive focus:text-destructive"
-                    >
-                      {isPending ? 'Signing out…' : 'Sign out'}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
+                  <AccountDropdown isAuthenticated={false} onSignOut={() => undefined} />
                 </DropdownMenu>
-              </>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href={ROUTES.login}>Sign in</Link>
-                </Button>
-                <Button size="sm" className="hidden sm:inline-flex" asChild>
-                  <Link href={ROUTES.register}>Get started</Link>
-                </Button>
-              </div>
-            )}
+              )}
+
+              {isAuthenticated && (
+                <span className="md:inline-flex">
+                  <NotificationBell />
+                </span>
+              )}
+
+              <Link href={ROUTES.wishlist} aria-label="Wishlist" className={cn(iconBtn, 'hidden lg:inline-flex')}>
+                <Heart className="h-[23px] w-[23px]" />
+              </Link>
+
+              <button
+                type="button"
+                aria-label={`Cart${itemCount > 0 ? `, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : ''}`}
+                onClick={() => setCartOpen(true)}
+                className="relative flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-1 text-[0.9375rem] font-bold text-foreground transition-colors hover:bg-accent lg:px-2"
+              >
+                <span className="relative">
+                  <ShoppingCart className="h-[23px] w-[23px]" />
+                  {cartBadge}
+                </span>
+                <span className="hidden lg:inline">Cart</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* ── Mobile collapsible search bar ── */}
-        {mobileSearchOpen && (
-          <MobileSearchBar onClose={() => setMobileSearchOpen(false)} />
-        )}
+        {/* Second row: desktop navigation */}
+        <div className="hidden border-t border-border lg:block">
+          <nav aria-label="Marketplace" className="avdan-wrap flex min-h-[54px] items-center gap-[clamp(25px,3vw,52px)]">
+            <CategoryMegaMenu />
+            <span className="-mx-2.5 h-6 w-px bg-border" />
+            {NAV_LINKS.map((l) => (
+              <Link key={l.label} href={l.href} className={navItemClass}>
+                {l.icon && <l.icon className="h-[17px] w-[17px] text-[#ffac1c]" />}
+                {l.label}
+              </Link>
+            ))}
+            <a href={SELL_URL} className={cn(navItemClass, 'ml-auto text-info')}>
+              <Store className="h-[19px] w-[19px]" /> Sell on AVDAN
+            </a>
+          </nav>
+        </div>
       </header>
 
+      {/* Phone bottom bar: five tabs */}
+      <nav
+        aria-label="Primary"
+        className="fixed bottom-0 left-0 z-30 grid h-[calc(69px+env(safe-area-inset-bottom))] w-full grid-cols-5 border-t border-border bg-background px-0.5 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_rgba(18,37,72,0.03)] md:hidden"
+      >
+        {tab(ROUTES.home, 'Home', Home)}
+        {tab(ROUTES.categories, 'Categories', Grid3x3)}
+        <button
+          type="button"
+          aria-label={`Cart${itemCount > 0 ? `, ${itemCount} items` : ''}`}
+          onClick={() => setCartOpen(true)}
+          className="relative flex flex-col items-center justify-center gap-1 text-xs font-bold tracking-tight text-muted-foreground"
+        >
+          <span className="relative">
+            <ShoppingCart className="h-[22px] w-[22px]" />
+            {cartBadge}
+          </span>
+          Cart
+        </button>
+        {tab(ROUTES.wishlist, 'Wishlist', Heart)}
+        <button
+          type="button"
+          aria-label="Account"
+          onClick={() => setAccountOpen(true)}
+          className="flex flex-col items-center justify-center gap-1 text-xs font-bold tracking-tight text-muted-foreground"
+        >
+          <User className="h-[22px] w-[22px]" />
+          Account
+        </button>
+      </nav>
+
+      <Sheet open={accountOpen} onOpenChange={setAccountOpen}>
+        <SheetContent side="bottom" hideClose className="max-h-[88dvh] overflow-y-auto rounded-t-3xl p-0">
+          <div className="flex h-[64px] items-center justify-between border-b border-border px-5">
+            <SheetTitle className="text-[1.3rem] font-bold tracking-[-0.02em]">Account</SheetTitle>
+            <SheetClose aria-label="Close" className="grid h-11 w-11 place-items-center rounded-full hover:bg-accent">
+              <X className="h-5 w-5" />
+            </SheetClose>
+          </div>
+          <div className="px-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-2">
+            <AccountList
+              isAuthenticated={isAuthenticated}
+              onNav={() => setAccountOpen(false)}
+              onSignOut={() => setSignOutOpen(true)}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
       <CartDrawer open={cartOpen} onOpenChange={setCartOpen} />
       <SignOutDialog
         open={signOutOpen}
@@ -620,81 +568,5 @@ export function Navbar() {
         onConfirm={() => logout()}
       />
     </>
-  )
-}
-
-function MobileSearchBar({ onClose }: { onClose: () => void }) {
-  const router = useRouter()
-  const [query, setQuery] = useState('')
-  const [searchType, setSearchType] = useState<'products' | 'vendors'>('products')
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!query.trim()) return
-    router.push(`${ROUTES.search}?q=${encodeURIComponent(query.trim())}&type=${searchType}`)
-    onClose()
-  }
-
-  return (
-    <div className="border-t border-border px-4 py-3 lg:hidden">
-      <form onSubmit={handleSubmit}>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search products or vendors…"
-            className="h-10 pl-10 pr-10"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-        <div className="mt-2 flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Search for:</span>
-          <button
-            type="button"
-            onClick={() => setSearchType('products')}
-            className={cn(
-              'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-              searchType === 'products'
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-secondary text-muted-foreground hover:text-foreground',
-            )}
-          >
-            Products
-          </button>
-          <button
-            type="button"
-            onClick={() => setSearchType('vendors')}
-            className={cn(
-              'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-              searchType === 'vendors'
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-secondary text-muted-foreground hover:text-foreground',
-            )}
-          >
-            Vendors
-          </button>
-          {query && (
-            <Button type="submit" size="sm" className="ml-auto">
-              Search
-            </Button>
-          )}
-        </div>
-      </form>
-    </div>
   )
 }

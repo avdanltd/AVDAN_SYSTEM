@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useRouter } from 'next/navigation'
-import { AuthSplitShell, Button, Logo, toast } from '@avdan/ui'
+import { Button, toast } from '@avdan/ui'
 
+import { AuthCard } from './auth-card'
 import { ROUTES } from '@/config/routes'
 import { authService } from '../services/auth.service'
 
@@ -89,18 +90,9 @@ export function OtpForm({ userId, email, onBack }: OtpFormProps) {
   const isComplete = digits.every((d) => d !== '')
 
   return (
-    <AuthSplitShell
-      imageSrc="/brand/auth-hero.jpg"
-      imageAlt="AVDAN delivery rider en route at night"
-      badgeSrc="/brand/logo-badge.png"
-      tagline="Almost there — just one more step."
-    >
-      <Logo href="/" size="md" className="mb-8" />
-      <h1 className="font-display text-2xl font-bold text-foreground">Verify your email</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Enter the 6-digit code sent to{' '}
-        <span className="font-semibold text-foreground">{obfuscateEmail(email)}</span>
-      </p>
+    <AuthCard title="Verify your email" subtitle={<>
+          Enter the 6-digit code sent to <span className="font-semibold text-foreground">{obfuscateEmail(email)}</span>
+        </>}>
 
       <div className="mt-6 space-y-6">
         <div className="flex justify-center gap-2">
@@ -156,6 +148,6 @@ export function OtpForm({ userId, email, onBack }: OtpFormProps) {
           </button>
         )}
       </div>
-    </AuthSplitShell>
+    </AuthCard>
   )
 }

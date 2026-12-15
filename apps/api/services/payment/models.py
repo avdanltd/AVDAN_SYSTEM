@@ -20,7 +20,7 @@ class EscrowStatus:
 class EscrowTransaction(BaseModel):
     __tablename__ = "escrow_transactions"
     __table_args__ = (
-        UniqueConstraint("provider", "provider_ref", name="uq_escrow_provider_ref"),
+        UniqueConstraint("provider", "provider_ref", "order_id", name="uq_escrow_provider_ref_order"),
     )
 
     order_id: Mapped[uuid.UUID] = mapped_column(

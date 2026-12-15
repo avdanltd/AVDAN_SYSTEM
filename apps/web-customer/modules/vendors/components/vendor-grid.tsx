@@ -16,7 +16,7 @@ export function VendorGrid({ vendors, loading, error, onBrowseAll }: VendorGridP
   if (error) {
     return (
       <EmptyState
-        title="Could not load vendors"
+        title="Could not load stores"
         description={error.message ?? 'An unexpected error occurred. Please try again.'}
         action={{ label: 'Retry', onClick: () => window.location.reload() }}
         icon={
@@ -32,8 +32,8 @@ export function VendorGrid({ vendors, loading, error, onBrowseAll }: VendorGridP
 
   if (loading) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, i) => (
+      <div className="grid grid-cols-1 gap-4 min-[560px]:grid-cols-2 min-[900px]:grid-cols-3 min-[1191px]:grid-cols-4">
+        {Array.from({ length: 8 }).map((_, i) => (
           <VendorCardSkeleton key={i} />
         ))}
       </div>
@@ -43,9 +43,9 @@ export function VendorGrid({ vendors, loading, error, onBrowseAll }: VendorGridP
   if (!vendors || vendors.length === 0) {
     return (
       <EmptyState
-        title="No vendors found"
-        description="Try adjusting your search or check back later."
-        action={onBrowseAll ? { label: 'Clear search', onClick: onBrowseAll } : undefined}
+        title="No stores found"
+        description="Try another name or place, or clear the filters."
+        action={onBrowseAll ? { label: 'Clear filters', onClick: onBrowseAll } : undefined}
         icon={
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-6 w-6">
             <circle cx="11" cy="11" r="8" />
@@ -57,7 +57,7 @@ export function VendorGrid({ vendors, loading, error, onBrowseAll }: VendorGridP
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 min-[560px]:grid-cols-2 min-[900px]:grid-cols-3 min-[1191px]:grid-cols-4">
       {vendors.map((vendor) => (
         <VendorCard key={vendor.id} vendor={vendor} />
       ))}

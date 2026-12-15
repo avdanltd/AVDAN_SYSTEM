@@ -2,7 +2,7 @@
  * app and the website keep the same copy of this so both show the same thing. */
 export const JOURNEY = [
   { label: 'Order placed', states: ['PAID'] },
-  { label: 'Being prepared', states: ['VENDOR_ACCEPTED', 'PREPARING'] },
+  { label: 'Preparing', states: ['VENDOR_ACCEPTED', 'PREPARING'] },
   { label: 'Out for delivery', states: ['OUT_FOR_DELIVERY', 'PICKED_UP'] },
   { label: 'Delivered', states: ['DELIVERED'] },
 ] as const
