@@ -1,12 +1,12 @@
 'use client'
 
 import { useRouter, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 
 import { ROUTES } from '@/config/routes'
 import { useProducts } from '../hooks/use-products'
 import { useCategories } from '@/modules/categories/hooks/use-categories'
+import { Crumbs, PageHead } from '@/components/common/page-head'
 import { ProductGrid } from './product-grid'
 import { ProductFilters, type FilterState } from './product-filters'
 import { ProductPagination } from './product-pagination'
@@ -100,27 +100,20 @@ export function ProductsPage() {
 
   const selectedCategory = categories?.find((c) => c.id === filters.categoryId)
 
+  const title = selectedCategory ? selectedCategory.name : 'All products'
+
   return (
-    <div className="space-y-6">
-      <nav className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Link href={ROUTES.home} className="hover:text-foreground">Home</Link>
-        <span>/</span>
-        <span className="text-foreground font-medium">
-          {selectedCategory ? selectedCategory.name : 'All Products'}
-        </span>
-      </nav>
-
-      <h1 className="text-2xl font-bold tracking-tight text-foreground">
-        {selectedCategory ? selectedCategory.name : 'All Products'}
-      </h1>
-
-      <LocationFilter
-        value={{
-          state: searchParams.get('state') ?? undefined,
-          lga: searchParams.get('lga') ?? undefined,
-          near: searchParams.get('near') ?? undefined,
-        }}
-        onChange={(patch) => setParams(patch as Record<string, string | undefined>)}
+    <div>
+      <Crumbs
+        items={[
+          { label: 'Home', href: ROUTES.home },
+          { label: 'Products', href: selectedCategory ? ROUTES.products : undefined },
+          ...(selectedCategory ? [{ label: selectedCategory.name }] : []),
+        ]}
+      />
+      <PageHead
+        title={title}
+        intro={selectedCategory ? undefined : 'Browse products from independent stores across Nigeria.'}
       />
 
       <ProductFilters
@@ -128,6 +121,16 @@ export function ProductsPage() {
         categories={categories}
         showCategoryFilter
         totalResults={data?.total}
+        location={
+          <LocationFilter
+            value={{
+              state: searchParams.get('state') ?? undefined,
+              lga: searchParams.get('lga') ?? undefined,
+              near: searchParams.get('near') ?? undefined,
+            }}
+            onChange={(patch) => setParams(patch as Record<string, string | undefined>)}
+          />
+        }
         onFilterChange={handleFilterChange}
         onReset={handleReset}
       />
@@ -136,8 +139,8 @@ export function ProductsPage() {
         products={data?.items}
         loading={isLoading}
         error={error}
-        emptyTitle="No products found"
-        emptyDescription="Try adjusting your filters."
+        emptyTitle="No matches here"
+        emptyDescription="Try removing a filter or choosing another category."
       />
 
       <ProductPagination

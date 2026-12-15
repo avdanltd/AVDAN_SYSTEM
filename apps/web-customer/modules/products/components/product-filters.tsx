@@ -1,25 +1,17 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { SlidersHorizontal, X } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import {
-  Badge,
   Button,
-  CategoryIcon,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-  Separator,
-  Switch,
-  Label,
 } from '@avdan/ui'
+
+import { RemovableChip } from '@/components/common/chip'
 import type { Category } from '@/modules/categories/types'
 import { categoryOptions } from '@/modules/categories/lib/nest'
 
@@ -36,301 +28,168 @@ interface ProductFiltersProps {
   categories?: Category[]
   showCategoryFilter?: boolean
   totalResults?: number
+  /** Noun for the count, e.g. "product". */
+  noun?: string
+  /** Location controls (state, LGA, near me), shown inside the panel. */
+  location?: React.ReactNode
   onFilterChange: (patch: Partial<FilterState>) => void
   onReset: () => void
 }
 
 const SORT_OPTIONS = [
-  { value: 'popular',    label: 'Popular' },
-  { value: 'newest',     label: 'Newest' },
-  { value: 'price_asc',  label: 'Price: Low → High' },
-  { value: 'price_desc', label: 'Price: High → Low' },
+  { value: 'popular', label: 'Featured' },
+  { value: 'newest', label: 'Newest' },
+  { value: 'price_asc', label: 'Price low to high' },
+  { value: 'price_desc', label: 'Price high to low' },
 ] as const
 
-function activeFilterCount(f: FilterState, showCategory: boolean): number {
-  let n = 0
-  if (showCategory && f.categoryId) n++
-  if (f.minPrice) n++
-  if (f.maxPrice) n++
-  if (f.availableOnly) n++
-  if (f.sort !== 'popular') n++
-  return n
-}
+const field = 'grid min-w-0 gap-[7px] text-[0.92rem] font-bold'
+const input =
+  'h-11 w-full rounded-xl border border-border bg-background px-3 text-[0.95rem] font-normal text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
-function PriceInputs({
-  min, max,
-  onChange,
-}: { min: string; max: string; onChange: (min: string, max: string) => void }) {
-  return (
-    <div className="flex items-center gap-2">
-      <div className="relative flex-1">
-        <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">₦</span>
-        <input
-          type="number"
-          min={0}
-          placeholder="Min"
-          value={min}
-          onChange={(e) => onChange(e.target.value, max)}
-          className="h-9 w-full rounded-md border border-input bg-background pl-6 pr-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-        />
-      </div>
-      <span className="text-muted-foreground">—</span>
-      <div className="relative flex-1">
-        <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">₦</span>
-        <input
-          type="number"
-          min={0}
-          placeholder="Max"
-          value={max}
-          onChange={(e) => onChange(min, e.target.value)}
-          className="h-9 w-full rounded-md border border-input bg-background pl-6 pr-2 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
-        />
-      </div>
-    </div>
-  )
-}
-
-function FilterPanel({
-  filters, categories, showCategoryFilter, onFilterChange,
-}: Pick<ProductFiltersProps, 'filters' | 'categories' | 'showCategoryFilter' | 'onFilterChange'>) {
-  return (
-    <div className="space-y-5">
-      {/* Sort */}
-      <div className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Sort by</p>
-        <Select value={filters.sort} onValueChange={(v) => onFilterChange({ sort: v })}>
-          <SelectTrigger className="h-9 w-full text-sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {SORT_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {showCategoryFilter && categories && categories.length > 0 && (
-        <>
-          <Separator />
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Category</p>
-            <Select
-              value={filters.categoryId ?? 'all'}
-              onValueChange={(v) => onFilterChange({ categoryId: v === 'all' ? undefined : v })}
-            >
-              <SelectTrigger className="h-9 w-full text-sm">
-                <SelectValue placeholder="All categories" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All categories</SelectItem>
-                {categoryOptions(categories).map(({ cat, label }) => (
-                  <SelectItem key={cat.id} value={cat.id}>
-                    <span className="flex items-center gap-2">
-                      <CategoryIcon name={cat.icon} className="h-3.5 w-3.5" />
-                      {label}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </>
-      )}
-
-      <Separator />
-
-      {/* Price range */}
-      <div className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Price range</p>
-        <PriceInputs
-          min={filters.minPrice}
-          max={filters.maxPrice}
-          onChange={(min, max) => onFilterChange({ minPrice: min, maxPrice: max })}
-        />
-      </div>
-
-      <Separator />
-
-      {/* Availability */}
-      <div className="flex items-center justify-between">
-        <Label htmlFor="available-only" className="text-sm font-medium cursor-pointer">
-          In stock only
-        </Label>
-        <Switch
-          id="available-only"
-          checked={filters.availableOnly}
-          onCheckedChange={(v) => onFilterChange({ availableOnly: v })}
-        />
-      </div>
-    </div>
-  )
+function money(v: string) {
+  return `₦${Number(v).toLocaleString('en-NG')}`
 }
 
 export function ProductFilters({
-  filters, categories, showCategoryFilter = false,
-  totalResults, onFilterChange, onReset,
+  filters,
+  categories,
+  showCategoryFilter = false,
+  totalResults,
+  noun = 'product',
+  location,
+  onFilterChange,
+  onReset,
 }: ProductFiltersProps) {
-  const [sheetOpen, setSheetOpen] = useState(false)
-  // Categories arrive via a client-only TanStack Query fetch. On a fast (e.g. local)
-  // connection it can resolve before hydration finishes, so the category <Select>
-  // would render on the client's first pass but not the server's — a hydration
-  // mismatch. Gating on `mounted` keeps the first client render identical to SSR.
+  // Categories arrive from a client-only fetch; gating on mount keeps the first client render
+  // identical to the server's, which avoids a hydration mismatch.
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
-  const availableCategories = mounted ? categories : undefined
-  const count = activeFilterCount(filters, showCategoryFilter)
-  const selectedCategory = showCategoryFilter
-    ? availableCategories?.find((c) => c.id === filters.categoryId)
-    : undefined
+  const cats = mounted ? categories : undefined
 
-  function applyAndClose(patch: Partial<FilterState>) {
-    onFilterChange(patch)
-    setSheetOpen(false)
+  const [open, setOpen] = useState(false)
+  const [min, setMin] = useState(filters.minPrice)
+  const [max, setMax] = useState(filters.maxPrice)
+  useEffect(() => setMin(filters.minPrice), [filters.minPrice])
+  useEffect(() => setMax(filters.maxPrice), [filters.maxPrice])
+
+  const selectedCategory = showCategoryFilter ? cats?.find((c) => c.id === filters.categoryId) : undefined
+  const chosen: { key: string; label: string; remove: () => void }[] = []
+  if (selectedCategory) chosen.push({ key: 'cat', label: selectedCategory.name, remove: () => onFilterChange({ categoryId: undefined }) })
+  if (filters.minPrice) chosen.push({ key: 'min', label: `From ${money(filters.minPrice)}`, remove: () => onFilterChange({ minPrice: '' }) })
+  if (filters.maxPrice) chosen.push({ key: 'max', label: `Up to ${money(filters.maxPrice)}`, remove: () => onFilterChange({ maxPrice: '' }) })
+  if (filters.availableOnly) chosen.push({ key: 'stock', label: 'In stock only', remove: () => onFilterChange({ availableOnly: false }) })
+
+  function apply(e: React.FormEvent) {
+    e.preventDefault()
+    onFilterChange({ minPrice: min, maxPrice: max })
+    setOpen(false)
   }
 
   return (
-    <div className="space-y-3">
-      {/* ── Toolbar row ── */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Mobile: filter button → bottom sheet */}
-        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <SheetTrigger asChild>
-            <Button variant="outline" size="sm" className="relative gap-2 sm:hidden">
-              <SlidersHorizontal className="h-4 w-4" />
-              Filters
-              {count > 0 && (
-                <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
-                  {count}
-                </span>
-              )}
-            </Button>
-          </SheetTrigger>
-          <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl px-5 pb-8 pt-4">
-            <SheetHeader className="mb-4 flex-row items-center justify-between">
-              <SheetTitle className="text-base">Filters</SheetTitle>
-              {count > 0 && (
-                <Button variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={onReset}>
-                  Reset all
-                </Button>
-              )}
-            </SheetHeader>
-            <FilterPanel
-              filters={filters}
-              categories={availableCategories}
-              showCategoryFilter={showCategoryFilter}
-              onFilterChange={(patch) => applyAndClose(patch)}
+    <div>
+      {/* Filter panel: always visible on large screens, opened by the Filters button below that. */}
+      <form
+        onSubmit={apply}
+        className={`my-6 rounded-2xl bg-secondary p-5 lg:block ${open ? 'block' : 'hidden'}`}
+        aria-label="Filter products"
+      >
+        <div className="grid grid-cols-2 items-end gap-3.5 lg:grid-cols-[1.4fr_.8fr_.8fr_auto_auto_auto]">
+          {showCategoryFilter && cats && cats.length > 0 && (
+            <label className={`${field} col-span-2 lg:col-span-1`}>
+              Category
+              <Select
+                value={filters.categoryId ?? 'all'}
+                onValueChange={(v) => onFilterChange({ categoryId: v === 'all' ? undefined : v })}
+              >
+                <SelectTrigger className="h-11 rounded-xl bg-background font-normal">
+                  <SelectValue placeholder="All categories" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All categories</SelectItem>
+                  {categoryOptions(cats).map(({ cat, label }) => (
+                    <SelectItem key={cat.id} value={cat.id}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+          )}
+          <label className={field}>
+            Min price (₦)
+            <input className={input} type="number" min={0} inputMode="numeric" placeholder="0" value={min} onChange={(e) => setMin(e.target.value)} />
+          </label>
+          <label className={field}>
+            Max price (₦)
+            <input className={input} type="number" min={0} inputMode="numeric" placeholder="Any" value={max} onChange={(e) => setMax(e.target.value)} />
+          </label>
+          <label className="col-span-2 flex min-h-11 cursor-pointer items-center gap-2.5 text-[0.92rem] font-bold lg:col-span-1">
+            <input
+              type="checkbox"
+              className="h-[18px] w-[18px] accent-[hsl(var(--primary))]"
+              checked={filters.availableOnly}
+              onChange={(e) => onFilterChange({ availableOnly: e.target.checked })}
             />
-            <div className="mt-6">
-              <Button className="w-full" onClick={() => setSheetOpen(false)}>
-                {totalResults !== undefined ? `Show ${totalResults} results` : 'Apply'}
-              </Button>
-            </div>
-          </SheetContent>
-        </Sheet>
+            In stock only
+          </label>
+          <button type="button" onClick={onReset} className="min-h-11 justify-self-start text-[0.9375rem] font-bold text-info hover:underline hover:underline-offset-4">
+            Reset
+          </button>
+          <Button type="submit" className="h-11 rounded-xl px-6 font-bold">
+            Apply filters
+          </Button>
+        </div>
+        {location && <div className="mt-4 border-t border-border pt-4">{location}</div>}
+      </form>
 
-        {/* Desktop: inline controls */}
-        <div className="hidden sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+      {/* Toolbar: Filters button (below lg), count, sort. */}
+      <div className="mb-5 flex flex-wrap items-center gap-x-2.5 gap-y-2.5 max-lg:mt-5">
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-background px-3.5 text-[0.88rem] font-bold hover:border-info hover:text-info lg:hidden"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden />
+          Filters
+          {chosen.length > 0 && (
+            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[0.7rem] text-primary-foreground">
+              {chosen.length}
+            </span>
+          )}
+        </button>
+        <b className="text-[0.95rem]" aria-live="polite">
+          {totalResults === undefined ? '' : `${totalResults.toLocaleString()} ${noun}${totalResults === 1 ? '' : 's'}`}
+        </b>
+        <label className="ml-auto flex items-center gap-3 whitespace-nowrap text-[0.92rem] font-bold">
+          <span className="max-sm:sr-only">Sort by</span>
           <Select value={filters.sort} onValueChange={(v) => onFilterChange({ sort: v })}>
-            <SelectTrigger className="h-9 w-40 text-sm">
+            <SelectTrigger className="h-11 min-w-[9.5rem] rounded-xl bg-background font-normal max-sm:min-w-0">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent align="end">
               {SORT_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
-
-          {showCategoryFilter && availableCategories && availableCategories.length > 0 && (
-            <Select
-              value={filters.categoryId ?? 'all'}
-              onValueChange={(v) => onFilterChange({ categoryId: v === 'all' ? undefined : v })}
-            >
-              <SelectTrigger className="h-9 w-44 text-sm">
-                <SelectValue placeholder="All categories" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All categories</SelectItem>
-                {categoryOptions(availableCategories).map(({ cat, label }) => (
-                  <SelectItem key={cat.id} value={cat.id}>
-                    <span className="flex items-center gap-2">
-                      <CategoryIcon name={cat.icon} className="h-3.5 w-3.5" />
-                      {label}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-
-          <PriceInputs
-            min={filters.minPrice}
-            max={filters.maxPrice}
-            onChange={(min, max) => onFilterChange({ minPrice: min, maxPrice: max })}
-          />
-
-          <div className="flex items-center gap-1.5">
-            <Switch
-              id="avail-desktop"
-              checked={filters.availableOnly}
-              onCheckedChange={(v) => onFilterChange({ availableOnly: v })}
-            />
-            <Label htmlFor="avail-desktop" className="cursor-pointer text-sm text-muted-foreground">
-              In stock
-            </Label>
-          </div>
-
-          {count > 0 && (
-            <Button variant="ghost" size="sm" className="gap-1 text-xs text-muted-foreground" onClick={onReset}>
-              <X className="h-3.5 w-3.5" />
-              Reset
-            </Button>
-          )}
-        </div>
-
-        {totalResults !== undefined && (
-          <span className="ml-auto text-sm text-muted-foreground">
-            {totalResults} result{totalResults === 1 ? '' : 's'}
-          </span>
-        )}
+        </label>
       </div>
 
-      {/* Active filter chips */}
-      {count > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          {filters.sort !== 'popular' && (
-            <FilterChip label={SORT_OPTIONS.find((o) => o.value === filters.sort)?.label ?? filters.sort} onRemove={() => onFilterChange({ sort: 'popular' })} />
-          )}
-          {showCategoryFilter && selectedCategory && (
-            <FilterChip label={selectedCategory.name} onRemove={() => onFilterChange({ categoryId: undefined })} />
-          )}
-          {filters.minPrice && (
-            <FilterChip label={`Min ₦${filters.minPrice}`} onRemove={() => onFilterChange({ minPrice: '' })} />
-          )}
-          {filters.maxPrice && (
-            <FilterChip label={`Max ₦${filters.maxPrice}`} onRemove={() => onFilterChange({ maxPrice: '' })} />
-          )}
-          {filters.availableOnly && (
-            <FilterChip label="In stock only" onRemove={() => onFilterChange({ availableOnly: false })} />
-          )}
+      {chosen.length > 0 && (
+        <div className="mb-6 flex flex-wrap items-center gap-2">
+          {chosen.map((c) => (
+            <RemovableChip key={c.key} label={c.label} onRemove={c.remove} />
+          ))}
+          <button type="button" onClick={onReset} className="min-h-11 px-2 text-[0.9375rem] font-bold text-info hover:underline hover:underline-offset-4">
+            Clear all
+          </button>
         </div>
       )}
     </div>
   )
 }
 
-function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return (
-    <Badge variant="secondary" className="gap-1.5 pr-1.5 text-xs">
-      {label}
-      <button
-        onClick={onRemove}
-        className="rounded-full p-0.5 hover:bg-secondary-foreground/10"
-        aria-label={`Remove ${label} filter`}
-      >
-        <X className="h-3 w-3" />
-      </button>
-    </Badge>
-  )
-}
