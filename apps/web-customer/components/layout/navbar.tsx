@@ -32,11 +32,11 @@ import {
   SheetTrigger,
   cn,
   CategoryIcon,
-  Logo,
   ThemeToggle,
   SignOutDialog,
 } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
+import { Brand } from './brand'
 import { useSession } from '@/modules/auth/hooks/use-session'
 import { NotificationBell } from '@/modules/notifications/components/notification-bell'
 import { DeliveryCodeBadge } from '@/modules/orders/components/delivery-code-badge'
@@ -209,7 +209,7 @@ function MobileNav({ isAuthenticated, user, onNav, onLogout, isPending }: Mobile
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center justify-between border-b border-border px-4">
         <Link href={ROUTES.home} onClick={onNav}>
-          <Logo size="sm" />
+          <Brand />
         </Link>
         <ThemeToggle />
       </div>
@@ -360,7 +360,7 @@ export function Navbar() {
   return (
     <>
       <header className="relative z-40 w-full border-b border-border bg-background">
-        <div className="mx-auto w-[min(calc(100%-8.9%),1376px)]">
+        <div className="avdan-wrap">
           <div className="grid grid-cols-[36px_auto_1fr] items-center gap-x-2 gap-y-1 py-2 pb-3 md:flex md:min-h-[76px] md:gap-5 md:py-0 lg:min-h-[84px] lg:gap-[clamp(26px,4vw,66px)]">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
@@ -383,7 +383,7 @@ export function Navbar() {
             </Sheet>
 
             <Link href={ROUTES.home} className="inline-flex min-h-11 shrink-0 items-center" aria-label="AVDAN home">
-              <Logo size="md" className="h-9 lg:h-11" />
+              <Brand />
             </Link>
 
             <div className="order-last col-span-3 flex md:order-none md:flex-1">
@@ -391,7 +391,7 @@ export function Navbar() {
             </div>
 
             <div className="col-start-3 row-start-1 flex items-center justify-self-end md:gap-1 lg:gap-2">
-              <ThemeToggle className="h-11 w-11" />
+              <ThemeToggle className="h-11 w-11 rounded-full bg-secondary" />
               <span className="mx-1 hidden h-6 w-px bg-border lg:block" />
 
               {isAuthenticated ? (
@@ -497,7 +497,7 @@ export function Navbar() {
 
         {/* Second row: desktop navigation */}
         <div className="hidden border-t border-border lg:block">
-          <nav aria-label="Marketplace" className="mx-auto flex w-[min(calc(100%-8.9%),1376px)] items-center gap-1 py-1">
+          <nav aria-label="Marketplace" className="avdan-wrap flex items-center gap-1 py-1">
             <CategoryMegaMenu />
             <span className="mx-2 h-6 w-px bg-border" />
             {NAV_LINKS.map((l) => (

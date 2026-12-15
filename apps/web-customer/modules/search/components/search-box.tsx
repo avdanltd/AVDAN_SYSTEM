@@ -8,6 +8,7 @@ import { Clock, Search, Store } from 'lucide-react'
 import { cn } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useSearch } from '../hooks/use-search'
+import { usePopularSearches } from '../hooks/use-popular-searches'
 
 const RECENT_KEY = 'avdan_recent_searches'
 const MAX_RECENT = 5
@@ -53,6 +54,7 @@ export function SearchBox({ className }: { className?: string }) {
   const products = (data?.products ?? []).slice(0, 4)
   const vendors = (data?.vendors ?? []).slice(0, 3)
   const typed = term.length >= 2
+  const popular = usePopularSearches()
 
   useEffect(() => {
     function onDown(e: MouseEvent) {
@@ -114,7 +116,7 @@ export function SearchBox({ className }: { className?: string }) {
         aria-controls="search-suggestions"
         aria-expanded={open}
         autoComplete="off"
-        className="h-full min-w-0 flex-1 bg-transparent px-3.5 text-[0.96rem] text-foreground outline-none placeholder:text-muted-foreground"
+        className="h-full min-w-0 flex-1 bg-transparent px-3.5 text-[0.96rem] text-foreground outline-none focus-visible:outline-none placeholder:text-muted-foreground"
       />
       <button
         type="submit"
@@ -124,22 +126,39 @@ export function SearchBox({ className }: { className?: string }) {
         <Search className="h-5 w-5" />
       </button>
 
-      {open && (typed || recent.length > 0) && (
+      {open && (typed || recent.length > 0 || popular.length > 0) && (
         <div
           id="search-suggestions"
-          className="absolute left-0 top-[calc(100%+8px)] z-50 flex max-h-[min(70dvh,640px)] w-full flex-col overflow-auto rounded-2xl border border-border bg-background p-2.5 shadow-modal"
+          className="absolute left-0 top-[calc(100%+8px)] z-50 flex max-h-[min(70dvh,640px)] w-full flex-col overflow-auto rounded-2xl border border-border bg-background p-2.5 shadow-[var(--shadow-modal)]"
         >
           {!typed && (
             <>
-              <p className="px-2.5 py-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                Recent searches
-              </p>
-              {recent.map((r) => (
-                <button key={r} type="button" onClick={() => go(r)} className={rowClass}>
-                  <Clock className="h-[18px] w-[18px] text-muted-foreground" />
-                  {r}
-                </button>
-              ))}
+              {recent.length > 0 && (
+                <>
+                  <p className="px-2.5 py-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                    Recent searches
+                  </p>
+                  {recent.map((r) => (
+                    <button key={r} type="button" onClick={() => go(r)} className={rowClass}>
+                      <Clock className="h-[18px] w-[18px] text-muted-foreground" />
+                      {r}
+                    </button>
+                  ))}
+                </>
+              )}
+              {popular.length > 0 && (
+                <>
+                  <p className="px-2.5 py-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                    Popular searches
+                  </p>
+                  {popular.map((r) => (
+                    <button key={r} type="button" onClick={() => go(r)} className={rowClass}>
+                      <Search className="h-[18px] w-[18px] text-muted-foreground" />
+                      {r}
+                    </button>
+                  ))}
+                </>
+              )}
             </>
           )}
 

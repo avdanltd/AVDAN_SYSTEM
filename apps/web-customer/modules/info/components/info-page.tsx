@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Mail, Phone } from 'lucide-react'
+import { ChevronRight, Mail, Phone } from 'lucide-react'
 import { CONTACT_EMAILS } from '@avdan/types'
 
 import { ROUTES } from '@/config/routes'
@@ -20,18 +20,23 @@ interface InfoPageProps {
 /** Shared layout for the Help Centre and Delivery information pages (Handoff 03, section 24). */
 export function InfoPage({ title, intro, faqs }: InfoPageProps) {
   return (
-    <div className="mx-auto w-full max-w-5xl">
-      <h1 className="text-[clamp(1.75rem,3vw,2.5rem)] font-bold tracking-tight text-foreground">{title}</h1>
-      <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_320px]">
+    <div>
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Link href={ROUTES.home} className="hover:text-info">Home</Link>
+        <ChevronRight className="h-3.5 w-3.5" />
+        <span className="text-foreground">{title}</span>
+      </nav>
+      <h1 className="mt-7 text-[clamp(2rem,3.4vw,2.75rem)] font-bold leading-tight tracking-tight text-foreground">
+        {title}
+      </h1>
+      <div className="mt-7 grid items-start gap-8 lg:grid-cols-[1.65fr_1fr]">
         <div className="space-y-4">
-          <p className="text-lg text-muted-foreground">{intro}</p>
-          <div className="space-y-3">
+          <h2 className="text-[1.25rem] font-bold leading-snug text-foreground">{intro}</h2>
+          <div className="space-y-4">
             {faqs.map((f) => (
-              <details key={f.question} className="group rounded-2xl border border-border p-4 open:bg-secondary">
-                <summary className="cursor-pointer list-none text-base font-bold text-foreground marker:hidden">
-                  {f.question}
-                </summary>
-                <p className="mt-2 text-muted-foreground">{f.answer}</p>
+              <details key={f.question} className="rounded-[20px] border border-border px-6 py-6 open:bg-secondary">
+                <summary className="cursor-pointer text-base font-bold text-foreground">{f.question}</summary>
+                <p className="mt-3 text-muted-foreground">{f.answer}</p>
               </details>
             ))}
           </div>
@@ -40,8 +45,8 @@ export function InfoPage({ title, intro, faqs }: InfoPageProps) {
           </Link>
         </div>
 
-        <aside className="h-fit space-y-3 rounded-2xl border border-border p-5">
-          <h2 className="text-xl font-bold text-foreground">Customer care</h2>
+        <aside className="space-y-4 rounded-[20px] border border-border p-7">
+          <h2 className="text-[1.25rem] font-bold text-foreground">Customer care</h2>
           <a
             href={`mailto:${CONTACT_EMAILS.customer}`}
             className="flex min-h-11 items-center gap-2 font-bold text-info hover:underline"
@@ -56,7 +61,7 @@ export function InfoPage({ title, intro, faqs }: InfoPageProps) {
           </a>
           <Link
             href={ROUTES.products}
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-[11px] border border-border font-bold text-foreground transition-colors hover:bg-accent"
+            className="inline-flex min-h-[46px] items-center justify-center rounded-[11px] border border-border px-5 font-bold text-foreground transition-colors hover:bg-accent"
           >
             Browse products
           </Link>
