@@ -3,6 +3,7 @@
 @import "../../../packages/ui/src/tokens/tokens.css";
 @import "./redesign-tokens.css";
 @import "./home-design.css";
+@import "./product-card.css";
 
 * {
   box-sizing: border-box;

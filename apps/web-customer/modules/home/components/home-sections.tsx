@@ -33,7 +33,7 @@ function ProductRow({
   icon,
   products,
   loading,
-  badge,
+  large,
 }: {
   id: string
   title: string
@@ -41,17 +41,17 @@ function ProductRow({
   icon?: React.ReactNode
   products: ProductListing[] | undefined
   loading: boolean
-  badge?: string
+  large?: boolean
 }) {
   // A section with nothing to show is left out, rather than shown empty.
   if (!loading && (!products || products.length === 0)) return null
   return (
     <section id={id} className="section">
       <Heading title={title} href={href} icon={icon} />
-      <div className="items">
+      <div className={`items${large ? ' deals' : ''}`}>
         {loading
-          ? Array.from({ length: 5 }).map((_, i) => <ProductCardSkeleton key={i} />)
-          : products!.map((p) => <ProductCard key={p.id} product={p} badgeLabel={badge} />)}
+          ? Array.from({ length: large ? 2 : 5 }).map((_, i) => <ProductCardSkeleton key={i} />)
+          : products!.map((p) => <ProductCard key={p.id} product={p} large={large} />)}
       </div>
     </section>
   )
@@ -64,7 +64,7 @@ export function ProductSections() {
   const popular = useProducts({ sort: 'popular', limit: 30 })
   const fresh = useProducts({ sort: 'newest', limit: 5 })
   // Today's deals: products the platform has discounted. The section hides itself when there are none.
-  const deals = popular.data?.items.filter(hasDiscount).slice(0, 5)
+  const deals = popular.data?.items.filter(hasDiscount).slice(0, 2)
   const best = popular.data?.items.slice(0, 5)
 
   return (
@@ -76,6 +76,7 @@ export function ProductSections() {
         icon={<Zap size={25} style={{ color: '#ffac1c' }} />}
         products={deals}
         loading={popular.isLoading}
+        large
       />
       <ProductRow id="best" title="Best sellers" href={`${ROUTES.products}?sort=popular`} products={best} loading={popular.isLoading} />
       <ProductRow id="new" title="New arrivals" href={`${ROUTES.products}?sort=newest`} products={fresh.data?.items} loading={fresh.isLoading} />
