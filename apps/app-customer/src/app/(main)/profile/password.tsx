@@ -1,5 +1,5 @@
-import { ChangePasswordScreen } from '@avdan/mobile'
+import { ChangePassword } from '@/modules/shop/components/change-password'
 
 export default function ChangePasswordRoute() {
-  return <ChangePasswordScreen />
+  return <ChangePassword />
 }

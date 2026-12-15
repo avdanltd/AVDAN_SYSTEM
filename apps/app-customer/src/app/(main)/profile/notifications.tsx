@@ -1,5 +1,5 @@
-import { NotificationsScreen } from '@avdan/mobile'
+import { NotificationsInbox } from '@/modules/shop/components/notifications-inbox'
 
 export default function NotificationsRoute() {
-  return <NotificationsScreen />
+  return <NotificationsInbox />
 }

@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Modal, StyleSheet, Text, View } from 'react-native'
+import { View } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import * as SecureStore from 'expo-secure-store'
-import { Star } from 'lucide-react-native'
-import { Button, fonts, radius, spacing, useTheme } from '@avdan/mobile'
+import { Btn, Icon, LinkBtn, Sheet, Txt, useDesign } from '@avdan/mobile'
 
 import { usePendingReviews } from '../hooks/use-shop'
 
 const SNOOZE_KEY = 'avdan_review_snooze'
-const SNOOZE_MS = 24 * 60 * 60 * 1000 // "Remind me later" -> ask again tomorrow
+const SNOOZE_MS = 24 * 60 * 60 * 1000 // "Maybe later" -> ask again tomorrow
 
 type Snoozes = Record<string, number>
 
@@ -22,58 +21,54 @@ async function readSnoozes(): Promise<Snoozes> {
 
 /**
  * Once an order is delivered (the delivery-code pop-up is gone), asks the customer to review the
- * experience. "Review now" opens the order's review form; "Remind me later" hides it for a day.
+ * experience. "Write a review" opens the order's review screen; "Maybe later" hides it for a day.
  * Once reviewed, the API stops listing the order.
  */
 export function ReviewPromptPopup() {
-  const { colors } = useTheme()
+  const { t } = useDesign()
   const router = useRouter()
   const { data } = usePendingReviews()
   const [snoozes, setSnoozes] = useState<Snoozes | null>(null)
+  // Clock for "is this snooze over?", read once and refreshed on each snooze, never during render.
+  const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
     void readSnoozes().then(setSnoozes)
   }, [])
 
   if (snoozes === null) return null // wait until we know what was snoozed, so nothing flashes
-  const next = (data ?? []).find((p) => (snoozes[p.order_id] ?? 0) < Date.now())
+  const next = (data ?? []).find((p) => (snoozes[p.order_id] ?? 0) < now)
   if (!next) return null
 
   const snooze = (orderId: string) => {
-    const updated = { ...snoozes, [orderId]: Date.now() + SNOOZE_MS }
+    const at = Date.now()
+    const updated = { ...snoozes, [orderId]: at + SNOOZE_MS }
     setSnoozes(updated)
+    setNow(at)
     SecureStore.setItemAsync(SNOOZE_KEY, JSON.stringify(updated)).catch(() => undefined)
   }
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={() => snooze(next.order_id)}>
-      <View style={styles.backdrop}>
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={[styles.icon, { backgroundColor: colors.primaryMuted }]}>
-            <Star size={24} color={colors.primary} />
-          </View>
-          <Text style={[styles.title, { color: colors.foreground }]}>Your order has been delivered</Text>
-          <Text style={[styles.body, { color: colors.mutedForeground }]}>
-            Review this experience{next.vendor_name ? ` with ${next.vendor_name}` : ''}. It helps us serve you better.
-          </Text>
-          <Button
-            label="Review now"
-            onPress={() => {
-              snooze(next.order_id)
-              router.push(`/orders/${next.order_id}` as Href)
-            }}
-          />
-          <Button label="Remind me later" variant="ghost" onPress={() => snooze(next.order_id)} />
+    <Sheet visible title="How was your order?" onClose={() => snooze(next.order_id)}>
+      <View style={{ alignItems: 'center', gap: 10 }}>
+        <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: t.faint }}>
+          <Icon name="star" size={24} color={t.blue} />
         </View>
+        <Txt bold style={{ textAlign: 'center' }}>Your order has been delivered</Txt>
+        <Txt color="muted" style={{ textAlign: 'center' }}>
+          Review this experience{next.vendor_name ? ` with ${next.vendor_name}` : ''}. It helps us serve you better.
+        </Txt>
       </View>
-    </Modal>
+      <Btn
+        label="Write a review"
+        onPress={() => {
+          snooze(next.order_id)
+          router.push(`/orders/${next.order_id}/review` as Href)
+        }}
+      />
+      <View style={{ alignItems: 'center' }}>
+        <LinkBtn label="Maybe later" size={15} onPress={() => snooze(next.order_id)} />
+      </View>
+    </Sheet>
   )
 }
-
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: spacing.xl },
-  card: { borderRadius: radius.xl, borderWidth: 1, padding: spacing.xl, gap: spacing.md, alignItems: 'stretch' },
-  icon: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
-  title: { fontFamily: fonts.sansSemiBold, fontSize: 17, textAlign: 'center' },
-  body: { fontFamily: fonts.sans, fontSize: 14, lineHeight: 20, textAlign: 'center' },
-})

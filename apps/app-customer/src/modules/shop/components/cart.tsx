@@ -1,209 +1,213 @@
-import { useMemo } from 'react'
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useMemo, useState } from 'react'
+import { Image, ScrollView, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { ImageOff, Minus, Plus, ShoppingCart, Store, Trash2 } from 'lucide-react-native'
 import {
-  Button,
-  Card,
-  EmptyState,
-  fonts,
+  ActionBar,
+  BigTitle,
+  Box,
+  Btn,
+  Divider,
+  EmptyBlock,
+  Icon,
+  LinkBtn,
+  Money,
+  Notice,
+  Sheet,
+  Stepper,
+  Txt,
   formatKobo,
-  radius,
-  spacing,
-  useTheme,
+  useDesign,
 } from '@avdan/mobile'
 
-import { cartTotal, groupByVendor, lineKey, roomFor, useCartStore } from '../store/cart.store'
+import { cartProblems, checkLine, type LineCheck } from '../lib/cart-check'
+import { useGuestGate } from '../hooks/use-guest-gate'
+import { useProductsByIds } from '../hooks/use-checkout'
+import { cartCount, cartTotal, groupByVendor, lineKey, roomFor, useCartStore } from '../store/cart.store'
 import type { CartLine } from '../types'
 
-function Line({ line }: { line: CartLine }) {
-  const { colors } = useTheme()
+const EDGE = 18
+
+function optionsText(line: CartLine): string {
+  return [line.size, line.color].filter(Boolean).join(' · ')
+}
+
+function LineRow({ line, check, onRemove }: { line: CartLine; check: LineCheck; onRemove: () => void }) {
+  const { t } = useDesign()
   const setQuantity = useCartStore((s) => s.setQuantity)
-  const remove = useCartStore((s) => s.remove)
   const room = useCartStore((s) => roomFor(s.lines, line))
-  const atMax = line.quantity >= room
-
+  const max = Math.min(room, check.available ?? room)
+  const tooMany = check.available !== null && line.quantity > check.available
+  const priceChanged = check.freshPriceKobo !== null && check.freshPriceKobo !== line.priceKobo
+  const opts = optionsText(line)
   return (
-    <View style={styles.line}>
-      {line.imageUrl ? (
-        <Image source={{ uri: line.imageUrl }} resizeMethod="resize" style={styles.thumb} />
-      ) : (
-        <View style={[styles.thumb, styles.thumbEmpty, { backgroundColor: colors.muted }]}>
-          <ImageOff size={16} color={colors.subtleForeground} />
+    <View style={{ gap: 10 }}>
+      <View style={styles.lineTop}>
+        <View style={[styles.thumb, { backgroundColor: t.soft }]}>
+          {line.imageUrl ? (
+            <Image source={{ uri: line.imageUrl }} resizeMethod="resize" resizeMode="cover" style={StyleSheet.absoluteFill} />
+          ) : (
+            <Icon name="box" size={22} color={t.muted} />
+          )}
         </View>
-      )}
-
-      <View style={styles.lineBody}>
-        <Text style={[styles.lineName, { color: colors.foreground }]} numberOfLines={2}>
-          {line.name}
-          {line.size || line.color ? ` (${[line.size, line.color].filter(Boolean).join(', ')})` : ''}
-        </Text>
-        <Text style={[styles.linePrice, { color: colors.foreground }]}>
-          {formatKobo(line.priceKobo * line.quantity)}
-        </Text>
-        {atMax ? (
-          <Text style={[styles.maxNote, { color: colors.warning }]}>
-            Only {line.stockQty} in stock
-          </Text>
-        ) : null}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Txt bold numberOfLines={2} style={{ letterSpacing: -0.3 }}>{line.name}</Txt>
+          {opts ? <Txt variant="caption" color="muted">{opts}</Txt> : null}
+          <Money label={formatKobo(line.priceKobo * line.quantity)} size={16} />
+          {line.quantity > 1 ? <Txt variant="caption" color="muted">{`${formatKobo(line.priceKobo)} each`}</Txt> : null}
+        </View>
       </View>
-
+      {check.gone ? (
+        <Txt variant="small" color="red" bold>No longer available. Remove it to continue.</Txt>
+      ) : tooMany ? (
+        <Txt variant="small" color="red" bold>
+          {check.available === 0 ? 'Sold out. Remove it to continue.' : `Only ${check.available} available. Reduce the quantity.`}
+        </Txt>
+      ) : null}
+      {priceChanged && check.freshPriceKobo !== null ? (
+        <Txt variant="small" color="warn" bold>{`The price is now ${formatKobo(check.freshPriceKobo)}. Your total is confirmed at checkout.`}</Txt>
+      ) : null}
       <View style={styles.lineActions}>
-        <View style={[styles.stepper, { borderColor: colors.border }]}>
-          <Pressable
-            onPress={() => setQuantity(lineKey(line), line.quantity - 1)}
-            hitSlop={6}
-            accessibilityLabel="Decrease quantity"
-            style={styles.stepBtn}
-          >
-            <Minus size={14} color={colors.foreground} />
-          </Pressable>
-          <Text style={[styles.qty, { color: colors.foreground }]}>{line.quantity}</Text>
-          <Pressable
-            onPress={() => setQuantity(lineKey(line), line.quantity + 1)}
-            hitSlop={6}
-            disabled={atMax}
-            accessibilityLabel="Increase quantity"
-            style={styles.stepBtn}
-          >
-            <Plus size={14} color={atMax ? colors.subtleForeground : colors.foreground} />
-          </Pressable>
-        </View>
-        <Pressable
-          onPress={() => remove(lineKey(line))}
-          hitSlop={8}
-          accessibilityLabel={`Remove ${line.name}`}
-        >
-          <Trash2 size={16} color={colors.destructive} />
-        </Pressable>
+        <Btn small variant="secondary" icon="trash" label="Remove" onPress={onRemove} />
+        <Stepper
+          item={line.name}
+          value={line.quantity}
+          max={Math.max(max, line.quantity)}
+          onChange={(n) => setQuantity(lineKey(line), n)}
+        />
       </View>
     </View>
   )
 }
 
 export function Cart() {
-  const { colors } = useTheme()
+  const { t } = useDesign()
   const router = useRouter()
+  const gate = useGuestGate()
   const lines = useCartStore((s) => s.lines)
+  const remove = useCartStore((s) => s.remove)
+  const [removing, setRemoving] = useState<CartLine | null>(null)
 
   const groups = useMemo(() => groupByVendor(lines), [lines])
   const total = useMemo(() => cartTotal(lines), [lines])
+  const count = cartCount(lines)
+
+  const productIds = useMemo(() => [...new Set(lines.map((l) => l.productId))], [lines])
+  const { data: freshData } = useProductsByIds(productIds)
+  const fresh = useMemo(() => (freshData ? new Map(freshData.items.map((p) => [p.id, p])) : null), [freshData])
+
+  const problems = useMemo(() => cartProblems(groups, fresh), [groups, fresh])
+
+  const goCheckout = () =>
+    gate(
+      { title: 'Sign in to check out', text: 'Your cart is saved. Sign in or create an account to pay and track your orders.' },
+      () => router.push('/checkout'),
+    )
 
   if (lines.length === 0) {
     return (
-      <View style={styles.centered}>
-        <EmptyState
-          icon={<ShoppingCart size={30} color={colors.subtleForeground} />}
-          title="Your cart is empty"
-          description="Browse products and add something you like."
-          action={<Button label="Start shopping" onPress={() => router.push('/')} fullWidth={false} />}
-        />
+      <View style={[styles.flex, { backgroundColor: t.bg }]}>
+        <BigTitle title="Your cart" />
+        <View style={styles.centered}>
+          <EmptyBlock
+            icon="cart"
+            title="Your cart is empty"
+            text="Discover products from local stores."
+            action="Start shopping"
+            onAction={() => router.navigate('/')}
+          />
+        </View>
       </View>
     )
   }
 
   return (
-    <View style={styles.flex}>
-      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        {/* One card per vendor. POST /orders takes a single vendor_id, so a basket spanning
-            sellers is genuinely several orders — shown plainly rather than discovered at checkout. */}
+    <View style={[styles.flex, { backgroundColor: t.bg }]}>
+      <BigTitle title="Your cart" right={<Txt color="muted" variant="small">{`${count} item${count === 1 ? '' : 's'}`}</Txt>} />
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {problems.length > 0 ? (
+          <Notice tone="danger" icon="info">{problems.join(' ')}</Notice>
+        ) : null}
+
         {groups.map((g) => (
-          <Card key={g.vendorId} style={styles.group}>
-            <View style={styles.groupHead}>
-              <View style={[styles.storeIcon, { backgroundColor: colors.primaryMuted }]}>
-                <Store size={14} color={colors.primary} />
+          <Box key={g.vendorId} style={{ gap: 12 }}>
+            <View style={styles.storeHead}>
+              <Icon name="store" size={18} color={t.ink} />
+              <Txt bold variant="small" numberOfLines={1} style={{ flex: 1 }}>{g.vendorName}</Txt>
+              <Txt variant="small" color="muted">{formatKobo(g.subtotalKobo)}</Txt>
+            </View>
+            <Divider />
+            {g.lines.map((l, i) => (
+              <View key={lineKey(l)} style={{ gap: 12 }}>
+                {i > 0 ? <Divider /> : null}
+                <LineRow line={l} check={checkLine(l, fresh)} onRemove={() => setRemoving(l)} />
               </View>
-              <Text style={[styles.groupName, { color: colors.foreground }]} numberOfLines={1}>
-                {g.vendorName}
-              </Text>
-            </View>
-
-            {g.lines.map((l) => (
-              <Line key={lineKey(l)} line={l} />
             ))}
-
-            <View style={[styles.groupFoot, { borderTopColor: colors.border }]}>
-              <Text style={[styles.groupSubLabel, { color: colors.mutedForeground }]}>
-                Subtotal
-              </Text>
-              <Text style={[styles.groupSub, { color: colors.foreground }]}>
-                {formatKobo(g.subtotalKobo)}
-              </Text>
-            </View>
-          </Card>
+          </Box>
         ))}
 
         {groups.length > 1 ? (
-          <Text style={[styles.splitNote, { color: colors.mutedForeground }]}>
-            Items from {groups.length} sellers are checked out and paid for separately, so each one
-            can be delivered on its own schedule.
-          </Text>
+          <Notice icon="truck" tone="info">{`${groups.length} stores, one payment. Each store delivers separately.`}</Notice>
         ) : null}
-        <Text style={[styles.splitNote, { color: colors.mutedForeground }]}>
-          Delivery fee is calculated at checkout, once your address is known.
-        </Text>
+        <Notice icon="truck">Delivery is calculated for each store when you choose an address.</Notice>
       </ScrollView>
 
-      <View
-        style={[styles.bar, { backgroundColor: colors.background, borderTopColor: colors.border }]}
-      >
-        <View style={styles.barTotals}>
-          <Text style={[styles.barLabel, { color: colors.mutedForeground }]}>Subtotal</Text>
-          <Text style={[styles.barValue, { color: colors.foreground }]}>{formatKobo(total)}</Text>
+      <ActionBar inset={false}>
+        <View style={styles.bar}>
+          <View>
+            <Txt variant="caption" color="muted">Subtotal</Txt>
+            <Money label={formatKobo(total)} size={22} />
+          </View>
+          <Btn
+            label={problems.length > 0 ? 'Review cart' : 'Checkout'}
+            iconRight={problems.length > 0 ? undefined : 'arrow'}
+            disabled={problems.length > 0}
+            onPress={goCheckout}
+            style={{ flex: 1 }}
+          />
         </View>
-        <View style={styles.flex1}>
-          <Button label="Checkout" onPress={() => router.push('/checkout')} size="lg" />
+      </ActionBar>
+
+      <Sheet visible={removing !== null} title="Remove from cart?" onClose={() => setRemoving(null)}>
+        {removing ? (
+          <View style={styles.lineTop}>
+            <View style={[styles.thumb, { backgroundColor: t.soft }]}>
+              {removing.imageUrl ? (
+                <Image source={{ uri: removing.imageUrl }} resizeMethod="resize" resizeMode="cover" style={StyleSheet.absoluteFill} />
+              ) : (
+                <Icon name="box" size={22} color={t.muted} />
+              )}
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Txt bold numberOfLines={2}>{removing.name}</Txt>
+              {optionsText(removing) ? <Txt variant="caption" color="muted">{optionsText(removing)}</Txt> : null}
+            </View>
+          </View>
+        ) : null}
+        <View style={{ gap: 12 }}>
+          <Btn
+            label="Remove item"
+            variant="danger"
+            onPress={() => {
+              if (removing) remove(lineKey(removing))
+              setRemoving(null)
+            }}
+          />
+          <View style={{ alignItems: 'center' }}>
+            <LinkBtn label="Keep item" onPress={() => setRemoving(null)} />
+          </View>
         </View>
-      </View>
+      </Sheet>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  flex1: { flex: 1 },
-  centered: { flex: 1, justifyContent: 'center', padding: spacing.lg },
-  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
-  group: { gap: spacing.md },
-  groupHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  storeIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  groupName: { flex: 1, fontFamily: fonts.sansSemiBold, fontSize: 14.5 },
-  line: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  thumb: { width: 56, height: 56, borderRadius: radius.sm },
-  thumbEmpty: { alignItems: 'center', justifyContent: 'center' },
-  lineBody: { flex: 1, gap: 2 },
-  lineName: { fontFamily: fonts.sansMedium, fontSize: 14, lineHeight: 19 },
-  linePrice: { fontFamily: fonts.display, fontSize: 15 },
-  maxNote: { fontFamily: fonts.sans, fontSize: 11.5 },
-  lineActions: { alignItems: 'center', gap: spacing.sm },
-  stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: radius.sm },
-  stepBtn: { paddingHorizontal: spacing.sm, paddingVertical: 6 },
-  qty: { fontFamily: fonts.sansSemiBold, fontSize: 13, minWidth: 20, textAlign: 'center' },
-  groupFoot: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  groupSubLabel: { fontFamily: fonts.sansMedium, fontSize: 13 },
-  groupSub: { fontFamily: fonts.display, fontSize: 16 },
-  splitNote: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 18, paddingHorizontal: spacing.xs },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.lg,
-    padding: spacing.lg,
-    paddingBottom: spacing.xl,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  barTotals: { gap: 1 },
-  barLabel: { fontFamily: fonts.sans, fontSize: 12 },
-  barValue: { fontFamily: fonts.display, fontSize: 20 },
+  centered: { flex: 1, justifyContent: 'center', paddingHorizontal: EDGE },
+  content: { paddingHorizontal: EDGE, paddingTop: 4, paddingBottom: 24, gap: 14 },
+  storeHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  lineTop: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  thumb: { width: 62, height: 62, borderRadius: 13, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  lineActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 16 },
 })

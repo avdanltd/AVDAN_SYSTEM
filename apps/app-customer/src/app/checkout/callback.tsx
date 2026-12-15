@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { BrandLoader, fonts, spacing, useTheme } from '@avdan/mobile'
+import { BrandLoader, Txt, useDesign } from '@avdan/mobile'
 
 /**
  * Landing spot for the `avdancustomer://checkout/callback` deep link Paystack redirects to.
@@ -16,7 +16,7 @@ import { BrandLoader, fonts, spacing, useTheme } from '@avdan/mobile'
  */
 export default function CheckoutCallback() {
   const router = useRouter()
-  const { colors } = useTheme()
+  const { t } = useDesign()
 
   useEffect(() => {
     WebBrowser.dismissBrowser()
@@ -25,14 +25,13 @@ export default function CheckoutCallback() {
   }, [router])
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View style={[styles.container, { backgroundColor: t.bg }]}>
       <BrandLoader />
-      <Text style={[styles.text, { color: colors.mutedForeground }]}>Finishing up…</Text>
+      <Txt color="muted" accessibilityLiveRegion="polite">Finishing up…</Txt>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
-  text: { fontFamily: fonts.sansMedium, fontSize: 14 },
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
 })

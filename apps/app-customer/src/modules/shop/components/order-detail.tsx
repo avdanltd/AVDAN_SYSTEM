@@ -1,100 +1,50 @@
 import { useState } from 'react'
-import { Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { OrderReview } from './order-review'
-import { useRouter } from 'expo-router'
-import { Bike, CheckCircle2, CreditCard, MapPin, Navigation, Package, Phone, Receipt } from 'lucide-react-native'
+import { Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useIsFocused, useRouter, type Href } from 'expo-router'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Badge,
-  Button,
-  Card,
-  ConfirmDialog,
-  EmptyState,
-  Skeleton,
-  fonts,
+  ActionBar,
+  Box,
+  Btn,
+  Chip,
+  Divider,
+  EmptyBlock,
+  Field,
+  Icon,
+  LinkBtn,
+  Money,
+  Notice,
+  ShimmerBlock,
+  Sheet,
+  StatusPill,
+  Toolbar,
+  Txt,
   formatDateTime,
+  designFont,
   formatKobo,
   orderRef,
-  radius,
-  spacing,
-  useTheme,
+  toast,
+  useDesign,
+  type IconName,
 } from '@avdan/mobile'
+import { CONTACT_EMAILS } from '@avdan/types'
 
 import { statusLabel } from '@/constants/status'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useOrder } from '../hooks/use-shop'
-import { shopService } from '../services/shop.service'
+import { useOrderReviews } from '../hooks/use-reviews'
 import { useCheckout } from '../hooks/use-checkout'
-import { journey } from '../lib/order-journey'
-import type { OrderEvent } from '../types'
 import { useOrderTracking } from '../hooks/use-order-tracking'
-import { TrackingMap } from './tracking-map'
+import { journey } from '../lib/order-journey'
+import { canDispute, statusNote, statusTone, TRACKABLE_STATUSES } from '../lib/order-status-ui'
+import { ordersService } from '../services/orders.service'
+import { shopService } from '../services/shop.service'
+import type { CustomerOrder } from '../types'
 
-/** Statuses where a rider is actually en route and worth opening a live WS connection for. */
-const TRACKABLE_STATUSES = new Set([
-  'READY_FOR_PICKUP', 'PICKED_UP', 'IN_TRANSIT_TO_HUB', 'ARRIVED_AT_HUB', 'AT_HUB',
-  'QA_IN_PROGRESS', 'QA_PASSED', 'QA_FAILED', 'VENDOR_REMEDIATION', 'OUT_FOR_DELIVERY',
-])
+const EDGE = 18
 
-function formatEta(seconds: number): string {
-  return `${Math.max(1, Math.round(seconds / 60))} min`
-}
+const DISPUTE_REASONS = ['Wrong item received', 'Item damaged', 'Item missing', 'Not as described', 'Other'] as const
 
-function Journey({ status, events }: { status: string; events?: OrderEvent[] }) {
-  const { colors } = useTheme()
-  const { steps, current, halted } = journey(status, events)
-
-  if (halted) {
-    return (
-      <View style={[styles.halted, { backgroundColor: colors.destructiveMuted }]}>
-        <Text style={[styles.haltedText, { color: colors.destructive }]}>{halted}</Text>
-      </View>
-    )
-  }
-
-  if (current < 0) {
-    return (
-      <Text style={[styles.pendingNote, { color: colors.mutedForeground }]}>
-        Waiting for payment to confirm before this order starts moving.
-      </Text>
-    )
-  }
-
-  return (
-    <View>
-      {steps.map((step, i) => {
-        const isCurrent = i === current
-        return (
-          <View key={step.label} style={styles.journeyRow}>
-            <View style={styles.journeyRail}>
-              <View style={[styles.journeyDot, { backgroundColor: step.done ? colors.primary : colors.border }]}>
-                {step.done ? <CheckCircle2 size={11} color={colors.primaryForeground} /> : null}
-              </View>
-              {i < steps.length - 1 ? (
-                <View style={[styles.journeyLine, { backgroundColor: current > i ? colors.primary : colors.border }]} />
-              ) : null}
-            </View>
-            <View style={styles.journeyText}>
-              <Text
-                style={[
-                  styles.journeyLabel,
-                  {
-                    color: isCurrent ? colors.foreground : step.done ? colors.mutedForeground : colors.subtleForeground,
-                    fontFamily: isCurrent ? fonts.sansSemiBold : fonts.sans,
-                  },
-                ]}
-              >
-                {step.label}
-              </Text>
-              {step.at ? (
-                <Text style={[styles.updated, { color: colors.subtleForeground }]}>{formatDateTime(step.at)}</Text>
-              ) : null}
-            </View>
-          </View>
-        )
-      })}
-    </View>
-  )
-}
+const NOTE_ICON: Record<string, IconName> = { ok: 'check', info: 'truck', warn: 'info', danger: 'info', other: 'info', soft: 'info' }
 
 const STAGE_TEXT = {
   to_vendor: 'Heading to the store',
@@ -103,321 +53,334 @@ const STAGE_TEXT = {
   to_customer: 'On the way to you',
 } as const
 
+function Timeline({ order }: { order: CustomerOrder }) {
+  const { t } = useDesign()
+  const { steps, current, halted } = journey(order.status, order.events)
+  if (halted || current < 0) return null
+  return (
+    <View accessibilityLabel="Order progress" style={{ gap: 0 }}>
+      {steps.map((step, i) => {
+        const isCurrent = i === current
+        const reached = step.done
+        return (
+          <View key={step.label} style={styles.stepRow} accessibilityLabel={`${step.label}${reached ? ', done' : ''}`}>
+            <View style={styles.rail}>
+              <View
+                style={[
+                  styles.stepDot,
+                  { backgroundColor: reached ? t.primary : t.bg, borderColor: reached || isCurrent ? t.primary : t.line },
+                ]}
+              >
+                {reached ? <Icon name="check" size={14} color="#ffffff" /> : <Txt bold variant="caption" color="muted">{i + 1}</Txt>}
+              </View>
+              {i < steps.length - 1 ? <View style={[styles.stepLine, { backgroundColor: i < current ? t.primary : t.line }]} /> : null}
+            </View>
+            <View style={{ flex: 1, paddingBottom: 14 }}>
+              <Txt bold style={{ color: reached ? t.ink : t.muted }}>{step.label}</Txt>
+              <Txt variant="caption" color="muted">{step.at ? formatDateTime(step.at) : '—'}</Txt>
+            </View>
+          </View>
+        )
+      })}
+    </View>
+  )
+}
+
+function CostLine({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+  return (
+    <View style={styles.apart}>
+      <Txt variant="small" color={bold ? 'ink' : 'muted'} bold={bold}>{label}</Txt>
+      <Money label={value} size={bold ? 17 : 14} />
+    </View>
+  )
+}
+
 export function OrderDetail({ orderId }: { orderId: string }) {
   const router = useRouter()
-  const { colors } = useTheme()
-  const { data: order, isLoading, isError } = useOrder(orderId)
-  const { payExistingOrder, isBusy } = useCheckout()
+  const { t, isDark } = useDesign()
   const queryClient = useQueryClient()
+  const focused = useIsFocused()
+  const { data: order, isLoading, isError, refetch } = useOrder(orderId)
+  const { payExistingOrder, isBusy } = useCheckout()
+  const reviews = useOrderReviews(orderId)
+  const tracking = useOrderTracking(orderId, focused && !!order && TRACKABLE_STATUSES.has(order.status))
   const [confirmingCancel, setConfirmingCancel] = useState(false)
+  const [disputing, setDisputing] = useState(false)
+  const [reason, setReason] = useState<string>(DISPUTE_REASONS[0])
+  const [details, setDetails] = useState('')
+
+  const refreshOrder = () => {
+    void queryClient.invalidateQueries({ queryKey: ['customer-order', orderId] })
+    void queryClient.invalidateQueries({ queryKey: ['customer-orders'] })
+  }
+
   const cancel = useMutation({
     mutationFn: () => shopService.cancelOrder(orderId),
     onSuccess: () => {
       setConfirmingCancel(false)
-      void queryClient.invalidateQueries({ queryKey: ['customer-order', orderId] })
-      void queryClient.invalidateQueries({ queryKey: ['customer-orders'] })
+      refreshOrder()
     },
-    onError: () => setConfirmingCancel(false),
+    onError: (e: Error) => {
+      setConfirmingCancel(false)
+      toast.error('Could not cancel this order', e.message)
+    },
   })
-  const tracking = useOrderTracking(orderId, !!order && TRACKABLE_STATUSES.has(order.status))
+
+  const dispute = useMutation({
+    mutationFn: () => ordersService.raiseDispute({ order_id: orderId, reason, description: details.trim() }),
+    onSuccess: () => {
+      setDisputing(false)
+      setDetails('')
+      toast.success('Dispute submitted', 'We will review it and update you here.')
+      refreshOrder()
+    },
+    onError: (e: Error) => toast.error('Could not open the dispute', e.message),
+  })
 
   if (isLoading) {
     return (
-      <ScrollView contentContainerStyle={styles.container}>
-        <Card style={styles.skeletonCard}>
-          <Skeleton height={24} width="50%" />
-          <Skeleton height={16} width="80%" />
-        </Card>
-      </ScrollView>
+      <View style={{ flex: 1, backgroundColor: t.bg }}>
+        <Toolbar title="Order" onBack={() => router.back()} />
+        <View style={{ padding: EDGE, gap: 16 }}>
+          <ShimmerBlock height={28} width="55%" />
+          <ShimmerBlock height={56} radius={14} />
+          <ShimmerBlock height={180} radius={18} />
+          <ShimmerBlock height={120} radius={18} />
+        </View>
+      </View>
     )
   }
 
   if (isError || !order) {
     return (
-      <View style={styles.centered}>
-        <EmptyState
-          icon={<Package size={30} color={colors.subtleForeground} />}
-          title="Order not found"
-          description="This order may have been removed, or you don't have access to it."
-          action={<Button label="Go back" variant="outline" onPress={() => router.back()} fullWidth={false} />}
-        />
+      <View style={{ flex: 1, backgroundColor: t.bg }}>
+        <Toolbar title="Order" onBack={() => router.back()} />
+        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: EDGE }}>
+          <EmptyBlock
+            icon="box"
+            title="Order not found"
+            text="This order may have been removed, you may not have access to it, or the connection dropped."
+            action="Try again"
+            onAction={() => void refetch()}
+          />
+          <View style={{ alignItems: 'center' }}>
+            <LinkBtn label="Go back" size={15} onPress={() => router.back()} />
+          </View>
+        </View>
       </View>
     )
   }
 
-  const address = [order.delivery_address.street, order.delivery_address.city, order.delivery_address.state]
-    .filter(Boolean)
-    .join(', ')
+  const address = [order.delivery_address.street, order.delivery_address.city, order.delivery_address.state].filter(Boolean).join(', ')
+  const total = order.total_kobo + order.delivery_fee_kobo
+  const note = statusNote(order.status)
+  const label = statusLabel(order.status)
+  const paid = order.events?.some((e) => e.to_state === 'PAID') ?? false
+  const trackable = TRACKABLE_STATUSES.has(order.status)
+  const review = reviews.data
+  const reviewable = !!review?.eligible
+  const reviewDone = reviewable && review.products.every((p) => !!p.review) && !!review.vendor && (!review.rider_reviewable || !!review.rider)
+  const helpHref = '/profile/help' as Href
 
   const handlePay = async () => {
     const outcome = await payExistingOrder(order.id)
     if (outcome?.paid) router.replace(`/orders/${order.id}`)
   }
 
+  const actions = (() => {
+    if (order.status === 'PENDING') {
+      return (
+        <>
+          <Btn label="Cancel order" variant="secondary" disabled={isBusy || cancel.isPending} onPress={() => setConfirmingCancel(true)} style={{ flex: 1 }} />
+          <Btn label="Pay now" busy={isBusy} busyLabel="Opening payment" onPress={() => void handlePay()} style={{ flex: 1 }} />
+        </>
+      )
+    }
+    if (trackable) {
+      return <Btn label="Track order" icon="locate" onPress={() => router.push(`/orders/${order.id}/track` as Href)} style={{ flex: 1 }} />
+    }
+    if (reviewable) {
+      return (
+        <>
+          {canDispute(order.status) ? <Btn label="Dispute" variant="secondary" onPress={() => setDisputing(true)} style={{ flex: 1 }} /> : null}
+          <Btn
+            label={reviewDone ? 'View your review' : 'Review order'}
+            variant={reviewDone ? 'secondary' : 'primary'}
+            onPress={() => router.push(`/orders/${order.id}/review` as Href)}
+            style={{ flex: 1 }}
+          />
+        </>
+      )
+    }
+    if (canDispute(order.status)) {
+      return <Btn label="Dispute" variant="secondary" onPress={() => setDisputing(true)} style={{ flex: 1 }} />
+    }
+    if (order.status === 'CANCELLED' || order.status === 'VENDOR_REJECTED' || order.status === 'FAILED_DELIVERY') {
+      return <Btn label="Browse products" onPress={() => router.navigate('/products')} style={{ flex: 1 }} />
+    }
+    if (order.status === 'DISPUTED') {
+      return <Btn label="Contact support" onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAILS.customer}`)} style={{ flex: 1 }} />
+    }
+    return <Btn label="Get help" variant="secondary" onPress={() => router.push(helpHref)} style={{ flex: 1 }} />
+  })()
+
+  const first = order.items[0]
+
   return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      <Card style={styles.summary}>
-        <View style={styles.summaryTop}>
-          <View style={styles.summaryHeadings}>
-            <Text style={[styles.ref, { color: colors.mutedForeground }]}>{orderRef(order.id)}</Text>
-            <Text style={[styles.amount, { color: colors.foreground }]}>
-              {formatKobo(order.total_kobo + order.delivery_fee_kobo)}
-            </Text>
-          </View>
-          <Badge label={statusLabel(order.status)} bg={colors.primaryMuted} fg={colors.primary} />
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <Toolbar title={`Order ${orderRef(order.id)}`} onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <View style={styles.apart}>
+          <Txt variant="title" numberOfLines={2} style={{ flex: 1 }}>{order.vendor_name ?? 'Your order'}</Txt>
+          <StatusPill label={label} tone={statusTone(order.status)} />
         </View>
-        <Text style={[styles.updated, { color: colors.subtleForeground }]}>
-          Placed {formatDateTime(order.created_at)} · Last updated {formatDateTime(order.updated_at)}
-        </Text>
-        {order.vendor_name ? (
-          <Text style={[styles.addressText, { color: colors.foreground }]}>From {order.vendor_name}</Text>
+        {note.text ? <Notice tone={note.tone} icon={NOTE_ICON[note.tone] ?? 'info'}>{note.text}</Notice> : null}
+
+        <Timeline order={order} />
+
+        {order.delivery_code ? (
+          <View style={[styles.code, { backgroundColor: t.faint }]} accessibilityLabel={`Delivery code ${order.delivery_code.split('').join(' ')}`}>
+            <Txt bold variant="small" color="blue">Delivery code</Txt>
+            <Txt style={{ fontSize: 40, lineHeight: 46, letterSpacing: 10, color: isDark ? t.ink : t.blue, fontFamily: designFont.bold }}>{order.delivery_code}</Txt>
+            <Txt variant="caption" color="muted" style={{ textAlign: 'center' }}>Give this code to the rider only once you have received your order.</Txt>
+          </View>
         ) : null}
-      </Card>
 
-      {order.delivery_code ? (
-        <Card style={[styles.payCard, { backgroundColor: colors.primaryMuted }]}>
-          <Text style={[styles.payTitle, { color: colors.foreground }]}>Your delivery code</Text>
-          <Text style={[styles.codeText, { color: colors.primary }]}>{order.delivery_code}</Text>
-          <Text style={[styles.payBody, { color: colors.mutedForeground }]}>
-            Give this to the rider only when you have received your order. They need it to complete the delivery.
-          </Text>
-        </Card>
-      ) : null}
-
-      {order.status === 'PENDING' ? (
-        <Card style={[styles.payCard, { backgroundColor: colors.warningMuted }]}>
-          <Text style={[styles.payTitle, { color: colors.foreground }]}>Payment not completed</Text>
-          <Text style={[styles.payBody, { color: colors.mutedForeground }]}>
-            This order is saved but not paid for yet. Complete payment to send it to the seller.
-          </Text>
-          <Button
-            label="Proceed to payment"
-            onPress={handlePay}
-            loading={isBusy}
-            icon={<CreditCard size={16} color={colors.primaryForeground} />}
-          />
-          <Button
-            label="Cancel order"
-            variant="outline"
-            onPress={() => setConfirmingCancel(true)}
-            disabled={isBusy || cancel.isPending}
-          />
-          <ConfirmDialog
-            visible={confirmingCancel}
-            onClose={() => setConfirmingCancel(false)}
-            title="Cancel this order?"
-            description="Are you sure you want to cancel this order? This can't be undone."
-            confirmLabel="Yes, cancel order"
-            cancelLabel="Keep order"
-            destructive
-            loading={cancel.isPending}
-            onConfirm={() => cancel.mutate()}
-          />
-        </Card>
-      ) : null}
-
-      <Card style={styles.block}>
-        <View style={styles.blockHead}>
-          <CheckCircle2 size={16} color={colors.primary} />
-          <Text style={[styles.blockTitle, { color: colors.foreground }]}>Progress</Text>
-        </View>
-        <Journey status={order.status} events={order.events} />
-      </Card>
-
-      {tracking.rider && (
-        <Card style={styles.block}>
-          <View style={styles.blockHead}>
-            <Bike size={16} color={colors.primary} />
-            <Text style={[styles.blockTitle, { color: colors.foreground }]}>Your rider</Text>
-            {tracking.connected && (
-              <View style={[styles.liveDot, { backgroundColor: colors.successMuted }]}>
-                <View style={[styles.liveDotInner, { backgroundColor: colors.success }]} />
-                <Text style={[styles.liveText, { color: colors.success }]}>Live</Text>
+        {tracking.rider ? (
+          <Box style={{ gap: 10 }}>
+            <View style={styles.apart}>
+              <View style={[styles.avatar, { backgroundColor: t.faint }]}>
+                <Icon name="truck" size={21} color={t.blue} />
               </View>
-            )}
-          </View>
-          <View style={styles.riderRow}>
-            <View style={styles.riderInfo}>
-              <Text style={[styles.riderName, { color: colors.foreground }]}>
-                {tracking.rider.name ?? 'Assigned rider'}
-              </Text>
-              {tracking.stage ? (
-                <Text style={[styles.riderEta, { color: colors.mutedForeground }]}>
-                  {tracking.stage === 'to_customer' && tracking.etaSeconds != null
-                    ? `Arriving in ~${formatEta(tracking.etaSeconds)}`
-                    : STAGE_TEXT[tracking.stage]}
-                </Text>
+              <View style={{ flex: 1 }}>
+                <Txt variant="caption" color="muted">Your rider{tracking.connected ? ' · Live' : ''}</Txt>
+                <Txt bold>{tracking.rider.name ?? 'Assigned rider'}</Txt>
+                {tracking.stage ? (
+                  <Txt variant="caption" color="muted">
+                    {tracking.stage === 'to_customer' && tracking.etaSeconds != null
+                      ? `Arriving in about ${Math.max(1, Math.round(tracking.etaSeconds / 60))} min`
+                      : STAGE_TEXT[tracking.stage]}
+                  </Txt>
+                ) : null}
+              </View>
+              {tracking.rider.phone ? (
+                <Btn small variant="secondary" icon="phone" label="Call" onPress={() => void Linking.openURL(`tel:${tracking.rider?.phone}`)} />
               ) : null}
             </View>
-            {tracking.rider.phone && (
-              <Button
-                label="Call"
-                variant="outline"
-                size="sm"
-                fullWidth={false}
-                icon={<Phone size={14} color={colors.foreground} />}
-                onPress={() => Linking.openURL(`tel:${tracking.rider!.phone}`)}
-              />
-            )}
-          </View>
-          {tracking.location && (
-            <TrackingMap
-              rider={tracking.location}
-              destination={
-                typeof order.delivery_address.lat === 'number' && typeof order.delivery_address.lng === 'number'
-                  ? { lat: order.delivery_address.lat, lng: order.delivery_address.lng }
-                  : null
-              }
-              stage={tracking.stage}
-              etaSeconds={tracking.etaSeconds}
-            />
-          )}
-          {tracking.location && (
-            <Button
-              label="View rider location"
-              variant="outline"
-              icon={<Navigation size={16} color={colors.foreground} />}
-              onPress={() =>
-                Linking.openURL(
-                  `https://www.google.com/maps/search/?api=1&query=${tracking.location!.lat},${tracking.location!.lng}`,
-                )
-              }
-            />
-          )}
-        </Card>
-      )}
+          </Box>
+        ) : null}
 
-      {address ? (
-        <Card style={styles.block}>
-          <View style={styles.blockHead}>
-            <MapPin size={16} color={colors.primary} />
-            <Text style={[styles.blockTitle, { color: colors.foreground }]}>Delivering to</Text>
-          </View>
-          <Text style={[styles.addressText, { color: colors.foreground }]}>{address}</Text>
-          {order.delivery_address.phone ? (
-            <Text style={[styles.addressText, { color: colors.mutedForeground }]}>{order.delivery_address.phone}</Text>
-          ) : null}
-          {order.delivery_address.notes ? (
-            <Text style={[styles.payBody, { color: colors.mutedForeground }]}>Note: {order.delivery_address.notes}</Text>
-          ) : null}
-        </Card>
-      ) : null}
-
-      <Card style={styles.block}>
-        <View style={styles.blockHead}>
-          <Receipt size={16} color={colors.primary} />
-          <Text style={[styles.blockTitle, { color: colors.foreground }]}>
-            Items ({order.items.length})
-          </Text>
-        </View>
-        {order.items.map((item, i) => (
-          <View
-            key={item.id}
-            style={[
-              styles.itemRow,
-              i < order.items.length - 1 && {
-                borderBottomColor: colors.border,
-                borderBottomWidth: StyleSheet.hairlineWidth,
-              },
-            ]}
-          >
-            {item.product_image_url ? (
-              <Image
-                source={{ uri: item.product_image_url }} resizeMethod="resize"
-                style={[styles.itemThumb, { borderColor: colors.border }]}
-              />
-            ) : (
-              <View style={[styles.itemThumb, styles.itemThumbEmpty, { backgroundColor: colors.muted }]}>
-                <Package size={16} color={colors.subtleForeground} />
+        <Box style={{ gap: 12 }}>
+          <Txt bold>Items ({order.items.length})</Txt>
+          {order.items.map((item) => (
+            <View key={item.id} style={styles.apart}>
+              {item.product_image_url ? (
+                <Image source={{ uri: item.product_image_url }} resizeMethod="resize" accessibilityIgnoresInvertColors style={[styles.itemThumb, { backgroundColor: t.soft }]} />
+              ) : (
+                <View style={[styles.itemThumb, styles.center, { backgroundColor: t.soft }]}>
+                  <Icon name="box" size={20} color={t.muted} />
+                </View>
+              )}
+              <View style={{ flex: 1, gap: 2 }}>
+                <Txt bold variant="small" numberOfLines={2}>{item.product_name}</Txt>
+                <Txt variant="caption" color="muted">Qty {item.quantity} · {formatKobo(item.price_kobo)} each</Txt>
               </View>
-            )}
-            <View style={[styles.qty, { backgroundColor: colors.muted }]}>
-              <Text style={[styles.qtyText, { color: colors.mutedForeground }]}>
-                {item.quantity}×
-              </Text>
+              <Money label={formatKobo(item.subtotal_kobo)} size={14} />
             </View>
-            <View style={styles.itemName}>
-              <Text style={[styles.itemTitle, { color: colors.foreground }]} numberOfLines={2}>
-                {item.product_name}
-              </Text>
-              <Text style={[styles.updated, { color: colors.subtleForeground }]}>
-                {formatKobo(item.price_kobo)} each
-              </Text>
-            </View>
-            <Text style={[styles.itemPrice, { color: colors.mutedForeground }]}>
-              {formatKobo(item.subtotal_kobo)}
-            </Text>
-          </View>
-        ))}
-        <View style={styles.feeRow}>
-          <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>Delivery fee</Text>
-          <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>
-            {formatKobo(order.delivery_fee_kobo)}
-          </Text>
-        </View>
-        <View style={[styles.totalRow, { borderTopColor: colors.border }]}>
-          <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>Order total</Text>
-          <Text style={[styles.totalValue, { color: colors.foreground }]}>
-            {formatKobo(order.total_kobo + order.delivery_fee_kobo)}
-          </Text>
-        </View>
-      </Card>
+          ))}
+        </Box>
 
-      <OrderReview orderId={order.id} />
-    </ScrollView>
+        {address ? (
+          <Box style={{ gap: 6 }}>
+            <View style={styles.row}>
+              <Icon name="pin" size={19} color={t.blue} />
+              <Txt bold>Delivering to</Txt>
+            </View>
+            <Txt variant="small">{address}</Txt>
+            {order.delivery_address.phone ? <Txt variant="small" color="muted">{order.delivery_address.phone}</Txt> : null}
+            {order.delivery_address.notes ? <Txt variant="small" color="muted">Note: {order.delivery_address.notes}</Txt> : null}
+          </Box>
+        ) : null}
+
+        <Box style={{ gap: 10 }}>
+          <CostLine label="Items" value={formatKobo(order.total_kobo)} />
+          <CostLine label="Delivery" value={formatKobo(order.delivery_fee_kobo)} />
+          <Divider />
+          <CostLine label="Order total" value={formatKobo(total)} bold />
+          {order.status === 'PENDING' || paid ? (
+            <View style={styles.apart}>
+              <Txt variant="small" color="muted">{paid ? 'Paid via' : 'Payment'}</Txt>
+              <Txt bold variant="small">{paid ? 'Paystack' : 'Awaiting payment'}</Txt>
+            </View>
+          ) : null}
+        </Box>
+
+        <Pressable accessibilityRole="button" accessibilityLabel="Get help with this order" onPress={() => router.push(helpHref)} style={styles.help}>
+          <Txt bold color="blue" variant="small">Get help with this order</Txt>
+          <Icon name="right" size={16} color={t.blue} />
+        </Pressable>
+      </ScrollView>
+
+      <ActionBar inset>
+        <View style={styles.actions}>{actions}</View>
+      </ActionBar>
+
+      <Sheet visible={confirmingCancel} title="Cancel this order?" onClose={() => setConfirmingCancel(false)}>
+        <View style={[styles.apart, { gap: 12 }]}>
+          {first?.product_image_url ? (
+            <Image source={{ uri: first.product_image_url }} resizeMethod="resize" accessibilityIgnoresInvertColors style={[styles.itemThumb, { backgroundColor: t.soft }]} />
+          ) : null}
+          <Txt bold style={{ flex: 1 }}>{order.vendor_name ?? 'Your order'}</Txt>
+        </View>
+        <Txt color="muted">Are you sure you want to cancel this order? This can’t be undone. Your other orders will stay active.</Txt>
+        <Btn label="Cancel order" variant="danger" busy={cancel.isPending} busyLabel="Cancelling" onPress={() => cancel.mutate()} />
+        <View style={{ alignItems: 'center' }}>
+          <LinkBtn label="Keep my order" size={15} onPress={() => setConfirmingCancel(false)} />
+        </View>
+      </Sheet>
+
+      <Sheet visible={disputing} title="Raise a dispute" onClose={() => setDisputing(false)}>
+        <Txt bold>Reason</Txt>
+        <View style={styles.chips}>
+          {DISPUTE_REASONS.map((r) => (
+            <Chip key={r} label={r} selected={reason === r} onPress={() => setReason(r)} />
+          ))}
+        </View>
+        <Field
+          label="Details"
+          placeholder="Describe what happened"
+          value={details}
+          onChangeText={setDetails}
+          multiline
+          maxLength={1000}
+          style={{ minHeight: 84, textAlignVertical: 'top' }}
+          error={details.length > 0 && details.trim().length < 10 ? 'Add a little more detail (at least 10 characters).' : undefined}
+        />
+        <Btn
+          label="Submit dispute"
+          busy={dispute.isPending}
+          busyLabel="Submitting"
+          disabled={details.trim().length < 10}
+          onPress={() => dispute.mutate()}
+        />
+      </Sheet>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
-  centered: { flex: 1, justifyContent: 'center', padding: spacing.lg },
-  skeletonCard: { gap: spacing.md },
-  summary: { gap: spacing.sm },
-  summaryTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md },
-  summaryHeadings: { gap: 2, flex: 1 },
-  ref: { fontFamily: fonts.sansMedium, fontSize: 12.5, letterSpacing: 0.4 },
-  amount: { fontFamily: fonts.display, fontSize: 27 },
-  updated: { fontFamily: fonts.sans, fontSize: 12 },
-  payCard: { gap: spacing.md },
-  payTitle: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
-  codeText: { fontFamily: fonts.sansBold, fontSize: 34, letterSpacing: 10 },
-  payBody: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 19 },
-  block: { gap: spacing.md },
-  blockHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  blockTitle: { fontFamily: fonts.sansSemiBold, fontSize: 14.5 },
-  addressText: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22 },
-  liveDot: { flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  liveDotInner: { width: 6, height: 6, borderRadius: 3 },
-  liveText: { fontFamily: fonts.sansSemiBold, fontSize: 11 },
-  riderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
-  riderInfo: { gap: 2 },
-  riderName: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
-  riderEta: { fontFamily: fonts.sans, fontSize: 13 },
-  pendingNote: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 19 },
-  journeyRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
-  journeyRail: { alignItems: 'center', width: 18 },
-  journeyDot: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  journeyLine: { width: 2, height: 28 },
-  journeyText: { flex: 1, paddingBottom: 14, gap: 1 },
-  journeyLabel: { fontSize: 14, lineHeight: 18 },
-  halted: { padding: spacing.md, borderRadius: radius.md },
-  haltedText: { fontFamily: fonts.sansMedium, fontSize: 13.5, lineHeight: 19 },
-  itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  feeRow: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: spacing.sm },
-  itemThumb: { width: 40, height: 40, borderRadius: radius.sm, borderWidth: 1 },
-  itemThumbEmpty: { alignItems: 'center', justifyContent: 'center', borderWidth: 0 },
-  qty: { paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.sm, minWidth: 34, alignItems: 'center' },
-  qtyText: { fontFamily: fonts.sansSemiBold, fontSize: 12 },
-  itemName: { flex: 1, gap: 2 },
-  itemTitle: { fontFamily: fonts.sansMedium, fontSize: 14, lineHeight: 19 },
-  itemPrice: { fontFamily: fonts.sansSemiBold, fontSize: 13.5 },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  totalLabel: { fontFamily: fonts.sansMedium, fontSize: 13.5 },
-  totalValue: { fontFamily: fonts.display, fontSize: 18 },
+  body: { paddingHorizontal: EDGE, paddingTop: 6, paddingBottom: 26, gap: 20 },
+  apart: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  stepRow: { flexDirection: 'row', gap: 12 },
+  rail: { alignItems: 'center', width: 28 },
+  stepDot: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  stepLine: { width: 2, flex: 1, minHeight: 14 },
+  code: { borderRadius: 18, padding: 16, alignItems: 'center', gap: 4 },
+  avatar: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  itemThumb: { width: 50, height: 50, borderRadius: 12 },
+  help: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 44 },
+  actions: { flexDirection: 'row', gap: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 })

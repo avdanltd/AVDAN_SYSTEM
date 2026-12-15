@@ -65,7 +65,6 @@ export default function MainLayout() {
         <Tabs.Screen name="businesses" options={{ href: null }} />
         <Tabs.Screen name="categories" options={{ href: null }} />
         <Tabs.Screen name="search" options={{ href: null }} />
-        <Tabs.Screen name="checkout" options={{ href: null }} />
       </Tabs>
       <DeliveryCodePopup />
       <ReviewPromptPopup />
