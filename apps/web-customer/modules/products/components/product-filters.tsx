@@ -35,7 +35,7 @@ export interface FilterState {
   availableOnly: boolean
 }
 
-interface Location {
+export interface Location {
   state?: string
   lga?: string
   near?: string
@@ -211,7 +211,7 @@ function PriceFields({
   )
 }
 
-function LocationFields({ location }: { location: Location }) {
+export function LocationFields({ location }: { location: Location }) {
   const [locating, setLocating] = useState(false)
   const lgas = location.state ? lgasForState(location.state) : []
   async function toggleNear() {
