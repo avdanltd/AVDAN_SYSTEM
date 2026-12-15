@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Animated,
@@ -172,7 +172,7 @@ interface FieldProps extends TextInputProps {
 
 export function Field({ label, icon, error, right, style, ...input }: FieldProps) {
   const { t } = useDesign()
-  const ref = useRef<TextInput>(null)
+  const ref = useRef<ComponentRef<typeof TextInput>>(null)
   return (
     <View style={{ gap: 7 }}>
       {label ? <Txt bold style={{ fontSize: 14 }}>{label}</Txt> : null}

@@ -73,11 +73,11 @@ export function CategoryProducts({ categoryId }: { categoryId: string }) {
               </Pressable>
             ))}
           </ScrollView>
-        ) : null
+        ) : undefined
       }
       onEndReached={loadMore}
       onEndReachedThreshold={0.6}
-      ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.primary} /> : null}
+      ListFooterComponent={loadingMore ? <ActivityIndicator color={colors.primary} /> : undefined}
       renderItem={({ item }) => <ProductCard product={item} width={CARD_W} />}
       ListEmptyComponent={
         <EmptyState

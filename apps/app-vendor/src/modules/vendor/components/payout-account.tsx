@@ -11,7 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { useNavigation, useRouter } from 'expo-router'
+import { usePreventRemove, useRouter } from 'expo-router'
 import { BadgeCheck, Building2, Check, Search, ShieldCheck, X } from 'lucide-react-native'
 import { Badge, Button, Card, ConfirmDialog, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
 
@@ -34,7 +34,6 @@ import type { Bank } from '../types'
 export function PayoutAccount() {
   const { colors } = useTheme()
   const router = useRouter()
-  const navigation = useNavigation()
 
   const { data: existing, isLoading } = usePayoutAccount()
   const { data: banks, isLoading: banksLoading } = useBanks()
@@ -50,9 +49,10 @@ export function PayoutAccount() {
 
   // A saved account is not "unsaved progress" — the beforeRemove guard below must let that
   // specific back-navigation through without popping the discard dialog.
-  const justSavedRef = useRef(false)
+  const [leaving, setLeaving] = useState(false)
   const save = useSavePayoutAccount(() => {
-    justSavedRef.current = true
+    setLeaving(true)
+    disablePrevention()
     router.back()
   })
 
@@ -60,24 +60,20 @@ export function PayoutAccount() {
   // the "unsaved progress" this screen's discard confirmation exists to protect, per
   // STATUS_DESIGN.md §5.
   const isDirty = !!bank || accountNumber.length > 0
-  const pendingActionRef = useRef<Parameters<typeof navigation.dispatch>[0] | null>(null)
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
-      if (justSavedRef.current || !isDirty) return
-      e.preventDefault()
-      pendingActionRef.current = e.data.action
-      setDiscardOpen(true)
-    })
-    return unsubscribe
-  }, [navigation, isDirty])
+  const repeatRef = useRef<(() => void) | null>(null)
+  // Prevention is switched off for a successful save and for a confirmed discard.
+  const disablePrevention = usePreventRemove(isDirty && !leaving, ({ repeat }) => {
+    repeatRef.current = repeat
+    setDiscardOpen(true)
+  })
 
   const confirmDiscard = () => {
     setDiscardOpen(false)
-    const action = pendingActionRef.current
-    pendingActionRef.current = null
-    if (action) {
-      navigation.dispatch(action)
+    const repeat = repeatRef.current
+    repeatRef.current = null
+    setLeaving(true)
+    if (repeat) {
+      repeat()
     } else {
       router.back()
     }

@@ -112,7 +112,7 @@ export function OrdersList() {
           contentContainerStyle={orders.length ? styles.list : styles.listEmpty}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />
+            <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.primary} />
           }
           renderItem={({ item }) => (
             <OrderCard order={item} onPress={() => router.push(`/orders/${item.id}`)} />

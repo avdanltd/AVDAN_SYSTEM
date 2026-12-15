@@ -74,9 +74,10 @@ const config: ExpoConfig = {
       { locationWhenInUsePermission: 'AVDAN uses your location to suggest a delivery address and to work out delivery fees by distance.' },
     ],
     ['expo-notifications', { color: '#0A2480' }],
-    // expo-web-browser ships no config plugin — it's a pure JS API (openAuthSessionAsync),
-    // nothing to configure natively. Listing it here would break `expo prebuild`/EAS builds
-    // with "does not contain a valid config plugin".
+    // SDK 58 ships config plugins for these (expo install --fix asks for them).
+    'expo-audio',
+    'expo-status-bar',
+    'expo-web-browser',
     [
       'expo-splash-screen',
       {
