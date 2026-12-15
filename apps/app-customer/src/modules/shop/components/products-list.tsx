@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { BlockTitle, EmptyBlock, SquareBtn, Toolbar, designLayout, useDesign } from '@avdan/mobile'
 
 import { ProductGrid, useGoBack } from '@/components/catalog'
@@ -17,11 +17,19 @@ const SORTS: SortOption[] = [
   { value: 'price_desc', label: 'Price high to low' },
 ]
 
+const VIEWS = {
+  deals: { title: "Today's deals", sort: 'popular' as ProductSort, deal: true },
+  best: { title: 'Best sellers', sort: 'popular' as ProductSort, deal: false },
+  new: { title: 'New arrivals', sort: 'newest' as ProductSort, deal: false },
+}
+
 export function ProductsList() {
+  const { view } = useLocalSearchParams<{ view?: string }>()
+  const preset = view && view in VIEWS ? VIEWS[view as keyof typeof VIEWS] : undefined
   const { t } = useDesign()
   const router = useRouter()
   const goBack = useGoBack()
-  const [filters, setFilters] = useState<FilterValue>({ sort: 'newest' })
+  const [filters, setFilters] = useState<FilterValue>({ sort: preset?.sort ?? 'newest' })
   const [open, setOpen] = useState(false)
   const { data: categories } = useCategories()
   const topLevel = useMemo(() => (categories ?? []).filter((c) => !c.parent_id), [categories])
@@ -29,6 +37,7 @@ export function ProductsList() {
   const sort = (near ? 'nearest' : (filters.sort ?? 'newest')) as ProductSort
   const list = useProductPages({
     sort,
+    deal: preset?.deal,
     pageSize: 40,
     categoryId: filters.categoryId,
     state: filters.state,
@@ -42,7 +51,7 @@ export function ProductsList() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <Toolbar title="Products" onBack={goBack} right={<SquareBtn icon="search" label="Search" onPress={() => router.push('/search')} />} />
+      <Toolbar title={preset?.title ?? "Products"} onBack={goBack} right={<SquareBtn icon="search" label="Search" onPress={() => router.push('/search')} />} />
       <ProductGrid
         items={list.items}
         isLoading={list.isLoading}
@@ -63,7 +72,7 @@ export function ProductsList() {
             />
             <View style={{ paddingHorizontal: EDGE }}>
               <BlockTitle
-                title={active && !list.isLoading ? `${list.total} ${list.total === 1 ? 'match' : 'matches'}` : 'All products'}
+                title={active && !list.isLoading ? `${list.total} ${list.total === 1 ? 'match' : 'matches'}` : preset?.title ?? 'All products'}
                 link="Sort and filter"
                 onLink={() => setOpen(true)}
               />

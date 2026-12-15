@@ -32,6 +32,8 @@ export interface ProductQuery {
   vendorId?: string
   /** Every branch's products for one business. */
   businessSlug?: string
+  /** Only products with a platform discount (Today's deals). */
+  deal?: boolean
   search?: string
   sort?: ProductSort
   state?: string
@@ -49,6 +51,7 @@ function productParams(q: ProductQuery): Record<string, string> {
   if (q.vendorId) p.vendor_id = q.vendorId
   if (q.businessSlug) p.business_slug = q.businessSlug
   if (q.search) p.search = q.search
+  if (q.deal) p.deal = 'true'
   if (q.sort) p.sort = q.sort
   if (q.state) p.state = q.state
   if (q.lga) p.lga = q.lga

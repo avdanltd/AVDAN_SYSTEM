@@ -48,6 +48,17 @@ const GAP = 12
 const RAIL_SIZE = 8
 const SELL_URL = process.env.EXPO_PUBLIC_VENDOR_URL ?? 'https://vendor.avdanstore.com/register'
 
+type Listing = NonNullable<ReturnType<typeof useProducts>['data']>['items'][number]
+
+function fillTo(count: number, real: Listing[], pool: Listing[]): Listing[] {
+  const out = real.slice(0, count)
+  for (const p of pool) {
+    if (out.length >= count) break
+    if (!out.some((o) => o.id === p.id)) out.push(p)
+  }
+  return out
+}
+
 function artRatio(art: string): number {
   const src = bannerSource(art)
   if (typeof src === 'number') {
@@ -73,7 +84,8 @@ export function Home() {
   const unread = isAuthenticated ? (unreadCount ?? 0) : 0
 
   const { data: categories, isLoading: catsLoading } = useCategories()
-  const popular = useProducts({ sort: 'popular', pageSize: RAIL_SIZE })
+  const popular = useProducts({ sort: 'popular', pageSize: 40 })
+  const dealsQ = useProducts({ deal: true, sort: 'popular', pageSize: 2 })
   const newest = useProducts({ sort: 'newest', pageSize: RAIL_SIZE })
   const { data: vendors } = useVendors()
 
@@ -90,8 +102,14 @@ export function Home() {
     else router.push('/products')
   }
 
+  // Until the catalogue has real discounts, a short section is topped up so the page is never bare.
+  const pool = popular.data?.items ?? []
+  const deals = fillTo(2, dealsQ.data?.items ?? [], pool)
+  const best = fillTo(RAIL_SIZE, pool, pool)
+
   const refreshing = newest.isRefetching || popular.isRefetching
   const refresh = () => {
+    void dealsQ.refetch()
     void popular.refetch()
     void newest.refetch()
   }
@@ -179,17 +197,6 @@ export function Home() {
           </Pressable>
         ) : null}
 
-        {popular.data?.items.length ? (
-          <View>
-            <BlockTitle title="Popular right now" link="View all" onLink={() => router.push('/products')} />
-            <View style={styles.grid}>
-              {popular.data.items.map((p) => (
-                <ProductCard key={p.id} product={p} width={cardW} />
-              ))}
-            </View>
-          </View>
-        ) : null}
-
         {content.pair.length > 0 ? (
           <View style={styles.grid}>
             {content.pair.map((b) => (
@@ -220,8 +227,30 @@ export function Home() {
           </View>
         ) : null}
 
+        {deals.length > 0 ? (
+          <View>
+            <BlockTitle title="Today's deals" link="View all" onLink={() => router.push('/products?view=deals')} />
+            <View style={styles.grid}>
+              {deals.map((p) => (
+                <ProductCard key={p.id} product={p} width={cardW} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {best.length > 0 ? (
+          <View>
+            <BlockTitle title="Best sellers" link="View all" onLink={() => router.push('/products?view=best')} />
+            <View style={styles.grid}>
+              {best.map((p) => (
+                <ProductCard key={p.id} product={p} width={cardW} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
         <View>
-          <BlockTitle title="New arrivals" link="View all" onLink={() => router.push('/products')} />
+          <BlockTitle title="New arrivals" link="View all" onLink={() => router.push('/products?view=new')} />
           {newest.isLoading ? (
             <View style={styles.grid}>
               {[0, 1, 2, 3].map((i) => (
