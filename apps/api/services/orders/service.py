@@ -427,9 +427,11 @@ class OrderService:
         query = select(Order).where(Order.vendor_id == vendor.id)
         count_query = select(func.count()).select_from(Order).where(Order.vendor_id == vendor.id)
 
-        if status:
-            query = query.where(Order.status == status)
-            count_query = count_query.where(Order.status == status)
+        # One status, or several separated by commas (a vendor tab spans more than one status).
+        statuses = [x.strip() for x in (status or "").split(",") if x.strip()]
+        if statuses:
+            query = query.where(Order.status.in_(statuses))
+            count_query = count_query.where(Order.status.in_(statuses))
 
         count_result = await self.db.execute(count_query)
         total = count_result.scalar_one()

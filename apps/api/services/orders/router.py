@@ -41,6 +41,7 @@ def _item_resp(item: object, vendor_view: bool = False) -> OrderItemResponse:
         quantity=i.quantity,
         subtotal_kobo=price * i.quantity,
         size=i.size,
+        color=i.color,
     )
 
 
