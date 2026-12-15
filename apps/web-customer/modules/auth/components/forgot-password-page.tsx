@@ -13,6 +13,7 @@ export function ForgotPasswordPage() {
 
   return (
     <ForgotPasswordCard
+      embedded
       requestCode={async (email) => {
         await authService.requestCode(email, 'reset_password')
       }}

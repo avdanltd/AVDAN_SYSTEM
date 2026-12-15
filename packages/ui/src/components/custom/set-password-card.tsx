@@ -33,6 +33,8 @@ export interface SetPasswordCardProps {
   mode?: 'invite' | 'reset'
   /** Rendered after success: a link or note telling them where to sign in. */
   signInSlot: React.ReactNode
+  /** Sit inside the app's own page frame (header, footer) instead of filling the screen. */
+  embedded?: boolean
 }
 
 /** Landing page for the emailed "create your password" link. App-agnostic: the app supplies the
@@ -47,6 +49,7 @@ export function SetPasswordCard({
   onSubmit,
   signInSlot,
   mode = 'invite',
+  embedded,
 }: SetPasswordCardProps) {
   const reset = mode === 'reset'
   const form = useForm<Values>({
@@ -108,10 +111,10 @@ export function SetPasswordCard({
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-secondary p-4">
+    <div className={embedded ? 'mx-auto w-full max-w-md px-3 py-8' : 'flex min-h-screen items-center justify-center bg-secondary p-4'}>
       <Card className="w-full max-w-md">
         <CardHeader>
-          <Logo href="/" size="lg" className="mb-2" />
+          {!embedded && <Logo href="/" size="lg" className="mb-2" />}
           <CardTitle>
             {reset ? 'Reset your password' : invitee?.name ? `Welcome, ${invitee.name}` : 'Create your password'}
           </CardTitle>

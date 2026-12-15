@@ -31,6 +31,8 @@ export interface ForgotPasswordCardProps {
   onDone: () => void
   /** Link back to the sign-in page. */
   backSlot: React.ReactNode
+  /** Sit inside the app's own page frame (header, footer) instead of filling the screen. */
+  embedded?: boolean
 }
 
 function messageOf(e: unknown): string {
@@ -39,7 +41,7 @@ function messageOf(e: unknown): string {
 
 /** "Forgot password" in three steps and no links: the account email, the 6-digit code emailed to
  *  it, then the new password typed twice. The password is only asked for once the code is proven. */
-export function ForgotPasswordCard({ requestCode, verifyCode, resetPassword, onDone, backSlot }: ForgotPasswordCardProps) {
+export function ForgotPasswordCard({ requestCode, verifyCode, resetPassword, onDone, backSlot, embedded }: ForgotPasswordCardProps) {
   const [step, setStep] = useState<'email' | 'code' | 'password'>('email')
   const [email, setEmail] = useState('')
   const [grant, setGrant] = useState('')
@@ -91,10 +93,10 @@ export function ForgotPasswordCard({ requestCode, verifyCode, resetPassword, onD
         : undefined
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-secondary p-4">
+    <div className={embedded ? 'mx-auto w-full max-w-md px-3 py-8' : 'flex min-h-screen items-center justify-center bg-secondary p-4'}>
       <Card className="w-full max-w-md">
         <CardHeader>
-          <Logo href="/" size="lg" className="mb-2" />
+          {!embedded && <Logo href="/" size="lg" className="mb-2" />}
           <CardTitle>{title}</CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
         </CardHeader>

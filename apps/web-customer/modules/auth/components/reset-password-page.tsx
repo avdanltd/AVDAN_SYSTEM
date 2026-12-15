@@ -30,6 +30,7 @@ export function ResetPasswordPage() {
 
   return (
     <SetPasswordCard
+      embedded
       mode="reset"
       invitee={reset.data ?? null}
       loading={Boolean(token) && reset.isPending}
