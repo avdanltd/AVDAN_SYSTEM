@@ -25,4 +25,6 @@ export const ROUTES = {
 
   profile: '/profile',
   notifications: '/notifications',
+  wishlist: '/wishlist',
+  following: '/following',
 } as const

@@ -10,7 +10,7 @@ export function AppShell({ children, fullWidth }: AppShellProps) {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <Navbar />
-      <main className="flex-1">
+      <main className="flex-1 pb-[calc(69px+env(safe-area-inset-bottom))] md:pb-0">
         {fullWidth ? (
           children
         ) : (
