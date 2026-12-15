@@ -42,6 +42,8 @@ import {
 } from '../content/home-content'
 
 const EDGE = 18
+const HERO_H = 193
+const HERO_ART_H = Math.round(HERO_H * 0.82)
 const GAP = 12
 const RAIL_SIZE = 8
 const SELL_URL = process.env.EXPO_PUBLIC_VENDOR_URL ?? 'https://vendor.avdanstore.com/register'
@@ -292,7 +294,7 @@ function HeroCarousel({ slides, onPress }: { slides: ReturnType<typeof useHomeCo
       >
         {slides.map((s) => (
           <View key={s.id} style={[styles.hero, { width: w, backgroundColor: s.colour }]}>
-            <Image source={bannerSource(s.art)} resizeMode="contain" style={[styles.heroArt, { aspectRatio: artRatio(s.art) }]} />
+            <Image source={bannerSource(s.art)} resizeMode="contain" style={[styles.heroArt, { width: HERO_ART_H * artRatio(s.art) }]} />
             <Gradient stops={[{ offset: 0.04, color: s.colour }, { offset: 0.32, color: s.colour }, { offset: 0.69, color: s.colour, opacity: 0 }]} />
             <Txt variant="caption" bold color="white" style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>{s.label}</Txt>
             <Txt variant="hero" color="white" style={{ marginVertical: 7, maxWidth: '62%' }}>
@@ -338,7 +340,7 @@ const styles = StyleSheet.create({
   strip: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: 15 },
   hero: { height: 193, borderRadius: 20, paddingVertical: 20, paddingHorizontal: 17, overflow: 'hidden', justifyContent: 'center', alignItems: 'flex-start' },
-  heroArt: { position: 'absolute', right: -8, bottom: '6%', height: '82%' },
+  heroArt: { position: 'absolute', right: -8, bottom: 193 * 0.06, height: HERO_ART_H },
   heroBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, paddingHorizontal: 13, borderRadius: 12, backgroundColor: '#fff', marginTop: 13 },
   pips: { flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center', height: 20, marginTop: 6 },
   campaign: { minHeight: 135, borderRadius: 17, padding: 15, overflow: 'hidden' },
