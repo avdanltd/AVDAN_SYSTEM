@@ -43,7 +43,7 @@ import { useFollowingStore } from '@/modules/shop/store/following.store'
 import { useWishlistStore } from '@/modules/shop/store/wishlist.store'
 
 // Products and stores sit above the tabs in this stack; start on the tabs, not on them.
-export const unstable_settings = { initialRouteName: '(main)' }
+export const unstable_settings = { anchor: '(main)' }
 
 SplashScreen.preventAutoHideAsync()
 

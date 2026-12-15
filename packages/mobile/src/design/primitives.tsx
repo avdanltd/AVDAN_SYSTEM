@@ -277,7 +277,7 @@ export function Bubble({ icon, tone = 'faint' }: { icon: IconName; tone?: 'faint
   )
 }
 
-export function Skeleton({ height, width = '100%', radius = 9 }: { height: number; width?: number | `${number}%`; radius?: number }) {
+export function ShimmerBlock({ height, width = '100%', radius = 9 }: { height: number; width?: number | `${number}%`; radius?: number }) {
   const { t } = useDesign()
   const v = useRef(new Animated.Value(0.55)).current
   useEffect(() => {

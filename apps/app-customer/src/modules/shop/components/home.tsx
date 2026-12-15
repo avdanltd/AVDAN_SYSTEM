@@ -1,243 +1,338 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
-  Dimensions,
   Image,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native'
-import { useRouter } from 'expo-router'
-import { ChevronRight, Search, ShoppingBag, Store } from 'lucide-react-native'
-import { Button, Card, EmptyState, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
+import { useRouter, type Href } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import {
+  AvdanStackedLogo,
+  BlockTitle,
+  Btn,
+  Bubble,
+  EmptyBlock,
+  Gradient,
+  Icon,
+  ShimmerBlock,
+  SquareBtn,
+  SearchBar,
+  Txt,
+  useDesign,
+  useSession,
+  useUnreadNotifications,
+} from '@avdan/mobile'
 
 import { ProductCard } from '@/components/product-card'
+import { StoreRow } from '@/components/store-row'
 import { useCategories, useProducts, useVendors } from '../hooks/use-shop'
+import {
+  BANNER_ART,
+  categoryArtFor,
+  useHomeContent,
+  type Linkable,
+} from '../content/home-content'
 
-const GUTTER = spacing.lg
-const GAP = spacing.md
-// Two columns, sized from the window so cards line up exactly against the screen gutters
-// rather than relying on percentage widths that drift with the gap.
-const CARD_W = (Dimensions.get('window').width - GUTTER * 2 - GAP) / 2
+const EDGE = 18
+const GAP = 12
+const RAIL_SIZE = 8
+const SELL_URL = process.env.EXPO_PUBLIC_VENDOR_URL ?? 'https://vendor.avdanstore.com/register'
 
-/** Products shown in each home screen section. */
-const HOME_RAIL_SIZE = 20
-
-function SectionHead({ title, onViewAll }: { title: string; onViewAll: () => void }) {
-  const { colors } = useTheme()
-  return (
-    <View style={styles.sectionHead}>
-      <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{title}</Text>
-      <Pressable
-        onPress={onViewAll}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={`View all: ${title}`}
-        style={({ pressed }) => [styles.viewAll, { backgroundColor: colors.primary }, pressed && { opacity: 0.8 }]}
-      >
-        <Text style={[styles.viewAllText, { color: colors.primaryForeground }]}>View all</Text>
-        <ChevronRight size={16} color={colors.primaryForeground} strokeWidth={3} />
-      </Pressable>
-    </View>
-  )
+function bannerSource(art: string) {
+  return art in BANNER_ART ? BANNER_ART[art as keyof typeof BANNER_ART] : { uri: art }
 }
 
 export function Home() {
-  const { colors } = useTheme()
+  const { t, isDark } = useDesign()
   const router = useRouter()
+  const insets = useSafeAreaInsets()
+  const { width } = useWindowDimensions()
+  const cardW = (width - EDGE * 2 - GAP) / 2
+  const content = useHomeContent()
+  const { isAuthenticated } = useSession()
+  const { data: unreadCount } = useUnreadNotifications({ enabled: isAuthenticated })
+  const unread = isAuthenticated ? (unreadCount ?? 0) : 0
 
   const { data: categories, isLoading: catsLoading } = useCategories()
-  const popular = useProducts({ sort: 'popular', pageSize: HOME_RAIL_SIZE })
-  const newest = useProducts({ sort: 'newest', pageSize: HOME_RAIL_SIZE })
+  const popular = useProducts({ sort: 'popular', pageSize: RAIL_SIZE })
+  const newest = useProducts({ sort: 'newest', pageSize: RAIL_SIZE })
   const { data: vendors } = useVendors()
 
-  const products = useMemo(() => newest.data?.items ?? [], [newest.data])
+  const topLevel = useMemo(() => (categories ?? []).filter((c) => !c.parent_id), [categories])
+
+  const go = (target: Linkable) => {
+    if (target.href) {
+      void Linking.openURL(target.href)
+      return
+    }
+    const wanted = target.categoryName?.trim().toLowerCase()
+    const match = wanted ? topLevel.find((c) => c.name.trim().toLowerCase() === wanted) : undefined
+    if (match) router.push(`/categories/${match.id}?name=${encodeURIComponent(match.name)}`)
+    else router.push('/products')
+  }
+
+  const refreshing = newest.isRefetching || popular.isRefetching
+  const refresh = () => {
+    void popular.refetch()
+    void newest.refetch()
+  }
 
   return (
     <ScrollView
-      contentContainerStyle={styles.container}
       showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={newest.isRefetching || popular.isRefetching}
-          onRefresh={() => {
-            void popular.refetch()
-            void newest.refetch()
-          }}
-          tintColor={colors.primary}
-        />
-      }
+      contentContainerStyle={{ paddingBottom: 30 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.primary} />}
     >
-      {/* Search entry — a real screen, not an inline input, so results get room */}
-      <Pressable
-        onPress={() => router.push('/search')}
-        style={({ pressed }) => [
-          styles.searchBar,
-          { backgroundColor: colors.card, borderColor: colors.border },
-          pressed && { opacity: 0.75 },
-        ]}
-      >
-        <Search size={17} color={colors.subtleForeground} />
-        <Text style={[styles.searchText, { color: colors.subtleForeground }]}>
-          Search products and stores
-        </Text>
-      </Pressable>
-
-      {/* Categories */}
-      <View style={styles.sectionHead}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Categories</Text>
+      {/* Masthead: the original stacked logo (60 x 64), wishlist and notifications. */}
+      <View style={[styles.mast, { paddingTop: insets.top + 4 }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="AVDAN home"
+          onPress={() => router.navigate('/')}
+          style={{ marginLeft: isDark ? 0 : -6 }}
+        >
+          <AvdanStackedLogo placement="header" decorative />
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        <SquareBtn icon="heart" label="Wishlist" onPress={() => router.push('/wishlist' as Href)} />
+        <SquareBtn
+          icon="bell"
+          label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+          dot={unread > 0}
+          onPress={() => router.push('/profile/notifications')}
+        />
       </View>
-      {catsLoading ? (
-        <View style={styles.chipRow}>
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} height={38} width={110} />
-          ))}
-        </View>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {(categories ?? []).filter((c) => !c.parent_id).map((c) => (
-            <Pressable
-              key={c.id}
-              onPress={() => router.push(`/categories/${c.id}?name=${encodeURIComponent(c.name)}`)}
-              style={({ pressed }) => [
-                styles.chip,
-                { backgroundColor: colors.card, borderColor: colors.border },
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Text style={[styles.chipText, { color: colors.foreground }]}>{c.name}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      )}
 
-      {/* Stores */}
-      <Pressable
-        onPress={() => router.push('/vendors')}
-        style={({ pressed }) => [
-          styles.linkRow,
-          { backgroundColor: colors.card, borderColor: colors.border },
-          pressed && { opacity: 0.75 },
-        ]}
-      >
-        <View style={[styles.linkIcon, { backgroundColor: colors.primaryMuted }]}>
-          <Store size={17} color={colors.primary} />
-        </View>
-        <View style={styles.linkBody}>
-          <Text style={[styles.linkTitle, { color: colors.foreground }]}>Browse stores</Text>
-          <Text style={[styles.linkSub, { color: colors.mutedForeground }]}>
-            {vendors?.total ?? '—'} sellers on AVDAN
-          </Text>
-        </View>
-        <ChevronRight size={18} color={colors.subtleForeground} />
-      </Pressable>
+      <View style={styles.body}>
+        <SearchBar editable={false} onPress={() => router.push('/search')} />
 
-      {/* Popular right now */}
-      {popular.data?.items.length ? (
-        <>
-          <SectionHead title="Popular right now" onViewAll={() => router.push('/products')} />
+        <View style={{ gap: 0 }}>
+          <HeroCarousel slides={content.slides} onPress={go} />
+          <BlockTitle title="Categories" link="See all" onLink={() => router.push('/categories')} />
+          {catsLoading ? (
+            <View style={styles.rail}>
+              {[0, 1, 2, 3].map((i) => (
+                <ShimmerBlock key={i} height={96} width={76} radius={20} />
+              ))}
+            </View>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
+              {topLevel.map((c) => {
+                const art = categoryArtFor(c.name)
+                return (
+                  <Pressable
+                    key={c.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={c.name}
+                    onPress={() => router.push(`/categories/${c.id}?name=${encodeURIComponent(c.name)}`)}
+                    style={styles.category}
+                  >
+                    <View style={[styles.tile, { backgroundColor: t.faint }]}>
+                      {art ? (
+                        <Image source={art} resizeMode="cover" style={StyleSheet.absoluteFill} />
+                      ) : (
+                        <Icon name="grid" size={31} color={t.blue} />
+                      )}
+                    </View>
+                    <Txt bold numberOfLines={2} style={{ fontSize: 12.5, lineHeight: 16, textAlign: 'center' }}>
+                      {c.name}
+                    </Txt>
+                  </Pressable>
+                )
+              })}
+            </ScrollView>
+          )}
+        </View>
+
+        {content.strip ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${content.strip.title} ${content.strip.copy}`}
+            onPress={() => router.push('/cart')}
+            style={[styles.strip, { backgroundColor: t.faint }]}
+          >
+            <Bubble icon="truck" tone="bg" />
+            <View style={{ flex: 1 }}>
+              <Txt variant="body" bold>{content.strip.title}</Txt>
+              <Txt variant="caption" color="muted">{content.strip.copy}</Txt>
+            </View>
+            <Icon name="right" size={17} color={t.ink} />
+          </Pressable>
+        ) : null}
+
+        {popular.data?.items.length ? (
+          <View>
+            <BlockTitle title="Popular right now" link="View all" onLink={() => router.push('/products')} />
+            <View style={styles.grid}>
+              {popular.data.items.map((p) => (
+                <ProductCard key={p.id} product={p} width={cardW} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {content.pair.length > 0 ? (
           <View style={styles.grid}>
-            {popular.data.items.map((p) => (
-              <ProductCard key={p.id} product={p} width={CARD_W} />
+            {content.pair.map((b) => (
+              <Pressable
+                key={b.id}
+                accessibilityRole="button"
+                accessibilityLabel={b.title}
+                onPress={() => go(b)}
+                style={[styles.campaign, { width: cardW, backgroundColor: b.colour }]}
+              >
+                <Image source={bannerSource(b.art)} resizeMode="cover" style={styles.campaignArt} />
+                <Gradient angle={180} stops={[{ offset: 0.32, color: b.colour }, { offset: 1, color: b.colour, opacity: 0 }]} />
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
+                  <Txt variant="title" color="white" style={{ flex: 1 }}>{b.title}</Txt>
+                  <Icon name="arrow" size={16} color="#fff" />
+                </View>
+              </Pressable>
             ))}
           </View>
-        </>
-      ) : null}
+        ) : null}
 
-      {/* New arrivals */}
-      <SectionHead title="New arrivals" onViewAll={() => router.push('/products')} />
+        {vendors?.items.length ? (
+          <View style={{ gap: 12 }}>
+            <BlockTitle title="Top stores" link="View all" onLink={() => router.push('/vendors')} />
+            {vendors.items.slice(0, 3).map((v) => (
+              <StoreRow key={v.id} vendor={v} />
+            ))}
+          </View>
+        ) : null}
 
-      {newest.isLoading ? (
-        <View style={styles.grid}>
-          {[0, 1, 2, 3].map((i) => (
-            <Card key={i} style={[{ width: CARD_W }, styles.skeletonCard]}>
-              <Skeleton height={CARD_W} />
-              <Skeleton height={14} width="80%" />
-              <Skeleton height={14} width="50%" />
-            </Card>
-          ))}
+        <View>
+          <BlockTitle title="New arrivals" link="View all" onLink={() => router.push('/products')} />
+          {newest.isLoading ? (
+            <View style={styles.grid}>
+              {[0, 1, 2, 3].map((i) => (
+                <View key={i} style={{ width: cardW, gap: 8 }}>
+                  <ShimmerBlock height={cardW} radius={17} />
+                  <ShimmerBlock height={14} width="80%" />
+                  <ShimmerBlock height={14} width="50%" />
+                </View>
+              ))}
+            </View>
+          ) : newest.isError ? (
+            <EmptyBlock
+              icon="offline"
+              title="Couldn't load products"
+              text="Something went wrong. Check your connection and try again."
+              action="Retry"
+              onAction={() => void newest.refetch()}
+            />
+          ) : (newest.data?.items.length ?? 0) === 0 ? (
+            <View style={[styles.tint, { backgroundColor: t.soft }]}>
+              <Txt variant="title">Nothing new yet</Txt>
+              <Txt variant="small" color="muted">Browse other products while you wait.</Txt>
+              <Btn label="Browse products" variant="secondary" onPress={() => router.push('/products')} />
+            </View>
+          ) : (
+            <View style={styles.grid}>
+              {newest.data?.items.map((p) => (
+                <ProductCard key={p.id} product={p} width={cardW} />
+              ))}
+            </View>
+          )}
         </View>
-      ) : newest.isError ? (
-        <Card>
-          <EmptyState
-            icon={<ShoppingBag size={30} color={colors.subtleForeground} />}
-            title="Couldn't load products"
-            description="Something went wrong. Pull down to try again."
-            action={
-              <Button label="Retry" variant="outline" onPress={() => newest.refetch()} fullWidth={false} />
-            }
-          />
-        </Card>
-      ) : products.length === 0 ? (
-        <Card>
-          <EmptyState
-            icon={<ShoppingBag size={30} color={colors.subtleForeground} />}
-            title="Nothing here yet"
-            description="Products will appear as sellers add them."
-          />
-        </Card>
-      ) : (
-        <View style={styles.grid}>
-          {products.map((p) => (
-            <ProductCard key={p.id} product={p} width={CARD_W} />
-          ))}
-        </View>
-      )}
+
+        {content.seller ? (
+          <View style={[styles.seller, { backgroundColor: '#142d6a' }]}>
+            <Image source={BANNER_ART.sell} resizeMode="cover" style={styles.sellerArt} />
+            <Gradient stops={[{ offset: 0.15, color: '#102870' }, { offset: 0.38, color: '#102870', opacity: 0.8 }, { offset: 0.74, color: '#102870', opacity: 0 }]} />
+            <Txt variant="caption" bold style={{ color: '#ffb52e', textTransform: 'uppercase', letterSpacing: 0.6 }}>{content.seller.label}</Txt>
+            <Txt variant="section" color="white" style={{ fontSize: 23, lineHeight: 27, marginTop: 11, marginBottom: 18, maxWidth: '60%' }}>
+              {content.seller.title}
+            </Txt>
+            <Btn small label={content.seller.action} onPress={() => void Linking.openURL(SELL_URL)} style={{ alignSelf: 'flex-start' }} />
+          </View>
+        ) : null}
+      </View>
     </ScrollView>
   )
 }
 
+function HeroCarousel({ slides, onPress }: { slides: ReturnType<typeof useHomeContent>['slides']; onPress: (l: Linkable) => void }) {
+  const { t } = useDesign()
+  const { width } = useWindowDimensions()
+  const [index, setIndex] = useState(0)
+  const w = width - EDGE * 2
+  const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
+    setIndex(Math.round(e.nativeEvent.contentOffset.x / (w + 10)))
+  if (slides.length === 0) return null
+  return (
+    <View>
+      <ScrollView
+        horizontal
+        pagingEnabled={false}
+        snapToInterval={w + 10}
+        decelerationRate="fast"
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={onEnd}
+        scrollEnabled={slides.length > 1}
+        contentContainerStyle={{ gap: 10 }}
+        accessibilityLabel="Featured collections"
+      >
+        {slides.map((s) => (
+          <View key={s.id} style={[styles.hero, { width: w, backgroundColor: s.colour }]}>
+            <Image source={bannerSource(s.art)} resizeMode="contain" style={styles.heroArt} />
+            <Gradient stops={[{ offset: 0.04, color: s.colour }, { offset: 0.32, color: s.colour }, { offset: 0.69, color: s.colour, opacity: 0 }]} />
+            <Txt variant="caption" bold color="white" style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>{s.label}</Txt>
+            <Txt variant="hero" color="white" style={{ marginVertical: 7, maxWidth: '62%' }}>
+              {s.headline}
+              {'\n'}
+              <Txt variant="hero" style={{ color: t.gold }}>{s.accent}</Txt>
+            </Txt>
+            <Txt variant="caption" color="white" style={{ maxWidth: '58%' }}>{s.copy}</Txt>
+            {s.button ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={s.button}
+                onPress={() => onPress(s)}
+                style={styles.heroBtn}
+              >
+                <Txt bold style={{ color: '#14213b', fontSize: 13 }}>{s.button}</Txt>
+                <Icon name="arrow" size={15} color="#14213b" />
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+      </ScrollView>
+      {slides.length > 1 ? (
+        <View style={styles.pips} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {slides.map((s, i) => (
+            <View key={s.id} style={{ height: 5, width: i === index ? 17 : 5, borderRadius: 3, backgroundColor: i === index ? t.primary : t.line }} />
+          ))}
+        </View>
+      ) : (
+        <View style={{ height: 12 }} />
+      )}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
-  container: { padding: GUTTER, gap: spacing.lg, paddingBottom: spacing.xxxl },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    minHeight: 48,
-  },
-  searchText: { fontFamily: fonts.sans, fontSize: 15 },
-  sectionHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.xs,
-  },
-  sectionTitle: { fontFamily: fonts.display, fontSize: 20 },
-  viewAll: { flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: radius.full, paddingHorizontal: spacing.md, minHeight: 36 },
-  viewAllText: { fontFamily: fonts.sansSemiBold, fontSize: 14 },
-  chipRow: { gap: spacing.sm, paddingVertical: 2 },
-  chip: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    minHeight: 38,
-    justifyContent: 'center',
-  },
-  chipText: { fontFamily: fonts.sansMedium, fontSize: 13.5 },
-  linkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
-  linkIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  linkBody: { flex: 1, gap: 1 },
-  linkTitle: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
-  linkSub: { fontFamily: fonts.sans, fontSize: 12.5 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  skeletonCard: { gap: spacing.sm, padding: spacing.md },
+  mast: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: EDGE, paddingRight: 14, paddingBottom: 8, minHeight: 76 },
+  body: { paddingHorizontal: EDGE, gap: 20 },
+  rail: { flexDirection: 'row', gap: 10, paddingRight: EDGE, paddingVertical: 4 },
+  category: { width: 76, alignItems: 'center', gap: 7 },
+  tile: { width: 70, height: 70, borderRadius: 20, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  strip: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: 16 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: 15 },
+  hero: { height: 193, borderRadius: 20, paddingVertical: 20, paddingHorizontal: 17, overflow: 'hidden', justifyContent: 'center', alignItems: 'flex-start' },
+  heroArt: { position: 'absolute', right: -14, bottom: '6%', height: '82%', width: '62%' },
+  heroBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, paddingHorizontal: 13, borderRadius: 12, backgroundColor: '#fff', marginTop: 13 },
+  pips: { flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center', height: 20, marginTop: 6 },
+  campaign: { minHeight: 135, borderRadius: 17, padding: 15, overflow: 'hidden' },
+  campaignArt: { position: 'absolute', right: 0, bottom: 0, height: '100%', width: '100%' },
+  tint: { borderRadius: 16, padding: 16, gap: 10, alignItems: 'flex-start' },
+  seller: { minHeight: 190, borderRadius: 17, paddingHorizontal: 18, paddingVertical: 23, overflow: 'hidden' },
+  sellerArt: { position: 'absolute', right: 0, bottom: 0, height: '100%', width: '100%' },
 })

@@ -1,12 +1,37 @@
+import type { ComponentProps } from 'react'
 import { Tabs } from 'expo-router'
-import { Home, Package, ShoppingCart, Store, User } from 'lucide-react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { fonts, useTheme } from '@avdan/mobile'
+import { DesignTabBar, useDesign, type DesignTab } from '@avdan/mobile'
 
 import { cartCount, useCartStore } from '@/modules/shop/store/cart.store'
 import { DeliveryCodePopup } from '@/modules/shop/components/delivery-code-popup'
 import { ReviewPromptPopup } from '@/modules/shop/components/review-prompt-popup'
 import { usePendingDeliveryCodes } from '@/modules/shop/hooks/use-shop'
+
+type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]
+
+const TAB_DEFS: { key: string; label: string; icon: string }[] = [
+  { key: 'index', label: 'Home', icon: 'home' },
+  { key: 'vendors', label: 'Stores', icon: 'store' },
+  { key: 'cart', label: 'Cart', icon: 'cart' },
+  { key: 'orders', label: 'Orders', icon: 'box' },
+  { key: 'profile', label: 'Profile', icon: 'user' },
+]
+
+/** The router owns navigation and back stacks; this only maps its state to the design's tab bar. */
+function CustomerTabBar({ state, navigateToTab, counts }: TabBarProps & { counts: Record<string, number> }) {
+  const active = state.routes[state.index]?.name ?? 'index'
+  const tabs: DesignTab[] = TAB_DEFS.map((d) => ({ ...d, count: counts[d.key] ?? 0 }))
+  return (
+    <DesignTabBar
+      tabs={tabs}
+      activeKey={active}
+      onTab={(key) => {
+        const route = state.routes.find((r) => r.name === key)
+        if (route) navigateToTab(route.key)
+      }}
+    />
+  )
+}
 
 // This app is publicly browsable — AVDAN is a storefront, not a members-only tool. Login is only
 // required to actually buy (checkout) or to view account-specific data (orders, profile), each of
@@ -16,60 +41,25 @@ import { usePendingDeliveryCodes } from '@/modules/shop/hooks/use-shop'
 // already gets this right (`PROTECTED_PATHS = ['/orders', '/checkout', '/profile', ...]`,
 // "Everything else is publicly browsable") — this mirrors that same per-route policy on mobile.
 export default function MainLayout() {
-  const { colors } = useTheme()
-  const insets = useSafeAreaInsets()
+  const { t } = useDesign()
   const lines = useCartStore((s) => s.lines)
   const count = cartCount(lines)
   const { data: pendingCodes } = usePendingDeliveryCodes()
   const codeCount = pendingCodes?.length ?? 0
+  // Cart shows the real count; Orders shows deliveries waiting on the customer's code.
+  const counts = { cart: count, orders: codeCount }
 
   return (
     <>
       <Tabs
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: colors.primary,
-          tabBarInactiveTintColor: colors.subtleForeground,
-          sceneStyle: { backgroundColor: colors.background },
-          tabBarStyle: {
-            height: 58 + insets.bottom,
-            paddingBottom: insets.bottom + 6,
-            paddingTop: 8,
-            borderTopColor: colors.border,
-            backgroundColor: colors.background,
-          },
-          tabBarLabelStyle: { fontFamily: fonts.sansSemiBold, fontSize: 11, letterSpacing: 0.2 },
-        }}
+        tabBar={(props) => <CustomerTabBar {...props} counts={counts} />}
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: t.bg } }}
       >
-        <Tabs.Screen
-          name="index"
-          options={{ title: 'Home', tabBarIcon: ({ color, size }) => <Home color={color} size={size} /> }}
-        />
-        <Tabs.Screen
-          name="vendors"
-          options={{ title: 'Stores', tabBarIcon: ({ color, size }) => <Store color={color} size={size} /> }}
-        />
-        <Tabs.Screen
-          name="cart"
-          options={{
-            title: 'Cart',
-            tabBarIcon: ({ color, size }) => <ShoppingCart color={color} size={size} />,
-            tabBarBadge: count > 0 ? count : undefined,
-          }}
-        />
-        <Tabs.Screen
-          name="orders"
-          options={{
-            title: 'Orders',
-            tabBarIcon: ({ color, size }) => <Package color={color} size={size} />,
-            // A rider is waiting for the customer's delivery code.
-            tabBarBadge: codeCount > 0 ? codeCount : undefined,
-          }}
-        />
-        <Tabs.Screen
-          name="profile"
-          options={{ title: 'Profile', tabBarIcon: ({ color, size }) => <User color={color} size={size} /> }}
-        />
+        <Tabs.Screen name="index" options={{ title: 'Home' }} />
+        <Tabs.Screen name="vendors" options={{ title: 'Stores' }} />
+        <Tabs.Screen name="cart" options={{ title: 'Cart' }} />
+        <Tabs.Screen name="orders" options={{ title: 'Orders' }} />
+        <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
         {/* Registered routes, hidden from the tab bar — reached via push, not a tab */}
         <Tabs.Screen name="products" options={{ href: null }} />
         <Tabs.Screen name="businesses" options={{ href: null }} />
