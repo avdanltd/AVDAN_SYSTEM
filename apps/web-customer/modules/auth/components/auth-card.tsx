@@ -1,4 +1,7 @@
+'use client'
+
 import Image from 'next/image'
+import { useSearchParams } from 'next/navigation'
 import { Logo } from '@avdan/ui'
 
 interface AuthCardProps {
@@ -13,6 +16,7 @@ interface AuthCardProps {
  * field sits just under the introduction. The photo is decorative; the heading stays real text.
  */
 export function AuthCard({ title, subtitle, children }: AuthCardProps) {
+  const expired = useSearchParams().get('session') === 'expired'
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-6 max-[700px]:items-start max-[700px]:px-3 max-[700px]:py-3">
       <div className="grid w-full max-w-[1040px] overflow-hidden rounded-3xl border border-border shadow-[0_18px_55px_rgba(22,52,112,0.06)] min-[701px]:grid-cols-[0.9fr_1.1fr] max-[700px]:max-w-[505px] max-[700px]:rounded-[19px]">
@@ -35,6 +39,11 @@ export function AuthCard({ title, subtitle, children }: AuthCardProps) {
               {title}
             </h1>
           </div>
+          {expired && (
+            <p role="status" className="rounded-xl bg-warning-muted px-3 py-2.5 text-sm font-bold text-warning">
+              Your session ended. Please sign in again to continue.
+            </p>
+          )}
           {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
           {children}
         </section>

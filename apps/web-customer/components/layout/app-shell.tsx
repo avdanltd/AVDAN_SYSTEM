@@ -1,6 +1,7 @@
 import { Navbar } from './navbar'
 import { Footer } from './footer'
 import { QuickView } from '@/components/common/quick-view'
+import { OfflineBanner } from '@/components/common/offline-banner'
 import { SignInPrompt } from '@/components/common/sign-in-prompt'
 
 interface AppShellProps {
@@ -22,6 +23,7 @@ export function AppShell({ children, fullWidth }: AppShellProps) {
       <Footer />
       <SignInPrompt />
       <QuickView />
+      <OfflineBanner />
     </div>
   )
 }

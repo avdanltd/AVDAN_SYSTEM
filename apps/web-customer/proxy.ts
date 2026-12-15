@@ -82,6 +82,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
 
     const loginUrl = new URL('/login', request.url)
+    // The session ended (an expired token that could not be refreshed): the login page says so.
+    loginUrl.searchParams.set('session', 'expired')
     const response = NextResponse.redirect(loginUrl)
     response.cookies.delete('avdan_token')
     response.cookies.delete('avdan_refresh_token')
@@ -90,5 +92,5 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  matcher: ['/((?!login|register|set-password|forgot-password|reset-password|_next|favicon).*)'],
+  matcher: ['/((?!login|register|set-password|forgot-password|reset-password|maintenance|_next|favicon).*)'],
 }
