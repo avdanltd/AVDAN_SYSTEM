@@ -5,11 +5,11 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   ShoppingCart,
-  Bell,
   Menu,
   ChevronDown,
   Home,
-  Package,
+  Moon,
+  Sun,
   Grid3x3,
   User,
   Heart,
@@ -23,7 +23,6 @@ import {
 import {
   Avatar,
   AvatarFallback,
-  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -32,6 +31,7 @@ import {
   Sheet,
   SheetClose,
   SheetContent,
+  SheetTitle,
   SheetTrigger,
   cn,
   ThemeToggle,
@@ -42,6 +42,7 @@ import { Brand } from './brand'
 import { useSession } from '@/modules/auth/hooks/use-session'
 import { NotificationBell } from '@/modules/notifications/components/notification-bell'
 import { DeliveryCodeBadge } from '@/modules/orders/components/delivery-code-badge'
+import { AccountList, accountGroups, useChangeTheme } from './account-rows'
 import { useLogout } from '@/modules/auth/hooks/use-logout'
 import { SearchBox } from '@/modules/search/components/search-box'
 import { useCartStore } from '@/modules/cart/store/cart.store'
@@ -63,12 +64,12 @@ function getUserInitials(name: string | null | undefined): string {
 
 const SELL_URL = process.env.NEXT_PUBLIC_VENDOR_URL ?? 'https://vendor.avdanstore.com/register'
 
-const NAV_LINKS = [
+const NAV_LINKS: { label: string; href: string; icon?: typeof Zap }[] = [
   { label: "Today's Deals", href: ROUTES.productList('deals'), icon: Zap },
   { label: 'New Arrivals', href: ROUTES.productList('new') },
   { label: 'Best Sellers', href: ROUTES.productList('best') },
   { label: 'Top Vendors', href: ROUTES.vendors },
-] as const
+]
 
 const navItemClass =
   'inline-flex min-h-11 items-center gap-[9px] whitespace-nowrap text-[0.94rem] font-bold tracking-tight text-foreground transition-colors hover:text-info'
@@ -243,25 +244,20 @@ interface MobileNavProps {
 const menuLinkClass =
   'flex min-h-11 items-center gap-3 rounded-lg px-3 text-[0.9375rem] font-bold text-foreground transition-colors hover:bg-accent hover:text-accent-foreground'
 
-function MobileNav({ isAuthenticated, user, onNav, onLogout, isPending }: MobileNavProps) {
+function MobileNav({ isAuthenticated, onNav, onLogout }: MobileNavProps) {
   const { data: categories } = useCategories()
   const [catsOpen, setCatsOpen] = useState(false)
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-[76px] items-center justify-between border-b border-border px-4">
-        <Link href={ROUTES.home} onClick={onNav}>
-          <Brand />
-        </Link>
-        <div className="flex items-center gap-2">
-          <ThemeToggle className="h-11 w-11 rounded-full bg-secondary" />
-          <SheetClose
-            aria-label="Close menu"
-            className="grid h-11 w-11 place-items-center rounded-full border border-border text-foreground transition-colors hover:bg-accent"
-          >
-            <X className="h-5 w-5" />
-          </SheetClose>
-        </div>
+      <div className="flex h-[72px] items-center justify-between border-b border-border px-5">
+        <SheetTitle className="text-[1.3rem] font-bold tracking-[-0.02em]">Menu</SheetTitle>
+        <SheetClose
+          aria-label="Close menu"
+          className="grid h-11 w-11 place-items-center rounded-full text-foreground transition-colors hover:bg-accent"
+        >
+          <X className="h-5 w-5" />
+        </SheetClose>
       </div>
 
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
@@ -287,77 +283,65 @@ function MobileNav({ isAuthenticated, user, onNav, onLogout, isPending }: Mobile
           )}
         </div>
 
-        {NAV_LINKS.map(({ label, href }) => (
+        {NAV_LINKS.map(({ label, href, icon: Icon }) => (
           <Link key={label} href={href} onClick={onNav} className={menuLinkClass}>
+            {Icon && <Icon className="h-[18px] w-[18px] text-[#f59e0b]" aria-hidden />}
             {label}
           </Link>
         ))}
         <a href={SELL_URL} onClick={onNav} className={menuLinkClass}>
           <Store className="h-[18px] w-[18px]" /> Sell on AVDAN
         </a>
-        <Link href={ROUTES.help} onClick={onNav} className={menuLinkClass}>
-          Help
-        </Link>
-        <Link href={ROUTES.delivery} onClick={onNav} className={menuLinkClass}>
-          Delivery information
-        </Link>
-
-        {isAuthenticated && (
-          <div className="mt-2 space-y-0.5 border-t border-border pt-2">
-            <Link href={ROUTES.orders} onClick={onNav} className={menuLinkClass}>
-              <Package className="h-[18px] w-[18px]" /> Orders
-              <DeliveryCodeBadge className="ml-auto" />
-            </Link>
-            <Link href={ROUTES.wishlist} onClick={onNav} className={menuLinkClass}>
-              <Heart className="h-[18px] w-[18px]" /> Wishlist
-            </Link>
-            <Link href={ROUTES.following} onClick={onNav} className={menuLinkClass}>
-              <Store className="h-[18px] w-[18px]" /> Followed stores
-            </Link>
-            <Link href={ROUTES.notifications} onClick={onNav} className={menuLinkClass}>
-              <Bell className="h-[18px] w-[18px]" /> Notifications
-            </Link>
-            <Link href={ROUTES.profile} onClick={onNav} className={menuLinkClass}>
-              <User className="h-[18px] w-[18px]" /> Profile
-            </Link>
-          </div>
-        )}
+        <div className="mt-2 border-t border-border pt-2">
+          <AccountList isAuthenticated={isAuthenticated} onNav={onNav} onSignOut={onLogout} />
+        </div>
       </nav>
-
-      <div className="border-t border-border px-4 py-4">
-        {isAuthenticated ? (
-          <>
-            <div className="mb-2 flex items-center gap-3 px-1">
-              <Avatar className="h-9 w-9 shrink-0">
-                <AvatarFallback className="bg-accent text-xs font-bold text-accent-foreground">
-                  {getUserInitials(user?.name)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-foreground">{user?.name ?? '—'}</p>
-                <p className="truncate text-xs text-muted-foreground">{user?.email ?? user?.phone ?? ''}</p>
-              </div>
-            </div>
-            <button
-              onClick={onLogout}
-              disabled={isPending}
-              className="min-h-11 w-full rounded-lg px-3 text-left text-sm font-bold text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
-            >
-              {isPending ? 'Signing out…' : 'Sign out'}
-            </button>
-          </>
-        ) : (
-          <div className="space-y-2">
-            <Button className="w-full" asChild>
-              <Link href={ROUTES.login} onClick={onNav}>Sign in</Link>
-            </Button>
-            <Button variant="outline" className="w-full" asChild>
-              <Link href={ROUTES.register} onClick={onNav}>Create account</Link>
-            </Button>
-          </div>
-        )}
-      </div>
     </div>
+  )
+}
+
+/** The desktop account menu: the same rows as the phone Account sheet. */
+function AccountDropdown({ isAuthenticated, onSignOut }: { isAuthenticated: boolean; onSignOut: () => void }) {
+  const theme = useChangeTheme()
+  return (
+    <DropdownMenuContent align="end" className="w-64 rounded-2xl p-2">
+      {accountGroups(isAuthenticated).map((group, gi) => (
+        <div key={gi}>
+          {gi > 0 && <DropdownMenuSeparator />}
+          {group.map((r) => {
+            const Icon = r.action === 'theme' ? (theme.isDark ? Sun : Moon) : r.icon
+            const inner = (
+              <>
+                <Icon className="h-[19px] w-[19px] shrink-0" aria-hidden />
+                {r.label}
+                {r.badge && <DeliveryCodeBadge className="ml-auto" />}
+              </>
+            )
+            return r.href ? (
+              <DropdownMenuItem key={r.key} asChild className="min-h-11 gap-0 font-bold">
+                <Link href={r.href} className="flex w-full items-center gap-3.5">
+                  {inner}
+                </Link>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                key={r.key}
+                className="min-h-11 gap-3.5 font-bold"
+                onSelect={(e) => {
+                  if (r.action === 'theme') theme.toggle()
+                  else {
+                    e.preventDefault()
+                    onSignOut()
+                  }
+                }}
+              >
+                {inner}
+              </DropdownMenuItem>
+            )
+          })}
+        </div>
+      ))}
+    </DropdownMenuContent>
   )
 }
 
@@ -368,6 +352,7 @@ export function Navbar() {
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [cartOpen, setCartOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const persistedItemCount = useCartStore((s) => s.itemCount())
   // The cart store persists to localStorage, which isn't available during SSR, so the server
   // renders 0 and the client rehydrates a different value. Gate on `mounted` to avoid a
@@ -463,36 +448,7 @@ export function Navbar() {
                         <DeliveryCodeBadge showCount={false} className="absolute right-0 top-0" />
                       </button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-60 rounded-2xl p-2">
-                      <div className="px-2 py-1.5">
-                        <p className="text-sm font-bold">{user?.name ?? '—'}</p>
-                        <p className="truncate text-xs text-muted-foreground">{user?.email ?? user?.phone ?? ''}</p>
-                      </div>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem asChild className="min-h-10 font-medium">
-                        <Link href={ROUTES.profile}>Profile</Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="min-h-10 font-medium">
-                        <Link href={ROUTES.orders} className="flex w-full items-center justify-between gap-2">
-                          Orders
-                          <DeliveryCodeBadge />
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="min-h-10 font-medium">
-                        <Link href={ROUTES.wishlist}>Wishlist</Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild className="min-h-10 font-medium">
-                        <Link href={ROUTES.following}>Followed stores</Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onSelect={() => setSignOutOpen(true)}
-                        disabled={isPending}
-                        className="min-h-10 font-medium text-destructive focus:text-destructive"
-                      >
-                        {isPending ? 'Signing out…' : 'Sign out'}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
+                    <AccountDropdown isAuthenticated onSignOut={() => setSignOutOpen(true)} />
                   </DropdownMenu>
                 </div>
               ) : (
@@ -508,14 +464,7 @@ export function Navbar() {
                       <ChevronDown className="h-4 w-4" />
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56 rounded-2xl p-2">
-                    <DropdownMenuItem asChild className="min-h-10 font-medium">
-                      <Link href={ROUTES.login}>Sign in</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild className="min-h-10 font-medium">
-                      <Link href={ROUTES.register}>Create account</Link>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
+                  <AccountDropdown isAuthenticated={false} onSignOut={() => undefined} />
                 </DropdownMenu>
               )}
 
@@ -552,7 +501,7 @@ export function Navbar() {
             <span className="-mx-2.5 h-6 w-px bg-border" />
             {NAV_LINKS.map((l) => (
               <Link key={l.label} href={l.href} className={navItemClass}>
-                {'icon' in l && <l.icon className="h-[17px] w-[17px] text-[#ffac1c]" />}
+                {l.icon && <l.icon className="h-[17px] w-[17px] text-[#ffac1c]" />}
                 {l.label}
               </Link>
             ))}
@@ -583,9 +532,34 @@ export function Navbar() {
           Cart
         </button>
         {tab(ROUTES.wishlist, 'Wishlist', Heart)}
-        {tab(isAuthenticated ? ROUTES.profile : ROUTES.login, 'Account', User)}
+        <button
+          type="button"
+          aria-label="Account"
+          onClick={() => setAccountOpen(true)}
+          className="flex flex-col items-center justify-center gap-1 text-xs font-bold tracking-tight text-muted-foreground"
+        >
+          <User className="h-[22px] w-[22px]" />
+          Account
+        </button>
       </nav>
 
+      <Sheet open={accountOpen} onOpenChange={setAccountOpen}>
+        <SheetContent side="bottom" hideClose className="max-h-[88dvh] overflow-y-auto rounded-t-3xl p-0">
+          <div className="flex h-[64px] items-center justify-between border-b border-border px-5">
+            <SheetTitle className="text-[1.3rem] font-bold tracking-[-0.02em]">Account</SheetTitle>
+            <SheetClose aria-label="Close" className="grid h-11 w-11 place-items-center rounded-full hover:bg-accent">
+              <X className="h-5 w-5" />
+            </SheetClose>
+          </div>
+          <div className="px-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-2">
+            <AccountList
+              isAuthenticated={isAuthenticated}
+              onNav={() => setAccountOpen(false)}
+              onSignOut={() => setSignOutOpen(true)}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
       <CartDrawer open={cartOpen} onOpenChange={setCartOpen} />
       <SignOutDialog
         open={signOutOpen}
