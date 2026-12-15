@@ -101,33 +101,86 @@ class SearchService:
 
     # ── Fallbacks ─────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _term_variants(query: str) -> list[list[str]]:
+        """Split a query into words; each word carries its plural/singular variant."""
+        groups: list[list[str]] = []
+        for word in query.split():
+            word = word.strip().lower()
+            if not word:
+                continue
+            variants = [word]
+            if len(word) > 3 and word.endswith("s"):
+                variants.append(word[:-1])
+            elif len(word) > 2:
+                variants.append(word + "s")
+            groups.append(variants)
+        return groups
+
     async def _text_search_products(self, query: str, limit: int) -> list[Product]:
+        from services.categories.models import Category
+        from sqlalchemy import and_, case
         from sqlalchemy.orm import selectinload
 
-        pattern = f"%{query}%"
+        groups = self._term_variants(query)
+        if not groups:
+            return []
+
+        # Every word must match somewhere: product name, description, category or store name.
+        word_clauses = []
+        for variants in groups:
+            hits = []
+            for v in variants:
+                pattern = f"%{v}%"
+                hits.extend(
+                    [
+                        Product.name.ilike(pattern),
+                        Product.description.ilike(pattern),
+                        Category.name.ilike(pattern),
+                        Vendor.name.ilike(pattern),
+                    ]
+                )
+            word_clauses.append(or_(*hits))
+
+        # Name matches rank above matches found only in descriptions, categories or store names.
+        name_rank = case(
+            (and_(*[or_(*[Product.name.ilike(f"%{v}%") for v in vs]) for vs in groups]), 0),
+            else_=1,
+        )
         result = await self.db.execute(
             select(Product)
             .join(Vendor, Product.vendor_id == Vendor.id)
+            .outerjoin(Category, Product.category_id == Category.id)
             .where(
                 Product.available.is_(True),
                 Product.stock_qty > 0,
                 Product.approval_status == "APPROVED",
                 Vendor.status == "active",
-                or_(Product.name.ilike(pattern), Product.description.ilike(pattern)),
+                and_(*word_clauses),
             )
+            .order_by(name_rank, Product.name)
             .options(selectinload(Product.vendor), selectinload(Product.category))
             .limit(limit)
         )
         return list(result.scalars().all())
 
     async def _text_search_vendors(self, query: str, limit: int) -> list[Vendor]:
-        pattern = f"%{query}%"
-        result = await self.db.execute(
-            select(Vendor)
-            .where(
-                Vendor.status == "active",
-                or_(Vendor.name.ilike(pattern), Vendor.description.ilike(pattern)),
+        from sqlalchemy import and_
+
+        groups = self._term_variants(query)
+        if not groups:
+            return []
+        clauses = [
+            or_(
+                *[
+                    cond
+                    for v in variants
+                    for cond in (Vendor.name.ilike(f"%{v}%"), Vendor.description.ilike(f"%{v}%"))
+                ]
             )
-            .limit(limit)
+            for variants in groups
+        ]
+        result = await self.db.execute(
+            select(Vendor).where(Vendor.status == "active", and_(*clauses)).limit(limit)
         )
         return list(result.scalars().all())
