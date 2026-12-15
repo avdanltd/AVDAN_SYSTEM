@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 import { cn } from '../../lib/utils'
@@ -43,6 +44,7 @@ export function Pagination({
   noun = 'results',
   className,
 }: PaginationProps) {
+  const [jump, setJump] = useState('')
   if (totalPages <= 1 && !(variant === 'bar' && total)) return null
 
   const go = (p: number) => {
@@ -82,6 +84,32 @@ export function Pagination({
       </button>
     )
   }
+
+  // Past about ten pages, a box lets the shopper go straight to one.
+  const jumper = totalPages > 10 && (
+    <form
+      className="flex items-center gap-2 text-sm text-muted-foreground"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const n = Math.min(Math.max(parseInt(jump, 10) || 0, 1), totalPages)
+        if (jump) go(n)
+        setJump('')
+      }}
+    >
+      <label htmlFor="pager-jump">Go to page</label>
+      <input
+        id="pager-jump"
+        value={jump}
+        onChange={(e) => setJump(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        inputMode="numeric"
+        placeholder={`1–${totalPages}`}
+        className="h-9 w-20 rounded-full border border-border bg-background px-3 text-center text-foreground tabular-nums placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+      <button type="submit" className="h-9 rounded-full px-3 font-semibold text-primary hover:bg-secondary">
+        Go
+      </button>
+    </form>
+  )
 
   const track = totalPages > 1 && (
     <nav
@@ -136,7 +164,10 @@ export function Pagination({
         )}
       >
         <p className="text-sm text-muted-foreground">{summary}</p>
-        {track}
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          {jumper}
+          {track}
+        </div>
       </div>
     )
   }
@@ -144,6 +175,7 @@ export function Pagination({
   return (
     <div className={cn('flex flex-col items-center gap-3 pt-8', className)}>
       {track}
+      {jumper}
       {summary && <p className="text-sm text-muted-foreground">{summary}</p>}
     </div>
   )

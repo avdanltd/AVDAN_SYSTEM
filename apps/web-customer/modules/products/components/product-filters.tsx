@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Crosshair, SlidersHorizontal } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Crosshair, SlidersHorizontal } from 'lucide-react'
 import { lgasForState, NIGERIA_STATES } from '@avdan/types'
 import {
   Button,
@@ -75,7 +75,6 @@ const naira = (v: string) => `₦${Number(v).toLocaleString('en-NG')}`
 const input =
   'h-11 w-full rounded-xl border border-border bg-background px-3 text-[0.95rem] text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 const nativeSelect = `${input} appearance-none disabled:opacity-50`
-const heading = 'mb-2 block text-[0.8rem] font-bold uppercase tracking-wider text-muted-foreground'
 
 function priceLabel(min: string, max: string): string | undefined {
   if (min && max) return `${naira(min)} – ${naira(max)}`
@@ -127,11 +126,14 @@ function PickList({
             {allLabel}
           </Option>
         )}
-        {shown.map((i) => (
-          <Option key={i.id} active={value === i.id} onClick={() => onPick(i.id)}>
-            {i.label}
-          </Option>
-        ))}
+        {shown.map((i) => {
+          const sub = i.label.includes(' › ')
+          return (
+            <Option key={i.id} active={value === i.id} onClick={() => onPick(i.id)}>
+              <span className={sub ? 'pl-4 text-muted-foreground' : 'font-semibold'}>{sub ? i.label.split(' › ').slice(1).join(' › ') : i.label}</span>
+            </Option>
+          )
+        })}
         {shown.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">Nothing matches.</p>}
       </div>
     </div>
@@ -273,6 +275,18 @@ function LocationFields({ location }: { location: Location }) {
   )
 }
 
+function SheetRow({ label, value, onClick }: { label: string; value: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex min-h-14 w-full items-center justify-between gap-3 py-1 text-left">
+      <span className="font-bold">{label}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+        <span className="truncate">{value}</span>
+        <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+      </span>
+    </button>
+  )
+}
+
 function Toggle({ on, onChange, children }: { on: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
   return (
     <button
@@ -311,6 +325,7 @@ export function ProductFilters({
   useEffect(() => setMounted(true), [])
   const cats = mounted ? categories : undefined
   const [sheet, setSheet] = useState(false)
+  const [view, setView] = useState<null | 'category' | 'store' | 'price' | 'location'>(null)
 
   const catItems = useMemo(
     () => categoryOptions(cats ?? []).map(({ cat, label }) => ({ id: cat.id, label })),
@@ -406,47 +421,81 @@ export function ProductFilters({
         </div>
       )}
 
-      {/* Below lg: the same filters in a bottom sheet; every change applies at once. */}
-      <Sheet open={sheet} onOpenChange={setSheet}>
+      {/* Below lg: a bottom sheet. Each filter is one row showing its value; tapping it opens just that
+          list (with search), so the sheet stays short however many categories or stores there are. */}
+      <Sheet
+        open={sheet}
+        onOpenChange={(o) => {
+          setSheet(o)
+          if (!o) setView(null)
+        }}
+      >
         <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-t-3xl px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-5">
-          <SheetHeader className="mb-4 flex-row items-center justify-between space-y-0">
-            <SheetTitle>Filters</SheetTitle>
-            {activeCount > 0 && (
-              <button type="button" onClick={onReset} className="min-h-11 text-[0.9375rem] font-bold text-info">
-                Clear all
-              </button>
-            )}
-          </SheetHeader>
-          <div className="space-y-6">
-            {categorySection && (
-              <section>
-                <span className={heading}>Category</span>
-                {categorySection}
-              </section>
-            )}
-            {storeSection && (
-              <section>
-                <span className={heading}>Store</span>
-                {storeSection}
-              </section>
-            )}
-            <section>
-              <span className={heading}>Price</span>
-              {priceSection}
-            </section>
-            {location && (
-              <section>
-                <span className={heading}>Location</span>
-                <LocationFields location={location} />
-              </section>
-            )}
-            <Toggle on={filters.availableOnly} onChange={(v) => onFilterChange({ availableOnly: v })}>
-              In stock only
-            </Toggle>
-          </div>
-          <Button className="mt-6 h-12 w-full rounded-xl font-bold" onClick={() => setSheet(false)}>
-            {totalResults === undefined ? 'Done' : `Show ${totalResults.toLocaleString()} ${noun}${totalResults === 1 ? '' : 's'}`}
-          </Button>
+          {view === null ? (
+            <>
+              <SheetHeader className="mb-2 flex-row items-center justify-between space-y-0">
+                <SheetTitle>Filters</SheetTitle>
+                {activeCount > 0 && (
+                  <button type="button" onClick={onReset} className="min-h-11 text-[0.9375rem] font-bold text-info">
+                    Clear all
+                  </button>
+                )}
+              </SheetHeader>
+              <div className="divide-y divide-border">
+                {categorySection && <SheetRow label="Category" value={catName ?? 'All'} onClick={() => setView('category')} />}
+                {storeSection && <SheetRow label="Store" value={storeName ?? 'All'} onClick={() => setView('store')} />}
+                <SheetRow label="Price" value={price ?? 'Any'} onClick={() => setView('price')} />
+                {location && <SheetRow label="Location" value={where ?? 'Anywhere'} onClick={() => setView('location')} />}
+                <div className="flex min-h-14 items-center justify-between py-1">
+                  <span className="font-bold">In stock only</span>
+                  <Toggle on={filters.availableOnly} onChange={(v) => onFilterChange({ availableOnly: v })}>
+                    {filters.availableOnly ? 'On' : 'Off'}
+                  </Toggle>
+                </div>
+              </div>
+              <Button className="mt-5 h-12 w-full rounded-xl font-bold" onClick={() => setSheet(false)}>
+                {totalResults === undefined ? 'Done' : `Show ${totalResults.toLocaleString()} ${noun}${totalResults === 1 ? '' : 's'}`}
+              </Button>
+            </>
+          ) : (
+            <>
+              <SheetHeader className="mb-4 flex-row items-center gap-1 space-y-0">
+                <button type="button" onClick={() => setView(null)} aria-label="Back to filters" className="-ml-2 grid h-11 w-11 place-items-center rounded-full hover:bg-secondary">
+                  <ChevronLeft className="h-5 w-5" />
+                </button>
+                <SheetTitle className="capitalize">{view}</SheetTitle>
+              </SheetHeader>
+              {view === 'category' && (
+                <PickList
+                  items={catItems}
+                  value={filters.categoryId}
+                  allLabel="All categories"
+                  searchable
+                  onPick={(id) => {
+                    onFilterChange({ categoryId: id })
+                    setView(null)
+                  }}
+                />
+              )}
+              {view === 'store' && (
+                <PickList
+                  items={storeItems}
+                  value={filters.vendorId}
+                  allLabel="All stores"
+                  searchable
+                  onPick={(id) => {
+                    onFilterChange({ vendorId: id })
+                    setView(null)
+                  }}
+                />
+              )}
+              {view === 'price' && priceSection}
+              {view === 'location' && location && <LocationFields location={location} />}
+              <Button variant="outline" className="mt-5 h-12 w-full rounded-xl font-bold" onClick={() => setView(null)}>
+                Back to filters
+              </Button>
+            </>
+          )}
         </SheetContent>
       </Sheet>
     </div>
