@@ -8,7 +8,7 @@ import { formatVendorLocation } from '@avdan/types'
 import { ROUTES } from '@/config/routes'
 import { useAuthStore } from '@/modules/auth/store/auth.store'
 import { useSignInPrompt } from '@/modules/auth/store/sign-in-prompt.store'
-import { STORE_TONES } from '@/modules/categories/lib/category-art'
+import { toneFor } from './store-hero'
 import { useFollowingStore } from '@/modules/following/store/following.store'
 import type { Vendor } from '../types'
 
@@ -19,13 +19,6 @@ function initials(name: string): string {
     .join('')
     .slice(0, 2)
     .toUpperCase()
-}
-
-/** A stable tone per store, so a card keeps its colour between visits. */
-function toneFor(id: string): string {
-  let h = 0
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
-  return STORE_TONES[h % STORE_TONES.length] ?? '#edf3ff'
 }
 
 export function VendorCard({ vendor }: { vendor: Vendor }) {

@@ -109,3 +109,13 @@
 .avcard .peek{position:absolute;bottom:12px;left:50%;translate:-50% 0;z-index:1;display:flex;justify-content:center;align-items:center;gap:6px;font-size:.88rem;min-height:44px;border-radius:23px;padding:0 16px;white-space:nowrap;background:hsl(var(--background));color:hsl(var(--foreground));box-shadow:0 6px 22px #12254a2e;font-weight:700;opacity:0;transition:opacity .2s}
 .avcard .media:hover .peek,.avcard .peek:focus-visible{opacity:1}
 @media(hover:none){.avcard .peek{opacity:1;left:6px;bottom:6px;translate:none;width:44px;font-size:0;padding:0;gap:0}}
+
+/* Store / brand page header */
+.avhero-store{position:relative;overflow:hidden;border-radius:20px;background:var(--tone);border:1px solid hsl(var(--border))}
+:root[data-theme='dark'] .avhero-store{background:color-mix(in srgb,var(--tone) 21%,#0b1730)}
+@media (prefers-color-scheme: dark){:root:not([data-theme='light']):not([data-theme='dark']) .avhero-store{background:color-mix(in srgb,var(--tone) 21%,#0b1730)}}
+.avhero-store:before{content:'';position:absolute;top:-60%;right:-4%;height:220%;aspect-ratio:1;border:1px solid #fff9;border-radius:50%;box-shadow:0 0 0 34px #ffffff2e,0 0 0 72px #ffffff1f;pointer-events:none}
+.avhero-store .inner{position:relative;display:flex;gap:22px;align-items:center;padding:30px 32px}
+.avhero-store .logo{position:relative;flex:none;display:grid;place-items:center;overflow:hidden;width:84px;aspect-ratio:1;border-radius:50%;background:#fff;color:#112c5c;font-size:1.6rem;font-weight:700;box-shadow:0 3px 12px #12224714}
+.avhero-store .logo img{object-fit:cover}
+@media (max-width:700px){.avhero-store .inner{flex-direction:column;align-items:flex-start;gap:14px;padding:20px 18px}.avhero-store .logo{width:64px;font-size:1.25rem}}
