@@ -226,3 +226,100 @@ def test_forgot_password_is_silent_for_unknown_and_inactive_accounts(sent, monke
         await svc.request_password_reset(invited.email)
         assert resets == []
     run(body)
+
+
+def _codes(monkeypatch):  # type: ignore[no-untyped-def]
+    out: list[tuple] = []
+    monkeypatch.setattr("workers.tasks.notifications.send_otp_email_task.delay", lambda *a: out.append(a))
+    return out
+
+
+def _active_user(sent, svc):  # type: ignore[no-untyped-def]
+    async def make():  # type: ignore[no-untyped-def]
+        user = await svc.create_privileged_user(_req("rider"))
+        await svc.accept_invite(_token_from(sent[0][3]), "first-password")
+        return user
+    return make()
+
+
+def test_code_reset_is_two_steps_and_single_use(sent, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    codes = _codes(monkeypatch)
+
+    async def body(db):  # type: ignore[no-untyped-def]
+        svc = AuthService(db, FakeRedis())
+        user = await _active_user(sent, svc)
+
+        # Nothing is said, and nothing sent, for an unknown address.
+        assert await svc.request_otp("nobody-here@t.io", "reset_password") is None
+        assert codes == []
+
+        await svc.request_otp(user.email, "reset_password")
+        _e, _n, code, _r, purpose = codes[0]
+        assert purpose == "reset_password" and len(code) == 6
+
+        # A wrong code does nothing; the right one yields a grant, not a new password.
+        with pytest.raises(ValidationException):
+            await svc.verify_otp_code(user.email, "reset_password", "000000")
+        _u, grant = await svc.verify_otp_code(user.email, "reset_password", code)
+        assert grant
+        await svc.login(LoginRequest(email=user.email, password="first-password"))
+
+        # The grant must go with the same email, and is used once.
+        with pytest.raises(ValidationException):
+            await svc.reset_password_with_grant("someone-else@t.io", grant, "second-password")
+        await svc.reset_password_with_grant(user.email, grant, "second-password")
+        await svc.login(LoginRequest(email=user.email, password="second-password"))
+        with pytest.raises(ValidationException):
+            await svc.reset_password_with_grant(user.email, grant, "third-password")
+        # And the code itself is single use.
+        with pytest.raises(ValidationException):
+            await svc.verify_otp_code(user.email, "reset_password", code)
+    run(body)
+
+
+def test_code_burns_after_five_wrong_tries_and_resend_replaces_it(sent, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    codes = _codes(monkeypatch)
+
+    async def body(db):  # type: ignore[no-untyped-def]
+        svc = AuthService(db, FakeRedis())
+        user = await _active_user(sent, svc)
+        await svc.request_otp(user.email, "login")
+        first = codes[0][2]
+        wrong = "000000" if first != "000000" else "111111"
+        for _ in range(5):
+            with pytest.raises(ValidationException):
+                await svc.verify_otp_code(user.email, "login", wrong)
+        with pytest.raises(ValidationException):  # the sixth burns it
+            await svc.verify_otp_code(user.email, "login", wrong)
+        with pytest.raises(ValidationException):
+            await svc.verify_otp_code(user.email, "login", first)
+
+        # Resend gives a fresh code with fresh tries.
+        await svc.request_otp(user.email, "login")
+        got, _ = await svc.verify_otp_code(user.email, "login", codes[1][2])
+        assert got.id == user.id
+    run(body)
+
+
+def test_codes_only_work_for_their_own_purpose_and_account_state(sent, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    codes = _codes(monkeypatch)
+
+    async def body(db):  # type: ignore[no-untyped-def]
+        svc = AuthService(db, FakeRedis())
+        user = await _active_user(sent, svc)
+        # A sign-in code can't be used to reset a password, or the other way round.
+        await svc.request_otp(user.email, "login")
+        with pytest.raises(ValidationException):
+            await svc.verify_otp_code(user.email, "reset_password", codes[0][2])
+        # An active account has nothing to verify; sign-up codes are for pending ones.
+        assert await svc.request_otp(user.email, "verify_email") is None
+        # A still-invited account can't sign in with a code.
+        invited = await svc.create_privileged_user(_req("agent"))
+        assert await svc.request_otp(invited.email, "login") is None
+        # Email-bombing is capped.
+        sent_count = 0
+        for _ in range(10):
+            if await svc.request_otp(user.email, "reset_password"):
+                sent_count += 1
+        assert sent_count == 6
+    run(body)

@@ -20,7 +20,21 @@ export interface InvitePreview {
   role: string
 }
 
+export type OtpPurpose = 'verify_email' | 'login' | 'reset_password'
+
 export const authService = {
+  /** Emails a 6-digit code for `purpose`. Same answer whether or not the address has an account. */
+  requestCode: (email: string, purpose: OtpPurpose) =>
+    apiClient.post<{ message: string }>('/auth/otp/request', { email, purpose }),
+
+  /** Checks a code. For `login` the API also signs the person in; for `reset_password` it
+   *  returns a grant to present with the new password. */
+  verifyCode: (payload: { email: string; purpose: OtpPurpose; code: string }) =>
+    apiClient.post<{ message: string; grant?: string | null }>('/auth/otp/verify', payload),
+
+  resetPasswordWithGrant: (payload: { email: string; grant: string; password: string }) =>
+    apiClient.post<{ message: string }>('/auth/password/reset', payload),
+
   forgotPassword: (email: string) =>
     apiClient.post<{ message: string }>('/auth/forgot-password', { email }),
 

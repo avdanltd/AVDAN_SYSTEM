@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useMutation } from '@tanstack/react-query'
@@ -8,6 +8,7 @@ import {
   AvdanLogo,
   Button,
   LegalFooter,
+  OtpCodeStep,
   authService,
   fonts,
   radius,
@@ -18,14 +19,6 @@ import {
 } from '@avdan/mobile'
 
 type Field = 'name' | 'email' | 'phone' | 'password' | 'confirmPassword'
-const RESEND_SECONDS = 60
-
-function hideEmail(email: string): string {
-  const [local, domain] = email.split('@')
-  if (!local || !domain) return email
-  return `${local[0]}***@${domain}`
-}
-
 /** Create-account form, then the 6-digit code the API emails. Mirrors the website's flow. */
 export function RegisterFlow({ onBack }: { onBack: () => void }) {
   const [account, setAccount] = useState<{ userId: string; email: string } | null>(null)
@@ -42,7 +35,7 @@ export function RegisterFlow({ onBack }: { onBack: () => void }) {
     >
       <AvdanLogo size={28} badge />
       {account ? (
-        <CodeStep userId={account.userId} email={account.email} />
+        <CodeStep email={account.email} />
       ) : (
         <DetailsStep onCreated={setAccount} />
       )}
@@ -202,86 +195,23 @@ function DetailsStep({ onCreated }: { onCreated: (a: { userId: string; email: st
   )
 }
 
-function CodeStep({ userId, email }: { userId: string; email: string }) {
+function CodeStep({ email }: { email: string }) {
   const { colors } = useTheme()
   const router = useRouter()
-  const [code, setCode] = useState('')
-  const [seconds, setSeconds] = useState(RESEND_SECONDS)
-  const [focused, setFocused] = useState(false)
-  const input = useRef<TextInput>(null)
-
-  useEffect(() => {
-    if (seconds <= 0) return
-    const id = setTimeout(() => setSeconds((s) => s - 1), 1000)
-    return () => clearTimeout(id)
-  }, [seconds])
-
-  const verify = useMutation({
-    mutationFn: () => authService.verifyOtp({ user_id: userId, otp: code }),
-    onSuccess: () => {
-      toast.success('Account verified. Please sign in.')
-      router.replace('/login')
-    },
-    onError: (e: Error) => toast.error(e.message),
-  })
-  const resend = useMutation({
-    mutationFn: () => authService.resendOtp(userId),
-    onSuccess: () => {
-      setSeconds(RESEND_SECONDS)
-      toast.success('A new code has been sent')
-    },
-    onError: (e: Error) => toast.error(e.message),
-  })
 
   return (
     <>
       <Text style={[styles.title, { color: colors.foreground }]}>Verify your email</Text>
-      <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-        Enter the 6-digit code we sent to {hideEmail(email)}
-      </Text>
-
       <View style={styles.form}>
-        <TextInput
-          ref={input}
-          value={code}
-          onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          placeholder="••••••"
-          placeholderTextColor={colors.subtleForeground}
-          keyboardType="number-pad"
-          autoComplete="one-time-code"
-          textContentType="oneTimeCode"
-          maxLength={6}
-          autoFocus
-          accessibilityLabel="Verification code"
-          style={[
-            styles.code,
-            {
-              color: colors.foreground,
-              backgroundColor: colors.card,
-              borderColor: focused ? colors.primary : colors.border,
-              borderWidth: focused ? 1.6 : 1,
-            },
-          ]}
+        <OtpCodeStep
+          email={email}
+          purpose="verify_email"
+          submitLabel="Verify account"
+          onVerified={() => {
+            toast.success('Account verified. Please sign in.')
+            router.replace('/login')
+          }}
         />
-        <Button
-          label={verify.isPending ? 'Verifying…' : 'Verify account'}
-          onPress={() => verify.mutate()}
-          loading={verify.isPending}
-          disabled={code.length !== 6}
-          size="lg"
-        />
-        <Pressable
-          onPress={() => resend.mutate()}
-          disabled={seconds > 0 || resend.isPending}
-          hitSlop={8}
-          style={styles.switch}
-        >
-          <Text style={[styles.switchText, { color: seconds > 0 ? colors.subtleForeground : colors.primary }]}>
-            {seconds > 0 ? `Resend code in ${seconds}s` : 'Resend code'}
-          </Text>
-        </Pressable>
       </View>
     </>
   )
@@ -302,14 +232,6 @@ const styles = StyleSheet.create({
     minHeight: 52,
   },
   input: { flex: 1, fontSize: 15, fontFamily: fonts.sans, paddingVertical: spacing.md },
-  code: {
-    borderRadius: radius.md,
-    minHeight: 60,
-    textAlign: 'center',
-    fontSize: 26,
-    letterSpacing: 10,
-    fontFamily: fonts.sansSemiBold,
-  },
   errorBox: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderRadius: radius.md },
   error: { fontSize: 13, fontFamily: fonts.sansMedium, lineHeight: 18 },
   switch: { alignSelf: 'center', paddingVertical: spacing.sm },

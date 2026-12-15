@@ -136,12 +136,32 @@ def _wrap_in_template(
 </html>
 """
 
-def build_otp_email(name: str, otp: str, role: str | None = "customer") -> str:
-    """Builds the OTP verification email HTML content."""
+OTP_EMAIL_COPY: dict[str, tuple[str, str]] = {
+    # purpose: (subject, sentence above the code)
+    "verify_email": (
+        "Verify your AVDAN Account",
+        "Thank you for signing up on AVDAN. To complete your account registration, please verify your email address using the 6-digit verification code below:",
+    ),
+    "login": (
+        "Your AVDAN sign-in code",
+        "Use the 6-digit code below to sign in to your AVDAN account:",
+    ),
+    "reset_password": (
+        "Your AVDAN password reset code",
+        "We received a request to reset your AVDAN password. Enter the 6-digit code below to continue:",
+    ),
+}
+
+
+def build_otp_email(
+    name: str, otp: str, role: str | None = "customer", purpose: str = "verify_email"
+) -> str:
+    """Builds the emailed 6-digit code, worded for what the code is for."""
     name = html_escape(name or "there")
+    intro = OTP_EMAIL_COPY.get(purpose, OTP_EMAIL_COPY["verify_email"])[1]
     content = f"""
     <h2 style="margin-top: 0; font-size: 20px; font-weight: 600;">Hello {name},</h2>
-    <p>Thank you for signing up on AVDAN. To complete your account registration, please verify your email address using the 6-digit verification code below:</p>
+    <p>{intro}</p>
     
     <div style="text-align: center; margin: 30px 0;">
       <span style="display: inline-block; background-color: #F3F4F6; border: 2px dashed {COLOR_PRIMARY}; color: {COLOR_PRIMARY}; font-size: 32px; font-weight: 700; letter-spacing: 6px; padding: 12px 28px; border-radius: 8px;">
@@ -151,7 +171,7 @@ def build_otp_email(name: str, otp: str, role: str | None = "customer") -> str:
     
     <p style="color: #4B5563; font-size: 14px;">This code is valid for 10 minutes. If you did not request this code, please ignore this email or contact support if you have concerns.</p>
     """
-    return _wrap_in_template(content, preview_text=f"Your AVDAN verification code is {otp}", role=role)
+    return _wrap_in_template(content, preview_text=f"Your AVDAN code is {otp}", role=role)
 
 def build_password_reset_email(
     name: str, link: str, valid_minutes: int, role: str | None = "customer"

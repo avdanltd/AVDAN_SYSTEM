@@ -18,6 +18,14 @@ export interface RegisterCustomerPayload {
   password: string
 }
 
+/** What an emailed 6-digit code is for. The API decides what verifying it means. */
+export type OtpPurpose = 'verify_email' | 'login' | 'reset_password'
+
+export interface OtpVerifyResponse extends LoginResponse {
+  /** Present only for `reset_password`: presented with the new password on the next screen. */
+  grant?: string | null
+}
+
 export interface User {
   id: string
   name: string | null
@@ -34,11 +42,16 @@ export const authService = {
   registerCustomer: (payload: RegisterCustomerPayload) =>
     apiClient.post<{ user_id: string; message: string }>('/auth/register/customer', payload),
 
-  verifyOtp: (payload: { user_id: string; otp: string }) =>
-    apiClient.post<{ message: string }>('/auth/verify-otp', payload),
+  /** Emails a code for `purpose`. The answer is the same whether or not the address has an account. */
+  requestOtp: (email: string, purpose: OtpPurpose) =>
+    apiClient.post<{ message: string }>('/auth/otp/request', { email, purpose }),
 
-  resendOtp: (userId: string) =>
-    apiClient.post<{ message: string }>('/auth/resend-otp', { user_id: userId, otp: '' }),
+  verifyOtp: (payload: { email: string; purpose: OtpPurpose; code: string }) =>
+    apiClient.post<OtpVerifyResponse>('/auth/otp/verify', payload),
+
+  /** Second step of a reset: the grant from verifying the code, plus the new password. */
+  resetPassword: (payload: { email: string; grant: string; password: string }) =>
+    apiClient.post<{ message: string }>('/auth/password/reset', payload),
 
   logout: () => apiClient.post<{ message: string }>('/auth/logout', {}),
 

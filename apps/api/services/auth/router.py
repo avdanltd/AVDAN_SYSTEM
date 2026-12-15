@@ -14,10 +14,13 @@ from services.auth.schemas import (
     InvitePreviewResponse,
     LoginRequest,
     LogoutRequest,
+    OtpRequest,
+    OtpVerifyRequest,
     PushTokenRequest,
     RefreshRequest,
     RegisterCustomerRequest,
     RegisterVendorRequest,
+    ResetPasswordRequest,
     SetPasswordRequest,
     TokenResponse,
     UpdateProfileRequest,
@@ -103,6 +106,72 @@ async def verify_otp(
     svc = AuthService(db, redis)
     await svc.verify_otp(data.user_id, data.otp)
     return {"message": "Account verified"}
+
+
+@router.post("/otp/request", response_model=dict)
+@limiter.limit("5/minute")
+async def request_otp(
+    request: Request,
+    data: OtpRequest,
+    db: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
+) -> dict:
+    """Email a 6-digit code for a purpose (verify_email, login, reset_password). Always the same
+    answer, whether or not the address has an account that can use it."""
+    from core.config import settings
+
+    code = await AuthService(db, redis).request_otp(data.email, data.purpose)
+    res = {"message": "If an account can use a code, one is on its way."}
+    if code and not settings.is_production:
+        res["otp_dev"] = code
+    return res
+
+
+@router.post("/otp/verify", response_model=dict)
+@limiter.limit("10/minute")
+async def verify_otp_code(
+    request: Request,
+    data: OtpVerifyRequest,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
+    x_client_platform: str | None = Header(default=None),
+) -> dict:
+    """Check a code and act on its purpose: finish sign-up, sign the person in, or (for a
+    password reset) hand back a grant to present with the new password."""
+    from core.config import settings
+
+    svc = AuthService(db, redis)
+    user, grant = await svc.verify_otp_code(data.email, data.purpose, data.code)
+    if data.purpose == "verify_email":
+        return {"message": "Account verified"}
+    if data.purpose == "reset_password":
+        return {"message": "Code verified", "grant": grant}
+
+    access_token, refresh_token, _jti = svc.issue_tokens(user)
+    secure = settings.is_production
+    response.set_cookie("avdan_token", access_token, secure=secure, **_COOKIE_OPTS)
+    response.set_cookie("avdan_refresh_token", refresh_token, secure=secure, **_COOKIE_OPTS)
+    is_mobile = (x_client_platform or "").lower() == "mobile"
+    body: dict = {"message": "Login successful"}
+    if is_mobile:
+        body["access_token"] = access_token
+        body["refresh_token"] = refresh_token
+    return body
+
+
+@router.post("/password/reset", response_model=dict)
+@limiter.limit("10/minute")
+async def reset_password_after_code(
+    request: Request,
+    data: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
+) -> dict:
+    """The second step of a code-based reset: the email, the grant from verifying the code, and
+    the new password."""
+    await AuthService(db, redis).reset_password_with_grant(data.email, data.grant, data.password)
+    return {"message": "Password updated. You can now sign in."}
 
 
 @router.post("/login", response_model=TokenResponse)
