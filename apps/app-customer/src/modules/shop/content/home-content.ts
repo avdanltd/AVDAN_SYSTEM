@@ -96,16 +96,37 @@ export const CATEGORY_ART: Record<string, number> = {
   office: require('../../../../assets/design/categories/office.webp'),
 }
 
-/** Picks the bundled picture for a server category by name; undefined means use the icon fallback. */
-export function categoryArtFor(name: string): number | undefined {
+const CATEGORY_TONE: Record<string, string> = {
+  academic: '#eaeaff',
+  appliances: '#e9eff5',
+  beauty: '#fce7ed',
+  electronics: '#e9f0fc',
+  fashion: '#f9ecdf',
+  furniture: '#eeeedf',
+  groceries: '#e8f3df',
+  office: '#fff2d9',
+}
+
+function categoryKey(name: string): keyof typeof CATEGORY_ART | undefined {
   const n = name.toLowerCase()
-  if (n.includes('academic') || n.includes('book') || n.includes('study')) return CATEGORY_ART.academic
-  if (n.includes('appliance')) return CATEGORY_ART.appliances
-  if (n.includes('beauty') || n.includes('cosmetic')) return CATEGORY_ART.beauty
-  if (n.includes('electronic')) return CATEGORY_ART.electronics
-  if (n.includes('fashion') || n.includes('cloth')) return CATEGORY_ART.fashion
-  if (n.includes('furniture')) return CATEGORY_ART.furniture
-  if (n.includes('food') || n.includes('grocer')) return CATEGORY_ART.groceries
-  if (n.includes('office') || n.includes('stationer')) return CATEGORY_ART.office
+  if (n.includes('academic') || n.includes('book') || n.includes('study')) return 'academic'
+  if (n.includes('appliance')) return 'appliances'
+  if (n.includes('beauty') || n.includes('cosmetic')) return 'beauty'
+  if (n.includes('electronic')) return 'electronics'
+  if (n.includes('fashion') || n.includes('cloth')) return 'fashion'
+  if (n.includes('furniture')) return 'furniture'
+  if (n.includes('food') || n.includes('grocer')) return 'groceries'
+  if (n.includes('office') || n.includes('stationer')) return 'office'
   return undefined
+}
+
+/** Picks the bundled picture and its tile tint for a server category by name; undefined means use the icon fallback. */
+export function categoryArtFor(name: string): number | undefined {
+  const k = categoryKey(name)
+  return k ? CATEGORY_ART[k] : undefined
+}
+
+export function categoryToneFor(name: string): string | undefined {
+  const k = categoryKey(name)
+  return k ? CATEGORY_TONE[k] : undefined
 }

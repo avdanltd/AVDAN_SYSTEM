@@ -36,6 +36,7 @@ import { useCategories, useProducts, useVendors } from '../hooks/use-shop'
 import {
   BANNER_ART,
   categoryArtFor,
+  categoryToneFor,
   useHomeContent,
   type Linkable,
 } from '../content/home-content'
@@ -44,6 +45,15 @@ const EDGE = 18
 const GAP = 12
 const RAIL_SIZE = 8
 const SELL_URL = process.env.EXPO_PUBLIC_VENDOR_URL ?? 'https://vendor.avdanstore.com/register'
+
+function artRatio(art: string): number {
+  const src = bannerSource(art)
+  if (typeof src === 'number') {
+    const r = Image.resolveAssetSource(src)
+    if (r?.width && r?.height) return r.width / r.height
+  }
+  return 1.4
+}
 
 function bannerSource(art: string) {
   return art in BANNER_ART ? BANNER_ART[art as keyof typeof BANNER_ART] : { uri: art }
@@ -134,9 +144,9 @@ export function Home() {
                     onPress={() => router.push(`/categories/${c.id}?name=${encodeURIComponent(c.name)}`)}
                     style={styles.category}
                   >
-                    <View style={[styles.tile, { backgroundColor: t.faint }]}>
+                    <View style={[styles.tile, { backgroundColor: isDark ? t.faint : (categoryToneFor(c.name) ?? t.faint) }]}>
                       {art ? (
-                        <Image source={art} resizeMode="cover" style={StyleSheet.absoluteFill} />
+                        <Image source={art} resizeMode="contain" style={styles.tileArt} />
                       ) : (
                         <Icon name="grid" size={31} color={t.blue} />
                       )}
@@ -282,7 +292,7 @@ function HeroCarousel({ slides, onPress }: { slides: ReturnType<typeof useHomeCo
       >
         {slides.map((s) => (
           <View key={s.id} style={[styles.hero, { width: w, backgroundColor: s.colour }]}>
-            <Image source={bannerSource(s.art)} resizeMode="contain" style={styles.heroArt} />
+            <Image source={bannerSource(s.art)} resizeMode="contain" style={[styles.heroArt, { aspectRatio: artRatio(s.art) }]} />
             <Gradient stops={[{ offset: 0.04, color: s.colour }, { offset: 0.32, color: s.colour }, { offset: 0.69, color: s.colour, opacity: 0 }]} />
             <Txt variant="caption" bold color="white" style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>{s.label}</Txt>
             <Txt variant="hero" color="white" style={{ marginVertical: 7, maxWidth: '62%' }}>
@@ -322,12 +332,13 @@ const styles = StyleSheet.create({
   mast: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: EDGE, paddingRight: 14, paddingBottom: 8, minHeight: 76 },
   body: { paddingHorizontal: EDGE, gap: 20 },
   rail: { flexDirection: 'row', gap: 10, paddingRight: EDGE, paddingVertical: 4 },
+  tileArt: { width: '91%', height: '91%' },
   category: { width: 76, alignItems: 'center', gap: 7 },
   tile: { width: 70, height: 70, borderRadius: 20, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   strip: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: 15 },
   hero: { height: 193, borderRadius: 20, paddingVertical: 20, paddingHorizontal: 17, overflow: 'hidden', justifyContent: 'center', alignItems: 'flex-start' },
-  heroArt: { position: 'absolute', right: -14, bottom: '6%', height: '82%', width: '62%' },
+  heroArt: { position: 'absolute', right: -8, bottom: '6%', height: '82%' },
   heroBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, paddingHorizontal: 13, borderRadius: 12, backgroundColor: '#fff', marginTop: 13 },
   pips: { flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center', height: 20, marginTop: 6 },
   campaign: { minHeight: 135, borderRadius: 17, padding: 15, overflow: 'hidden' },
