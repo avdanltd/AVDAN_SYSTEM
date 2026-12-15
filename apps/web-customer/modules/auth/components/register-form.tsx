@@ -8,7 +8,6 @@ import { useMutation } from '@tanstack/react-query'
 import { toast } from '@avdan/ui'
 
 import {
-  AuthSplitShell,
   Button,
   Form,
   FormField,
@@ -18,8 +17,8 @@ import {
   FormMessage,
   Input,
   PasswordInput,
-  Logo,
 } from '@avdan/ui'
+import { AuthCard } from './auth-card'
 import { ROUTES } from '@/config/routes'
 
 import { registerSchema, type RegisterInput } from '../schemas/auth.schemas'
@@ -58,19 +57,7 @@ export function RegisterForm() {
   }
 
   return (
-    <AuthSplitShell
-      imageSrc="/brand/auth-hero.jpg"
-      imageAlt="AVDAN delivery rider en route at night"
-      badgeSrc="/brand/logo-badge.png"
-      tagline="Join thousands shopping local, delivered fast."
-      badges={[
-        { value: '500+', label: 'Vendors' },
-        { value: '10k+', label: 'Orders delivered' },
-      ]}
-    >
-      <Logo href="/" size="md" className="mb-8" />
-      <h1 className="font-display text-2xl font-bold text-foreground">Create your account</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Join AVDAN to start ordering</p>
+    <AuthCard title='Create your account' subtitle={"Join AVDAN to start ordering"}>
 
       <Form {...registerForm}>
         <form
@@ -153,6 +140,6 @@ export function RegisterForm() {
           </p>
         </form>
       </Form>
-    </AuthSplitShell>
+    </AuthCard>
   )
 }
