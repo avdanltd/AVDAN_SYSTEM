@@ -10,9 +10,9 @@ export const metadata: Metadata = {
 
 const FAQS = [
   {
-    question: 'How do I place an order?',
+    question: 'Can I shop from several stores?',
     answer:
-      'Add products to your cart, open checkout, enter your delivery address and pay with Paystack. Each order is from one store, and you will see the delivery fee before you pay.',
+      'Yes. Add products from multiple stores, enter one delivery address and make one payment. Each store receives its own order.',
   },
   {
     question: 'How much is delivery?',
