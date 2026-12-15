@@ -14,6 +14,7 @@ export const productsService = {
     if (params?.min_price_kobo) query.min_price_kobo = String(params.min_price_kobo)
     if (params?.max_price_kobo) query.max_price_kobo = String(params.max_price_kobo)
     if (params?.sort) query.sort = params.sort
+    if (params?.deal) query.deal = 'true'
     if (params?.state) query.state = params.state
     if (params?.lga) query.lga = params.lga
     if (params?.near_lat && params?.near_lng) {

@@ -212,6 +212,7 @@ async def list_products(
     near_lat: float | None = Query(default=None, ge=-90, le=90),
     near_lng: float | None = Query(default=None, ge=-180, le=180),
     business_slug: str | None = Query(default=None, max_length=300),
+    deal: bool = Query(default=False, description="Only products with a platform discount (Today's deals)."),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedProductsResponse:
     svc = VendorService(db)
@@ -229,6 +230,7 @@ async def list_products(
         near_lat=near_lat,
         near_lng=near_lng,
         business_slug=business_slug,
+        deal=deal,
     )
     return PaginatedProductsResponse(
         items=[_public_product_response(p) for p in products],

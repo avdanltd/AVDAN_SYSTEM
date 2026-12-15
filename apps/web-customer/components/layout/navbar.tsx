@@ -64,9 +64,9 @@ function getUserInitials(name: string | null | undefined): string {
 const SELL_URL = process.env.NEXT_PUBLIC_VENDOR_URL ?? 'https://vendor.avdanstore.com/register'
 
 const NAV_LINKS = [
-  { label: "Today's Deals", href: '/#deals', icon: Zap },
-  { label: 'New Arrivals', href: `${ROUTES.products}?sort=newest` },
-  { label: 'Best Sellers', href: `${ROUTES.products}?sort=popular` },
+  { label: "Today's Deals", href: ROUTES.productList('deals'), icon: Zap },
+  { label: 'New Arrivals', href: ROUTES.productList('new') },
+  { label: 'Best Sellers', href: ROUTES.productList('best') },
   { label: 'Top Vendors', href: ROUTES.vendors },
 ] as const
 

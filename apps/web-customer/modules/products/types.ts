@@ -53,4 +53,6 @@ export interface ProductsParams {
   lga?: string
   near_lat?: string
   near_lng?: string
+  /** Only platform-discounted products. */
+  deal?: boolean
 }

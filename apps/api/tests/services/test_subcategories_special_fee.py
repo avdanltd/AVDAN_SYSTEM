@@ -156,3 +156,16 @@ def test_vendor_and_hub_badges() -> None:
         await db.flush()
         assert await VendorService(db).attention_counts(str(vu.id)) == {"orders": 2, "products": 1, "messages": 0}
     run(body)
+
+
+def test_deal_filter_returns_only_discounted_products() -> None:
+    async def body(db):  # type: ignore[no-untyped-def]
+        vendor, _vu, (plain, discounted) = await _vendor_with_products(db, category_ids=[None, None])
+        discounted.compare_at_price_kobo = 1250  # original price above the 1000 customers pay
+        await db.flush()
+        svc = VendorService(db)
+        got, total = await svc.list_products(page=1, page_size=50, vendor_id=str(vendor.id), deal=True)
+        assert [p.id for p in got] == [discounted.id] and total == 1
+        everything, _ = await svc.list_products(page=1, page_size=50, vendor_id=str(vendor.id))
+        assert {p.id for p in everything} == {plain.id, discounted.id}
+    run(body)

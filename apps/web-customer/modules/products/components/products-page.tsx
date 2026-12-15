@@ -16,8 +16,21 @@ import { nearParams } from '@/modules/location/components/location-filter'
 
 const LIMIT = 12
 
+const LISTS = {
+  deals: { title: 'Today’s deals', sort: 'popular', deal: true },
+  best: { title: 'Best sellers', sort: 'popular', deal: false },
+  new: { title: 'New arrivals', sort: 'newest', deal: false },
+} as const
+type ListKey = keyof typeof LISTS
+
+function listOf(searchParams: URLSearchParams): ListKey | undefined {
+  const l = searchParams.get('list')
+  return l && l in LISTS ? (l as ListKey) : undefined
+}
+
 function buildParams(searchParams: URLSearchParams): ProductsParams & { page: number } {
-  const sort = (searchParams.get('sort') ?? 'popular') as ProductsParams['sort']
+  const list = listOf(searchParams)
+  const sort = (searchParams.get('sort') ?? (list ? LISTS[list].sort : 'popular')) as ProductsParams['sort']
   const page = Math.max(1, Number(searchParams.get('page') ?? '1'))
   const categoryId = searchParams.get('category_id') ?? undefined
   const vendorId = searchParams.get('store') ?? undefined
@@ -38,6 +51,7 @@ function buildParams(searchParams: URLSearchParams): ProductsParams & { page: nu
     limit: LIMIT,
     category_id: categoryId,
     vendor_id: vendorId,
+    ...(list && LISTS[list].deal ? { deal: true } : {}),
     min_price_kobo: minPrice ? Math.round(Number(minPrice) * 100) : undefined,
     max_price_kobo: maxPrice ? Math.round(Number(maxPrice) * 100) : undefined,
     ...(availableOnly ? { available_only: true } : {}),
@@ -63,7 +77,8 @@ export function ProductsPage() {
   const totalPages = data ? Math.ceil(data.total / LIMIT) : 1
 
   const filters: FilterState = {
-    sort: searchParams.get('sort') ?? 'popular',
+    sort: searchParams.get('sort') ?? (listOf(searchParams) ? LISTS[listOf(searchParams) as ListKey].sort : 'popular'),
+    list: listOf(searchParams) ? LISTS[listOf(searchParams) as ListKey].title : undefined,
     categoryId: searchParams.get('category_id') ?? undefined,
     vendorId: searchParams.get('store') ?? undefined,
     minPrice: searchParams.get('min_price') ?? '',
@@ -86,7 +101,11 @@ export function ProductsPage() {
 
   function handleFilterChange(patch: Partial<FilterState>) {
     const update: Record<string, string | undefined> = {}
-    if ('sort' in patch) update.sort = patch.sort !== 'popular' ? patch.sort : undefined
+    if ('sort' in patch) {
+      const list = listOf(searchParams)
+      update.sort = patch.sort !== (list ? LISTS[list].sort : 'popular') ? patch.sort : undefined
+    }
+    if ('list' in patch) update.list = undefined
     if ('categoryId' in patch) update.category_id = patch.categoryId
     if ('vendorId' in patch) update.store = patch.vendorId
     if ('minPrice' in patch) update.min_price = patch.minPrice || undefined
@@ -107,7 +126,8 @@ export function ProductsPage() {
 
   const selectedCategory = categories?.find((c) => c.id === filters.categoryId)
 
-  const title = selectedCategory ? selectedCategory.name : 'All products'
+  const activeList = listOf(searchParams)
+  const title = activeList ? LISTS[activeList].title : selectedCategory ? selectedCategory.name : 'All products'
 
   return (
     <div>

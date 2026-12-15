@@ -58,9 +58,6 @@ function ProductRow({
   )
 }
 
-const hasDiscount = (p: ProductListing) =>
-  typeof p.compare_at_price_kobo === 'number' && p.compare_at_price_kobo > p.price_kobo
-
 /**
  * Until the catalogue has real discounts and sales history, a home section that comes back short is
  * topped up with other products so the page is never bare. Turn this off once the backend feeds
@@ -94,12 +91,13 @@ function fillTo(count: number, real: ProductListing[], pool: ProductListing[]): 
 }
 
 export function ProductSections() {
-  const popular = useProducts({ sort: 'popular', limit: 100 })
+  const popular = useProducts({ sort: 'popular', limit: 40 })
+  const dealsQuery = useProducts({ deal: true, sort: 'popular', limit: 2 })
   const fresh = useProducts({ sort: 'newest', limit: 10 })
   const shuffled = useSeededShuffle(popular.data?.items)
 
   const items = popular.data?.items ?? []
-  const deals = fillTo(2, items.filter(hasDiscount), shuffled)
+  const deals = fillTo(2, dealsQuery.data?.items ?? [], shuffled)
   const best = fillTo(5, items, shuffled)
   const newest = fillTo(5, fresh.data?.items ?? [], shuffled)
 
@@ -108,14 +106,14 @@ export function ProductSections() {
       <ProductRow
         id="deals"
         title="Today’s deals"
-        href={ROUTES.products}
+        href={ROUTES.productList('deals')}
         icon={<Zap size={25} style={{ color: '#ffac1c' }} />}
         products={deals}
-        loading={popular.isLoading}
+        loading={popular.isLoading || dealsQuery.isLoading}
         large
       />
-      <ProductRow id="best" title="Best sellers" href={`${ROUTES.products}?sort=popular`} products={best} loading={popular.isLoading} />
-      <ProductRow id="new" title="New arrivals" href={`${ROUTES.products}?sort=newest`} products={newest} loading={fresh.isLoading || popular.isLoading} />
+      <ProductRow id="best" title="Best sellers" href={ROUTES.productList('best')} products={best} loading={popular.isLoading} />
+      <ProductRow id="new" title="New arrivals" href={ROUTES.productList('new')} products={newest} loading={fresh.isLoading || popular.isLoading} />
     </>
   )
 }

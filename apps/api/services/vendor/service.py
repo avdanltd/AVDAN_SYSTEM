@@ -84,6 +84,7 @@ class VendorService:
         near_lat: float | None = None,
         near_lng: float | None = None,
         business_slug: str | None = None,
+        deal: bool = False,
     ) -> tuple[list[Product], int]:
         from services.categories.models import Category
 
@@ -113,6 +114,12 @@ class VendorService:
         if vendor_id:
             q = q.where(Product.vendor_id == uuid.UUID(vendor_id))
             cq = cq.where(Product.vendor_id == uuid.UUID(vendor_id))
+
+        if deal:
+            # Platform-discounted products only: the original price is set and above what customers pay.
+            on_deal = Product.compare_at_price_kobo > Product.price_kobo
+            q = q.where(on_deal)
+            cq = cq.where(on_deal)
 
         if business_slug:
             # Every product of every branch of one business (each branch still sells its own).

@@ -22,9 +22,9 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
       { label: 'All products', href: ROUTES.products },
       { label: 'Categories', href: ROUTES.categories },
       { label: 'Vendors', href: ROUTES.vendors },
-      { label: 'Today’s deals', href: '/#deals' },
-      { label: 'Best sellers', href: `${ROUTES.products}?sort=popular` },
-      { label: 'New arrivals', href: `${ROUTES.products}?sort=newest` },
+      { label: 'Today’s deals', href: ROUTES.productList('deals') },
+      { label: 'Best sellers', href: ROUTES.productList('best') },
+      { label: 'New arrivals', href: ROUTES.productList('new') },
     ],
   },
   {

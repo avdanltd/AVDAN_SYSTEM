@@ -22,6 +22,8 @@ export interface FilterState {
   sort: string
   categoryId?: string
   vendorId?: string
+  /** Title of the curated list being viewed (Today's deals, Best sellers, ...), shown as a removable chip. */
+  list?: string
   minPrice: string
   maxPrice: string
   availableOnly: boolean
@@ -85,6 +87,7 @@ export function ProductFilters({
 
   const selectedCategory = showCategoryFilter ? cats?.find((c) => c.id === filters.categoryId) : undefined
   const chosen: { key: string; label: string; remove: () => void }[] = []
+  if (filters.list) chosen.push({ key: 'list', label: filters.list, remove: () => onFilterChange({ list: undefined }) })
   if (selectedCategory) chosen.push({ key: 'cat', label: selectedCategory.name, remove: () => onFilterChange({ categoryId: undefined }) })
   const selectedStore = stores?.find((x) => x.id === filters.vendorId)
   if (selectedStore) chosen.push({ key: 'store', label: selectedStore.name, remove: () => onFilterChange({ vendorId: undefined }) })

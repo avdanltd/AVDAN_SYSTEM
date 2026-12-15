@@ -9,6 +9,8 @@ export const ROUTES = {
   business: (slug: string) => `/businesses/${slug}`,
 
   products: '/products',
+  /** A curated list page: deals, best sellers or new arrivals. */
+  productList: (list: 'deals' | 'best' | 'new') => `/products?list=${list}`,
   product: (id: string) => `/products/${id}`,
 
   categories: '/categories',
