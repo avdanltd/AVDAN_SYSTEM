@@ -45,6 +45,9 @@ class Vendor(BaseModel):
     is_open: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=true(), nullable=False
     )
+    # The vendor's daily routine check (services/vendor/routine_check.py).
+    routine_check_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    routine_check_snoozed_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     zone_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("delivery_zones.id", ondelete="SET NULL"),

@@ -7,6 +7,9 @@ from core.address import address_fields
 from core.database import get_db
 from core.dependencies import CurrentUser, require_role
 from core.limiter import limiter
+from services.vendor.routine_check import confirm as routine_check_confirm
+from services.vendor.routine_check import snooze as routine_check_snooze
+from services.vendor.routine_check import status as routine_check_status
 from services.vendor.schemas import (
     BankResponse,
     BusinessDetailResponse,
@@ -22,6 +25,7 @@ from services.vendor.schemas import (
     PublicProductResponse,
     SavePayoutAccountRequest,
     SetStoreOpenRequest,
+    RoutineCheckConfirm,
     UpdateProductAvailabilityRequest,
     UpdateProductStockRequest,
     UpdateProductRequest,
@@ -314,6 +318,37 @@ async def get_my_vendor(
     for product in response.products:
         product.units_sold = sold.get(uuid.UUID(product.id), 0)
     return response
+
+
+@router.get("/me/routine-check")
+async def routine_check(
+    current_user: CurrentUser = Depends(require_role("vendor")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Whether the daily check is due, and the paid orders that have waited over 30 minutes."""
+    vendor = await VendorService(db).get_or_create_vendor_for_user(current_user.user_id)
+    return await routine_check_status(db, vendor)
+
+
+@router.post("/me/routine-check/confirm")
+async def confirm_routine_check(
+    data: RoutineCheckConfirm,
+    current_user: CurrentUser = Depends(require_role("vendor")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    vendor = await VendorService(db).get_or_create_vendor_for_user(current_user.user_id)
+    routine_check_confirm(vendor, data.items)
+    return await routine_check_status(db, vendor)
+
+
+@router.post("/me/routine-check/snooze")
+async def snooze_routine_check(
+    current_user: CurrentUser = Depends(require_role("vendor")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    vendor = await VendorService(db).get_or_create_vendor_for_user(current_user.user_id)
+    routine_check_snooze(vendor)
+    return await routine_check_status(db, vendor)
 
 
 @router.get("/me/attention")

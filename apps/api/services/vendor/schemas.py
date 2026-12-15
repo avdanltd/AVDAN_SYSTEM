@@ -331,3 +331,7 @@ class BusinessDetailResponse(BaseModel):
     review_count: int = 0
     branch_count: int
     branches: list[VendorResponse]
+
+
+class RoutineCheckConfirm(BaseModel):
+    items: list[str]
