@@ -159,7 +159,7 @@
 .avdan-brand { display: inline-flex; align-items: center; border-radius: 12px; }
 .avdan-brand img { height: 62px; width: auto; }
 @media (max-width: 1000px) { .avdan-brand img { height: 54px; } }
-@media (max-width: 700px) { .avdan-brand img { height: 46px; } }
+@media (max-width: 700px) { .avdan-brand img { height: 44px; } }
 /* The name is dark navy, so on dark backgrounds the logo sits on a light plate to stay legible. */
 :root[data-theme='dark'] .avdan-brand { background: #fff; padding: 3px 8px; }
 @media (prefers-color-scheme: dark) {

@@ -17,6 +17,7 @@ import {
   Store,
   Zap,
   LayoutGrid,
+  X,
 } from 'lucide-react'
 
 import {
@@ -29,6 +30,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Sheet,
+  SheetClose,
   SheetContent,
   SheetTrigger,
   cn,
@@ -247,11 +249,19 @@ function MobileNav({ isAuthenticated, user, onNav, onLogout, isPending }: Mobile
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-16 items-center justify-between border-b border-border px-4">
+      <div className="flex h-[76px] items-center justify-between border-b border-border px-4">
         <Link href={ROUTES.home} onClick={onNav}>
           <Brand />
         </Link>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <ThemeToggle className="h-11 w-11 rounded-full bg-secondary" />
+          <SheetClose
+            aria-label="Close menu"
+            className="grid h-11 w-11 place-items-center rounded-full border border-border text-foreground transition-colors hover:bg-accent"
+          >
+            <X className="h-5 w-5" />
+          </SheetClose>
+        </div>
       </div>
 
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
@@ -401,14 +411,14 @@ export function Navbar() {
     <>
       <header className="relative z-40 w-full border-b border-border bg-background">
         <div className="avdan-wrap">
-          <div className="grid grid-cols-[36px_auto_1fr] items-center gap-x-2 gap-y-1 py-2 pb-3 md:flex md:min-h-[76px] md:gap-5 md:py-0 lg:min-h-[84px] lg:gap-[clamp(26px,4vw,66px)]">
+          <div className="grid grid-cols-[44px_auto_1fr] items-center gap-x-3 gap-y-3 py-3 md:flex md:min-h-[76px] md:gap-5 md:py-0 lg:min-h-[84px] lg:gap-[clamp(26px,4vw,66px)]">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
-                <button type="button" aria-label="Open menu" className={cn(iconBtn, '-ml-2.5 lg:hidden')}>
+                <button type="button" aria-label="Open menu" className={cn(iconBtn, 'rounded-full bg-secondary lg:hidden')}>
                   <Menu className="h-6 w-6" />
                 </button>
               </SheetTrigger>
-              <SheetContent side="left" className="w-80 max-w-[88vw] p-0">
+              <SheetContent side="left" hideClose className="w-80 max-w-[88vw] p-0">
                 <MobileNav
                   isAuthenticated={isAuthenticated}
                   user={user}
@@ -430,7 +440,7 @@ export function Navbar() {
               <SearchBox />
             </div>
 
-            <div className="col-start-3 row-start-1 flex items-center justify-self-end md:gap-1 lg:gap-2">
+            <div className="col-start-3 row-start-1 flex items-center gap-2 justify-self-end md:gap-1 lg:gap-2">
               <ThemeToggle className="h-11 w-11 rounded-full bg-secondary" />
               <span className="mx-1 hidden h-6 w-px bg-border lg:block" />
 
