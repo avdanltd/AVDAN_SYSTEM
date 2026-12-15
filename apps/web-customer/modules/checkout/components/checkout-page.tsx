@@ -26,6 +26,7 @@ import { Crumbs, PageHead } from '@/components/common/page-head'
 import { checkoutSchema, type CheckoutInput } from '../schemas/checkout.schemas'
 import { useCreateOrder, useCreateOrders, useDeliveryQuotes, useInitiateGroupPayment, useInitiatePayment } from '../hooks/use-checkout'
 import type { OrderCreated } from '../services/checkout.service'
+import { useAddressesStore } from '@/modules/profile/store/addresses.store'
 import { groupByStore, lineKey, useCartStore } from '@/modules/cart/store/cart.store'
 import { useSession } from '@/modules/auth/hooks/use-session'
 import { ROUTES } from '@/config/routes'
@@ -40,6 +41,7 @@ export function CheckoutPage() {
   const router = useRouter()
   const { items, totalKobo, clearCart } = useCartStore()
   const groups = groupByStore(items)
+  const saved = useAddressesStore((st) => st.items)
   const { user } = useSession()
 
   // Set once the orders exist (one per store) and the real delivery fees are known; payment follows.
@@ -238,6 +240,27 @@ export function CheckoutPage() {
                     )}
                   />
 
+                  {saved.length > 0 && (
+                    <div className="space-y-2">
+                      <Label>Use a saved address</Label>
+                      <div className="flex flex-wrap gap-2">
+                        {saved.map((a) => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => {
+                              for (const key of ['street', 'city', 'state', 'lga', 'landmark'] as const) {
+                                form.setValue(`delivery_address.${key}`, a[key], { shouldValidate: form.formState.isSubmitted })
+                              }
+                            }}
+                            className="inline-flex min-h-11 max-w-full items-center rounded-full border border-border px-4 text-[0.92rem] font-bold hover:bg-secondary"
+                          >
+                            <span className="truncate">{a.street}, {a.city}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <AddressFields
                     idPrefix="checkout"
                     value={{
