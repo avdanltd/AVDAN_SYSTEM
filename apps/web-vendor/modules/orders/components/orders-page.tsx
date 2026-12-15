@@ -1,195 +1,165 @@
 'use client'
 
-import { Badge, EmptyState, PageLoader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@avdan/ui'
-import { PackageSearch } from 'lucide-react'
-import { useOrders } from '../hooks/use-orders'
+import { useCallback, useRef } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useQueryClient } from '@tanstack/react-query'
+import { PackageSearch, RefreshCw } from 'lucide-react'
+import { Button, EmptyState, Skeleton, cn } from '@avdan/ui'
+import { PageHeader } from '@/components/ui-vendor'
+import { useOrderTab } from '../hooks/use-order-tab'
+import { useTabCounts } from '../hooks/use-tab-counts'
+import { TABS, type TabDef, type TabKey } from '../lib/status'
 import { OrderCard } from './order-card'
-import type { VendorOrder } from '../types'
-import type { OrderStatus } from '@avdan/types'
 
-const NEW_STATUSES: OrderStatus[] = ['PAID']
-const PREPARING_STATUSES: OrderStatus[] = ['VENDOR_ACCEPTED', 'PREPARING']
-const READY_STATUSES: OrderStatus[] = ['READY_FOR_PICKUP']
-// Everything from pickup through the final delivery leg — previously missing entirely, which
-// meant an order matched no tab at all from the moment a rider picked it up until DELIVERED.
-const IN_TRANSIT_STATUSES: OrderStatus[] = [
-  'PICKED_UP',
-  'IN_TRANSIT_TO_HUB',
-  'ARRIVED_AT_HUB',
-  'AT_HUB',
-  'QA_IN_PROGRESS',
-  'QA_PASSED',
-  'QA_FAILED',
-  'VENDOR_REMEDIATION',
-  'OUT_FOR_DELIVERY',
-]
-const HISTORY_STATUSES: OrderStatus[] = [
-  'COMPLETED',
-  'CANCELLED',
-  'VENDOR_REJECTED',
-  'DELIVERED',
-  'PAYMENT_RELEASED',
-  'PAYMENT_RELEASE_PENDING',
-]
+const GRID = 'grid grid-cols-1 gap-4 md:grid-cols-2 min-[1100px]:grid-cols-3 min-[1500px]:grid-cols-4'
 
-function filterByStatus(orders: VendorOrder[], statuses: OrderStatus[]): VendorOrder[] {
-  return orders.filter((o) => statuses.includes(o.status))
-}
+function TabPanel({ tab, returnTo }: { tab: TabDef; returnTo: string }) {
+  const { items, total, hasMore, loadMore, isLoading, isError, partialError, isFetching, refetch } = useOrderTab(tab.statuses)
 
-function OrderGrid({ orders, loading, emptyTitle, emptyDescription }: {
-  orders: VendorOrder[]
-  loading: boolean
-  emptyTitle: string
-  emptyDescription: string
-}) {
-  if (loading) {
+  if (isLoading) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className={GRID} aria-busy="true" aria-label="Loading orders">
         {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-48 rounded-lg" />
+          <Skeleton key={i} className="h-72 rounded-2xl" />
         ))}
       </div>
     )
   }
 
-  if (orders.length === 0) {
+  if (isError) {
     return (
       <EmptyState
         icon={<PackageSearch className="h-6 w-6" />}
-        title={emptyTitle}
-        description={emptyDescription}
+        title="Couldn't load orders"
+        description="Check your connection and try again."
+        action={{ label: 'Retry', onClick: refetch }}
         className="py-16"
       />
     )
   }
 
+  if (items.length === 0 && total === 0) {
+    return <EmptyState icon={<PackageSearch className="h-6 w-6" />} title={tab.emptyTitle} description={tab.emptyText} className="py-16" />
+  }
+
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {orders.map((order) => (
-        <OrderCard key={order.id} order={order} />
-      ))}
+    <div className="space-y-4">
+      {partialError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <span>Some orders did not load.</span>
+          <Button size="sm" variant="outline" className="min-h-11" onClick={refetch}>
+            Retry
+          </Button>
+        </div>
+      )}
+      <div className={cn(GRID, isFetching && 'opacity-95')}>
+        {items.map((order) => (
+          <OrderCard key={order.id} order={order} returnTo={returnTo} />
+        ))}
+      </div>
+      <div className="flex flex-col items-center gap-2 pt-2">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          Showing {items.length} of {total} {total === 1 ? 'order' : 'orders'}
+        </p>
+        {hasMore && (
+          <Button variant="outline" className="min-h-11" onClick={loadMore} disabled={isFetching}>
+            {isFetching ? 'Loading…' : 'Show more'}
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
 
 export function OrdersPage() {
-  const { data, isLoading, error, refetch } = useOrders()
-  const orders = data?.items ?? []
+  const router = useRouter()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const queryClient = useQueryClient()
+  const counts = useTabCounts()
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({})
 
-  const newOrders = filterByStatus(orders, NEW_STATUSES)
-  const preparingOrders = filterByStatus(orders, PREPARING_STATUSES)
-  const readyOrders = filterByStatus(orders, READY_STATUSES)
-  const inTransitOrders = filterByStatus(orders, IN_TRANSIT_STATUSES)
-  const historyOrders = filterByStatus(orders, HISTORY_STATUSES)
+  const active: TabKey = TABS.some((t) => t.key === params.get('tab')) ? (params.get('tab') as TabKey) : 'new'
+  const current = TABS.find((t) => t.key === active) ?? (TABS[0] as TabDef)
+  const returnTo = `${pathname}${active === 'new' ? '' : `?tab=${active}`}`
 
-  if (isLoading && orders.length === 0) {
-    return <PageLoader />
-  }
+  const select = useCallback(
+    (key: TabKey) => {
+      router.replace(key === 'new' ? pathname : `${pathname}?tab=${key}`, { scroll: false })
+    },
+    [router, pathname],
+  )
 
-  if (error) {
-    return (
-      <EmptyState
-        icon={<PackageSearch className="h-6 w-6" />}
-        title="Failed to load orders"
-        description="There was a problem loading your orders. Please try again."
-        action={{ label: 'Retry', onClick: () => refetch() }}
-      />
-    )
+  function onKey(e: React.KeyboardEvent, index: number) {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : step ? (index + step + TABS.length) % TABS.length : -1
+    if (to < 0) return
+    e.preventDefault()
+    const target = TABS[to]
+    if (!target) return
+    select(target.key)
+    refs.current[target.key]?.focus()
   }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-foreground">Orders</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Manage incoming and active orders. Refreshes every 30 seconds.
-        </p>
+      <PageHeader
+        title="Orders"
+        description="Updates every 30 seconds."
+        className="mb-0"
+        actions={
+          <Button
+            variant="outline"
+            className="min-h-11"
+            onClick={() => void queryClient.invalidateQueries({ queryKey: ['vendor-orders'] })}
+            aria-label="Refresh orders"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden />
+          </Button>
+        }
+      />
+
+      <div role="tablist" aria-label="Order queues" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+        {TABS.map((t, i) => {
+          const on = t.key === active
+          const n = counts[t.key]
+          return (
+            <button
+              key={t.key}
+              ref={(el) => {
+                refs.current[t.key] = el
+              }}
+              role="tab"
+              id={`orders-tab-${t.key}`}
+              aria-selected={on}
+              aria-controls="orders-panel"
+              tabIndex={on ? 0 : -1}
+              type="button"
+              onClick={() => select(t.key)}
+              onKeyDown={(e) => onKey(e, i)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })}
+              className={cn(
+                'inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-[3px]',
+                on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-secondary',
+              )}
+            >
+              {t.label}
+              {n !== undefined && n > 0 && (
+                <span
+                  className={cn('min-w-5 rounded-full px-1.5 text-xs tabular-nums', on ? 'bg-primary-foreground/20' : 'bg-secondary')}
+                  aria-label={`${n} orders`}
+                >
+                  {n > 99 ? '99+' : n}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
-      <Tabs defaultValue="new">
-        <TabsList className="w-full sm:w-auto">
-          <TabsTrigger value="new" className="flex items-center gap-2">
-            New
-            {newOrders.length > 0 && (
-              <Badge className="ml-1 h-5 min-w-[20px] rounded-full px-1.5 text-xs">
-                {newOrders.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="preparing" className="flex items-center gap-2">
-            Preparing
-            {preparingOrders.length > 0 && (
-              <Badge variant="secondary" className="ml-1 h-5 min-w-[20px] rounded-full px-1.5 text-xs">
-                {preparingOrders.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="ready">
-            Ready
-            {readyOrders.length > 0 && (
-              <Badge className="ml-1 h-5 min-w-[20px] rounded-full px-1.5 bg-success-muted text-success text-xs">
-                {readyOrders.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="in-transit" className="flex items-center gap-2">
-            In Transit
-            {inTransitOrders.length > 0 && (
-              <Badge variant="secondary" className="ml-1 h-5 min-w-[20px] rounded-full px-1.5 text-xs">
-                {inTransitOrders.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
-        </TabsList>
-
-        <div className="mt-6">
-          <TabsContent value="new">
-            <OrderGrid
-              orders={newOrders}
-              loading={isLoading}
-              emptyTitle="No new orders"
-              emptyDescription="New orders will appear here when customers pay. This view auto-refreshes every 30 seconds."
-            />
-          </TabsContent>
-
-          <TabsContent value="preparing">
-            <OrderGrid
-              orders={preparingOrders}
-              loading={isLoading}
-              emptyTitle="Nothing preparing"
-              emptyDescription="Orders you have accepted and are preparing will appear here."
-            />
-          </TabsContent>
-
-          <TabsContent value="ready">
-            <OrderGrid
-              orders={readyOrders}
-              loading={isLoading}
-              emptyTitle="Nothing ready"
-              emptyDescription="Orders marked ready for pickup will appear here."
-            />
-          </TabsContent>
-
-          <TabsContent value="in-transit">
-            <OrderGrid
-              orders={inTransitOrders}
-              loading={isLoading}
-              emptyTitle="Nothing in transit"
-              emptyDescription="Orders picked up by a rider, in hub QA, or out for delivery will appear here."
-            />
-          </TabsContent>
-
-          <TabsContent value="history">
-            <OrderGrid
-              orders={historyOrders}
-              loading={isLoading}
-              emptyTitle="No order history"
-              emptyDescription="Completed and cancelled orders will appear here."
-            />
-          </TabsContent>
-        </div>
-      </Tabs>
+      <div id="orders-panel" role="tabpanel" aria-labelledby={`orders-tab-${active}`}>
+        <TabPanel key={active} tab={current} returnTo={returnTo} />
+      </div>
     </div>
   )
 }

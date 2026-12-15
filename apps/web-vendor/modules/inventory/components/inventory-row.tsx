@@ -1,131 +1,101 @@
 'use client'
 
-import { AlertTriangle, Package } from 'lucide-react'
-import { Badge, Card, Switch, cn } from '@avdan/ui'
-import { formatPrice } from '@/lib/format'
+import { useState } from 'react'
+import Link from 'next/link'
+import { AlertTriangle, Pencil } from 'lucide-react'
+import { Switch, cn } from '@avdan/ui'
+import { StatusPill } from '@/components/ui-vendor'
+import { ROUTES } from '@/config/routes'
 import { useToggleAvailability } from '@/modules/catalog/hooks/use-toggle-availability'
+import { ProductPhoto, ProductPrice } from '@/modules/catalog/components/product-parts'
 import type { Product } from '@/modules/catalog/types'
-import { useUpdatePrice, useUpdateStock } from '../hooks/use-update-inventory'
 import { stockState } from '../lib/inventory'
-import { InlineEdit } from './inline-edit'
+import { PriceDialog, StockDialog } from './stock-dialog'
 
-const STATE = {
-  in: { label: 'In stock', className: 'bg-success-muted text-success' },
-  low: { label: 'Low stock', className: 'bg-destructive/10 text-destructive' },
-  out: { label: 'Out of stock', className: 'bg-destructive text-destructive-foreground' },
-} as const
+export const ROW_COLS = 'gap-3 md:grid-cols-[minmax(0,2.2fr)_1fr_1fr_1fr_auto] md:items-center'
 
-export function InventoryRow({ product }: { product: Product }) {
-  const price = useUpdatePrice()
-  const stock = useUpdateStock()
-  const { mutate: toggle, isPending: toggling } = useToggleAvailability()
+function statusPill(p: Product) {
+  if (p.approval_status === 'PENDING') return <StatusPill tone="blue">Awaiting approval</StatusPill>
+  if (p.approval_status === 'REJECTED') return <StatusPill tone="red">Rejected</StatusPill>
+  const s = stockState(p)
+  if (s === 'out') return <StatusPill tone="red">Out of stock</StatusPill>
+  if (!p.available) return <StatusPill tone="neutral">Hidden</StatusPill>
+  return s === 'low' ? <StatusPill tone="amber">Low stock</StatusPill> : <StatusPill tone="green">In stock</StatusPill>
+}
+
+const EditButton = ({ label, onClick, disabled }: { label: string; onClick: () => void; disabled: boolean }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={disabled}
+    aria-label={label}
+    className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-primary disabled:opacity-50"
+  >
+    <Pencil className="h-4 w-4" aria-hidden />
+  </button>
+)
+
+export function InventoryRow({ product, readOnly }: { product: Product; readOnly: boolean }) {
+  const [editing, setEditing] = useState<'price' | 'stock' | null>(null)
+  const toggle = useToggleAvailability()
   const state = stockState(product)
-  const colours = product.colors ?? []
-  const byColour = colours.length > 0 && Object.keys(product.variant_stock ?? {}).length > 0
-  const perSize = byColour || Object.keys(product.size_stock ?? {}).length > 0
-  // A product priced per size changes its prices in the product form, not here.
+  // A product priced per size changes its prices in the product editor, not here.
   const pricedBySize = Object.keys(product.size_prices ?? {}).length > 0
-  const stockFields = byColour
-    ? Object.entries(product.variant_stock ?? {}).map(([key, value]) => ({
-        key,
-        label: key.split('|').filter(Boolean).join(' · '),
-        value,
-      }))
-    : (product.sizes ?? []).map((s) => ({ key: s, label: s, value: product.size_stock?.[s] ?? 0 }))
-  const image = product.image_urls[0]
-
+  const pending = toggle.isPending && toggle.variables?.id === product.id
   return (
-    <Card
-      className={cn(
-        'grid gap-4 p-4 shadow-card md:grid-cols-[minmax(0,2fr)_1fr_1fr_auto_auto] md:items-center',
-        state !== 'in' && 'border-destructive/50',
-      )}
-    >
+    <li className={cn('grid', ROW_COLS, 'border-b border-border px-4 py-3 last:border-b-0', state === 'out' && 'bg-destructive/5')}>
       <div className="flex min-w-0 items-center gap-3">
-        {image ? (
-          // eslint-disable-next-line @next/next/no-img-element -- uploads live on the API host
-          <img src={image} alt="" className="h-14 w-14 shrink-0 rounded-md object-cover" />
-        ) : (
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md bg-muted">
-            <Package className="h-5 w-5 text-muted-foreground" />
-          </div>
-        )}
+        <ProductPhoto product={product} className="h-12 w-12 rounded-lg" />
         <div className="min-w-0">
-          <p className="truncate font-semibold text-foreground">{product.name}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {product.category_name ?? 'No category'} ·{' '}
-            {product.pricing_model === 'COMMISSION' ? `Commission ${product.commission_percent}%` : 'Markup'}
-          </p>
-          {product.approval_status === 'PENDING' && <p className="text-xs text-muted-foreground">Awaiting approval</p>}
-          {product.approval_status === 'REJECTED' && <p className="text-xs text-destructive">Rejected</p>}
+          <b className="block truncate">{product.name}</b>
+          <small className="block truncate text-muted-foreground">
+            {product.category_name ?? 'No category'} · {product.pricing_model === 'COMMISSION' ? `Commission ${product.commission_percent ?? ''}%` : 'Markup'}
+          </small>
         </div>
       </div>
 
       <div>
-        <p className="text-xs text-muted-foreground">Price</p>
-        {pricedBySize ? (
-          <>
-            <span className="font-bold">from {formatPrice(product.price_kobo)}</span>
-            <p className="text-xs text-muted-foreground">Each size has its own price. Edit the product to change them.</p>
-          </>
-        ) : (
-        <InlineEdit
-          label={`Change the price of ${product.name}`}
-          fields={[{ key: 'naira', label: '₦', value: product.price_kobo / 100 }]}
-          step={0.01}
-          note="A new price goes to AVDAN for review. The product is hidden until approved."
-          saving={price.isPending}
-          onSave={({ naira }, done) => {
-            const price_kobo = Math.round((naira ?? 0) * 100)
-            if (price_kobo === product.price_kobo || price_kobo <= 0) return done()
-            price.mutate({ id: product.id, price_kobo }, { onSuccess: done })
-          }}
-        >
-          <span className="font-bold">{formatPrice(product.price_kobo)}</span>
-        </InlineEdit>
+        <small className="text-muted-foreground md:hidden">Price</small>
+        <div className="flex items-center gap-1">
+          <ProductPrice product={product} />
+          {!pricedBySize && <EditButton label={`Change the price of ${product.name}`} disabled={readOnly} onClick={() => setEditing('price')} />}
+        </div>
+        {pricedBySize && (
+          <Link className="text-xs text-primary underline" href={`${ROUTES.products}?editor=${encodeURIComponent(product.id)}`}>
+            Prices are set per size. Edit the product.
+          </Link>
         )}
       </div>
 
       <div>
-        <p className="text-xs text-muted-foreground">Number in stock</p>
-        <InlineEdit
-          label={`Change the stock of ${product.name}`}
-          fields={
-            perSize ? stockFields : [{ key: 'total', label: 'Units', value: product.stock_qty }]
-          }
-          saving={stock.isPending}
-          onSave={(values, done) =>
-            stock.mutate(
-              byColour
-                ? { id: product.id, variant_stock: values }
-                : perSize
-                  ? { id: product.id, size_stock: values }
-                  : { id: product.id, stock_qty: values.total },
-              { onSuccess: done },
-            )
-          }
-        >
-          <span className={cn('flex items-center gap-1 font-bold', state !== 'in' && 'text-destructive')}>
+        <small className="text-muted-foreground md:hidden">Stock</small>
+        <div className="flex items-center gap-1">
+          <b className={cn('tnum flex items-center gap-1', state !== 'in' && 'text-destructive')}>
             {state !== 'in' && <AlertTriangle className="h-4 w-4" aria-hidden />}
             {product.stock_qty}
-          </span>
-        </InlineEdit>
-        <p className="mt-0.5 text-xs text-muted-foreground">{product.units_sold ?? 0} sold</p>
+          </b>
+          <EditButton label={`Edit stock of ${product.name}`} disabled={readOnly} onClick={() => setEditing('stock')} />
+        </div>
+        <small className="tnum text-muted-foreground">{product.units_sold ?? 0} sold</small>
       </div>
 
-      <Badge className={cn('w-fit border-transparent hover:opacity-100', STATE[state].className)}>
-        {STATE[state].label}
-      </Badge>
+      <div className="flex flex-col items-start gap-1">
+        {statusPill(product)}
+        {product.approval_status === 'REJECTED' && product.rejection_reason && <small className="text-warning">{product.rejection_reason}</small>}
+      </div>
 
-      <label className="flex w-28 items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-2 text-sm md:w-28">
         <Switch
           checked={product.available}
-          onCheckedChange={(available) => toggle({ id: product.id, available })}
-          disabled={toggling}
+          disabled={readOnly || pending}
+          onCheckedChange={(available) => toggle.mutate({ id: product.id, available })}
           aria-label={`Show ${product.name} to customers`}
         />
-        {product.available ? 'Active' : 'Hidden'}
+        {pending ? 'Saving…' : product.available ? 'Active' : 'Hidden'}
       </label>
-    </Card>
+
+      {editing === 'price' && <PriceDialog product={product} onClose={() => setEditing(null)} />}
+      {editing === 'stock' && <StockDialog product={product} onClose={() => setEditing(null)} />}
+    </li>
   )
 }

@@ -130,7 +130,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       }
     }
 
+    // The session is gone (expired token and no usable refresh): say so on the sign-in screen.
     const loginUrl = new URL('/login', request.url)
+    loginUrl.searchParams.set('error', 'unauthorized')
     const response = NextResponse.redirect(loginUrl)
     response.cookies.delete('avdan_token')
     response.cookies.delete('avdan_refresh_token')

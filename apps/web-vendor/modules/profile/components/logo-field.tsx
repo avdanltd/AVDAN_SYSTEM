@@ -66,8 +66,8 @@ export function LogoField({
   }
 
   return (
-    <div className="flex items-center gap-4">
-      <Avatar className="h-20 w-20 border border-border">
+    <div className="flex flex-wrap items-center gap-4">
+      <Avatar className="h-20 w-20 shrink-0 border border-border">
         {logoUrl && <AvatarImage src={logoUrl} alt={`${name} logo`} />}
         <AvatarFallback className="bg-primary/10 text-xl font-bold text-primary">
           {name.slice(0, 2).toUpperCase() || 'V'}
@@ -75,19 +75,24 @@ export function LogoField({
       </Avatar>
       <div className="space-y-2">
         <p className="text-sm font-medium text-foreground">Store logo</p>
-        <p className="text-xs text-muted-foreground">Shown to customers on the marketplace and your store page. A square image works best.</p>
+        <p className="text-xs text-muted-foreground">Shown to customers on the marketplace and your store page. A square image works best. JPEG, PNG or WebP, up to 8 MB.</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => inputRef.current?.click()}>
-            <ImagePlus className="mr-2 h-4 w-4" />
-            {logoUrl ? 'Change logo' : 'Upload logo'}
+          <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => inputRef.current?.click()}>
+            <ImagePlus className="mr-2 h-4 w-4" aria-hidden />
+            {progress !== null ? 'Uploading…' : logoUrl ? 'Change logo' : 'Upload logo'}
           </Button>
           {logoUrl && (
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onChange('')}>
-              <Trash2 className="mr-2 h-4 w-4" /> Remove
+            <Button type="button" variant="ghost" className="min-h-11" disabled={busy} onClick={() => onChange('')}>
+              <Trash2 className="mr-2 h-4 w-4" aria-hidden /> Remove logo
             </Button>
           )}
         </div>
-        {progress !== null && <Progress value={progress} className="h-1.5 w-40" />}
+        {progress !== null && (
+          <div role="status" aria-live="polite">
+            <Progress value={progress} className="h-1.5 w-40" />
+            <span className="sr-only">Uploading logo, {progress} percent</span>
+          </div>
+        )}
         <input
           ref={inputRef}
           type="file"

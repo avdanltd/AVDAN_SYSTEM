@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { ORDER_GROUP_COLORS, presetRange, type RangePreset } from '@avdan/types'
-import { Card, CardContent, DateRangeBar, OrderStatsCharts, Skeleton, cn } from '@avdan/ui'
+import { Button, Card, CardContent, DateRangeBar, OrderStatsCharts, Skeleton, cn } from '@avdan/ui'
 import { formatPrice } from '@/lib/format'
 import { useOrderStats } from '../hooks/use-order-stats'
 
@@ -23,7 +23,7 @@ export function OrderStatsPanel() {
   if (range.to) params.date_to = range.to
   if (group) params.group = group
 
-  const { data, isLoading, isError } = useOrderStats(params)
+  const { data, isLoading, isError, refetch } = useOrderStats(params)
 
   return (
     <Card className="shadow-card">
@@ -38,7 +38,12 @@ export function OrderStatsPanel() {
         />
 
         {isError ? (
-          <p className="text-sm text-destructive">Couldn&apos;t load your order numbers.</p>
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-destructive">
+            <span>Couldn&apos;t load your order numbers.</span>
+            <Button size="sm" variant="outline" className="min-h-11" onClick={() => void refetch()}>
+              Retry
+            </Button>
+          </div>
         ) : (
           <>
             <div className="flex flex-wrap items-end justify-between gap-3">
@@ -60,8 +65,9 @@ export function OrderStatsPanel() {
                     type="button"
                     onClick={() => setGroup(group === g.key ? '' : g.key)}
                     aria-pressed={group === g.key}
+                    aria-label={`${g.label}, ${g.count} orders`}
                     className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                      'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-[3px]',
                       group === g.key
                         ? 'border-primary bg-primary text-primary-foreground'
                         : 'border-border bg-background text-foreground hover:bg-secondary',
