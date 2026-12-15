@@ -1,5 +1,6 @@
 'use client'
 
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Truck, ShieldCheck, Search, Zap } from 'lucide-react'
 
@@ -60,12 +61,47 @@ function ProductRow({
 const hasDiscount = (p: ProductListing) =>
   typeof p.compare_at_price_kobo === 'number' && p.compare_at_price_kobo > p.price_kobo
 
+/**
+ * Until the catalogue has real discounts and sales history, a home section that comes back short is
+ * topped up with other products so the page is never bare. Turn this off once the backend feeds
+ * Today's deals and Best sellers from real data (see docs/redesign-customer-web-notes.md).
+ */
+const FILL_SHORT_SECTIONS = true
+
+/** Shuffle once per page view, so the fillers differ between visits but not between re-renders. */
+function useSeededShuffle<T>(items: T[] | undefined): T[] {
+  const [seed] = useState(() => Math.random())
+  return useMemo(() => {
+    const list = [...(items ?? [])]
+    let x = Math.floor(seed * 2 ** 31) || 1
+    for (let i = list.length - 1; i > 0; i--) {
+      x = (x * 1103515245 + 12345) & 0x7fffffff
+      const j = x % (i + 1)
+      ;[list[i], list[j]] = [list[j]!, list[i]!]
+    }
+    return list
+  }, [items, seed])
+}
+
+function fillTo(count: number, real: ProductListing[], pool: ProductListing[]): ProductListing[] {
+  const out = real.slice(0, count)
+  if (!FILL_SHORT_SECTIONS) return out
+  for (const p of pool) {
+    if (out.length >= count) break
+    if (!out.some((o) => o.id === p.id)) out.push(p)
+  }
+  return out
+}
+
 export function ProductSections() {
-  const popular = useProducts({ sort: 'popular', limit: 30 })
-  const fresh = useProducts({ sort: 'newest', limit: 5 })
-  // Today's deals: products the platform has discounted. The section hides itself when there are none.
-  const deals = popular.data?.items.filter(hasDiscount).slice(0, 2)
-  const best = popular.data?.items.slice(0, 5)
+  const popular = useProducts({ sort: 'popular', limit: 100 })
+  const fresh = useProducts({ sort: 'newest', limit: 10 })
+  const shuffled = useSeededShuffle(popular.data?.items)
+
+  const items = popular.data?.items ?? []
+  const deals = fillTo(2, items.filter(hasDiscount), shuffled)
+  const best = fillTo(5, items, shuffled)
+  const newest = fillTo(5, fresh.data?.items ?? [], shuffled)
 
   return (
     <>
@@ -79,7 +115,7 @@ export function ProductSections() {
         large
       />
       <ProductRow id="best" title="Best sellers" href={`${ROUTES.products}?sort=popular`} products={best} loading={popular.isLoading} />
-      <ProductRow id="new" title="New arrivals" href={`${ROUTES.products}?sort=newest`} products={fresh.data?.items} loading={fresh.isLoading} />
+      <ProductRow id="new" title="New arrivals" href={`${ROUTES.products}?sort=newest`} products={newest} loading={fresh.isLoading || popular.isLoading} />
     </>
   )
 }

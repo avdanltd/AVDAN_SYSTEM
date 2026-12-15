@@ -2,13 +2,12 @@
 
 import Link from 'next/link'
 import Image from 'next/image'
-import { useRouter } from 'next/navigation'
 import { Check, MapPin, Plus, Star } from 'lucide-react'
-import { toast } from 'sonner'
 import { formatVendorLocation } from '@avdan/types'
 
 import { ROUTES } from '@/config/routes'
 import { useAuthStore } from '@/modules/auth/store/auth.store'
+import { useSignInPrompt } from '@/modules/auth/store/sign-in-prompt.store'
 import { STORE_TONES } from '@/modules/categories/lib/category-art'
 import { useFollowingStore } from '@/modules/following/store/following.store'
 import type { Vendor } from '../types'
@@ -30,10 +29,10 @@ function toneFor(id: string): string {
 }
 
 export function VendorCard({ vendor }: { vendor: Vendor }) {
-  const router = useRouter()
   const isSignedIn = useAuthStore((s) => s.isAuthenticated)
   const following = useFollowingStore((s) => s.ids.includes(vendor.id))
   const toggleFollow = useFollowingStore((s) => s.toggle)
+  const openPrompt = useSignInPrompt((s) => s.open)
 
   // A brand with several branches is one card ("Bokku Mart · 3 branches") that opens the business page.
   const isBrand = (vendor.branch_count ?? 1) > 1 && Boolean(vendor.business_slug)
@@ -45,7 +44,7 @@ export function VendorCard({ vendor }: { vendor: Vendor }) {
 
   function handleFollow() {
     if (!isSignedIn) {
-      toast('Sign in to follow stores', { action: { label: 'Sign in', onClick: () => router.push(ROUTES.login) } })
+      openPrompt('follow')
       return
     }
     toggleFollow(vendor.id)

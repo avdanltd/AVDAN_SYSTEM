@@ -1,5 +1,6 @@
 import { Navbar } from './navbar'
 import { Footer } from './footer'
+import { SignInPrompt } from '@/components/common/sign-in-prompt'
 
 interface AppShellProps {
   children: React.ReactNode
@@ -18,6 +19,7 @@ export function AppShell({ children, fullWidth }: AppShellProps) {
         )}
       </main>
       <Footer />
+      <SignInPrompt />
     </div>
   )
 }
