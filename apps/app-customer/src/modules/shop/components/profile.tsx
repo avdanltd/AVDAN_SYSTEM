@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Linking, ScrollView, StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import Constants from 'expo-constants'
 import {
@@ -11,14 +11,13 @@ import {
   SquareBtn,
   Txt,
   initials,
+  openLegal,
   useDesign,
   useLogout,
   useSession,
   useTheme,
   useUnreadNotifications,
 } from '@avdan/mobile'
-
-import { SITE_URL } from '../lib/links'
 
 const EDGE = 18
 
@@ -32,7 +31,6 @@ export function Profile() {
   const [signingOut, setSigningOut] = useState(false)
 
   const themeLabel = preference === 'system' ? 'System' : preference === 'dark' ? 'Dark' : 'Light'
-  const open = (path: string) => void Linking.openURL(`${SITE_URL}${path}`)
   const go = (href: string) => router.push(href as Href)
   const version = Constants.expoConfig?.version
 
@@ -80,8 +78,8 @@ export function Profile() {
               trailing={unread ? <Txt bold variant="small" color="blue">{unread} new</Txt> : undefined}
             />
             <MenuRow icon="help" label="Help centre" onPress={() => go('/profile/help')} />
-            <MenuRow icon="book" label="Terms of service" onPress={() => open('/terms')} />
-            <MenuRow icon="shield" label="Privacy policy" onPress={() => open('/privacy')} />
+            <MenuRow icon="book" label="Terms of service" onPress={() => openLegal('terms')} />
+            <MenuRow icon="shield" label="Privacy policy" onPress={() => openLegal('privacy')} />
             <MenuRow icon="trash" label="Delete account" tone="danger" onPress={() => go('/profile/delete')} />
             <MenuRow icon="logout" label="Sign out" tone="danger" onPress={() => setSigningOut(true)} />
           </View>

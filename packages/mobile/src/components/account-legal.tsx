@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
@@ -10,8 +10,7 @@ import { useAuthStore } from '../auth/store/auth.store'
 import { secureStorage } from '../lib/secure-storage'
 import { toast } from '../lib/toast'
 import { Button, Card } from './ui'
-
-const SITE = 'https://avdanstore.com'
+import { openLegal } from './legal-modal'
 
 /**
  * Privacy policy, terms and "delete my account" for the profile screen of every app. Both stores
@@ -39,15 +38,13 @@ export function AccountLegal() {
     onError: (e: Error) => setError(e.message),
   })
 
-  const open = (path: string) => void Linking.openURL(`${SITE}${path}`)
-
   return (
     <Card style={styles.card}>
       <View style={styles.links}>
-        <Pressable onPress={() => open('/privacy')} accessibilityRole="link">
+        <Pressable onPress={() => openLegal('privacy')} accessibilityRole="link">
           <Text style={[styles.link, { color: colors.primary }]}>Privacy policy</Text>
         </Pressable>
-        <Pressable onPress={() => open('/terms')} accessibilityRole="link">
+        <Pressable onPress={() => openLegal('terms')} accessibilityRole="link">
           <Text style={[styles.link, { color: colors.primary }]}>Terms of service</Text>
         </Pressable>
       </View>

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Linking, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useMutation } from '@tanstack/react-query'
-import { Btn, Field, Icon, LinkBtn, Notice, SquareBtn, Txt, authService, registerSchema, toast, useDesign } from '@avdan/mobile'
+import { Btn, Field, Icon, LinkBtn, Notice, SquareBtn, Txt, authService, openLegal, registerSchema, toast, useDesign } from '@avdan/mobile'
 
 import { useFinishSignIn } from '../hooks/use-finish-sign-in'
 import { AuthFrame, AuthResult } from './auth-frame'
@@ -10,8 +10,6 @@ import { CodeBoxes } from './code-boxes'
 
 type FieldName = 'name' | 'email' | 'phone' | 'password' | 'confirmPassword'
 type Step = 'details' | 'code' | 'verified'
-
-const SITE = 'https://avdanstore.com'
 
 /** Create account, then the six-digit code the API emails, then "account verified". */
 export function RegisterFlow({ onBack }: { onBack: () => void }) {
@@ -80,7 +78,6 @@ export function RegisterFlow({ onBack }: { onBack: () => void }) {
     )
   }
 
-  const link = (path: string) => () => void Linking.openURL(`${SITE}${path}`)
 
   return (
     <AuthFrame
@@ -118,9 +115,9 @@ export function RegisterFlow({ onBack }: { onBack: () => void }) {
         </View>
         <Txt variant="small" style={{ flex: 1 }}>
           I agree to the{' '}
-          <Txt variant="small" color="blue" bold accessibilityRole="link" onPress={link('/terms')}>Terms</Txt>
+          <Txt variant="small" color="blue" bold accessibilityRole="link" onPress={() => openLegal('terms')}>Terms</Txt>
           {' '}and{' '}
-          <Txt variant="small" color="blue" bold accessibilityRole="link" onPress={link('/privacy')}>Privacy Policy</Txt>.
+          <Txt variant="small" color="blue" bold accessibilityRole="link" onPress={() => openLegal('privacy')}>Privacy Policy</Txt>.
         </Txt>
       </Pressable>
       <View style={{ alignItems: 'center' }}>

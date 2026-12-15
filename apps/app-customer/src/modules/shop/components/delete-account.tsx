@@ -14,13 +14,14 @@ import {
   Toolbar,
   Txt,
   authService,
+  openLegal,
   secureStorage,
   toast,
   useAuthStore,
   useDesign,
 } from '@avdan/mobile'
 
-import { SITE_URL, SUPPORT_MAILTO } from '../lib/links'
+import { SUPPORT_MAILTO } from '../lib/links'
 
 const EDGE = 18
 
@@ -67,7 +68,7 @@ export function DeleteAccount() {
         />
         <Notice tone="danger">This action cannot be undone. Check any open orders or disputes before continuing.</Notice>
         <View>
-          <MenuRow icon="shield" label="Read the privacy policy" onPress={() => void Linking.openURL(`${SITE_URL}/privacy`)} />
+          <MenuRow icon="shield" label="Read the privacy policy" onPress={() => openLegal('privacy')} />
           <MenuRow icon="help" label="Talk to support" onPress={() => void Linking.openURL(SUPPORT_MAILTO)} />
         </View>
       </ScrollView>

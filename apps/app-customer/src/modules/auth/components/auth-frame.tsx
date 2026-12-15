@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { Image, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native'
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ActionBar, AvdanStackedLogo, EmptyBlock, Gradient, SquareBtn, Txt, useDesign, type IconName } from '@avdan/mobile'
+import { ActionBar, AvdanStackedLogo, EmptyBlock, Gradient, SquareBtn, Txt, openLegal, useDesign, type IconName } from '@avdan/mobile'
 
 import { useKeyboardOpen } from '../hooks/use-keyboard-open'
 
@@ -100,17 +100,14 @@ const styles = StyleSheet.create({
   gold: { width: 26, height: 3, borderRadius: 9, backgroundColor: '#ffb52e', marginBottom: 10 },
 })
 
-const SITE = 'https://avdanstore.com'
-
 /** "By signing in you agree to our Terms and Privacy Policy" with live links. */
 export function LegalText({ verb = 'signing in' }: { verb?: string }) {
-  const open = (path: string) => () => void Linking.openURL(`${SITE}${path}`)
   return (
     <Txt variant="small" color="muted" style={{ textAlign: 'center' }}>
       By {verb} you agree to our{' '}
-      <Txt variant="small" color="blue" bold accessibilityRole="link" onPress={open('/terms')}>Terms</Txt>
+      <Txt variant="small" color="blue" bold accessibilityRole="link" onPress={() => openLegal('terms')}>Terms</Txt>
       {' '}and{' '}
-      <Txt variant="small" color="blue" bold accessibilityRole="link" onPress={open('/privacy')}>Privacy Policy</Txt>.
+      <Txt variant="small" color="blue" bold accessibilityRole="link" onPress={() => openLegal('privacy')}>Privacy Policy</Txt>.
     </Txt>
   )
 }

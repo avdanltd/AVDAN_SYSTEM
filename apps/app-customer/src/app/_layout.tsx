@@ -22,6 +22,7 @@ import {
 
 import {
   AvdanStackedLogo,
+  LegalModalHost,
   ThemeProvider,
   authService,
   configureApiClient,
@@ -187,6 +188,7 @@ function AppShell() {
       </Stack>
       <GuestSheetHost />
       <SystemHost />
+      <LegalModalHost />
       <Toast config={toastConfig} />
     </>
   )
