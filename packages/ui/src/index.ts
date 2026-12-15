@@ -128,6 +128,8 @@ export { ThemeProvider } from './components/custom/theme-provider'
 export { ThemeToggle } from './components/custom/theme-toggle'
 export { Spinner } from './components/primitives/spinner'
 export { EmptyState } from './components/custom/empty-state'
+export { Pagination, pageWindow } from './components/custom/pagination'
+export type { PaginationProps } from './components/custom/pagination'
 
 // ─── Feedback ─────────────────────────────────────────────────────────────────
 export { ToastProvider } from './components/feedback/toast-provider'

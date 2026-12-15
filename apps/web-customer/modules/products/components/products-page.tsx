@@ -144,6 +144,8 @@ export function ProductsPage() {
         page={params.page}
         totalPages={totalPages}
         onPageChange={handlePage}
+        total={data?.total}
+        pageSize={LIMIT}
       />
     </div>
   )
