@@ -1,18 +1,24 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Crosshair, SlidersHorizontal } from 'lucide-react'
 import { lgasForState, NIGERIA_STATES } from '@avdan/types'
 import {
   Button,
+  cn,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
   toast,
 } from '@avdan/ui'
 
+import { FilterPill } from '@/components/common/filter-pill'
 import { RemovableChip } from '@/components/common/chip'
 import type { Category } from '@/modules/categories/types'
 import { categoryOptions } from '@/modules/categories/lib/nest'
@@ -29,6 +35,13 @@ export interface FilterState {
   availableOnly: boolean
 }
 
+interface Location {
+  state?: string
+  lga?: string
+  near?: string
+  onChange: (patch: { state?: string; lga?: string; near?: string }) => void
+}
+
 interface ProductFiltersProps {
   filters: FilterState
   categories?: Category[]
@@ -39,7 +52,7 @@ interface ProductFiltersProps {
   /** Stores to choose from. */
   stores?: { id: string; name: string }[]
   /** Where the shopper is looking: State, LGA and "Near me". */
-  location?: { state?: string; lga?: string; near?: string; onChange: (patch: { state?: string; lga?: string; near?: string }) => void }
+  location?: Location
   onFilterChange: (patch: Partial<FilterState>) => void
   onReset: () => void
 }
@@ -51,14 +64,234 @@ const SORT_OPTIONS = [
   { value: 'price_desc', label: 'Price high to low' },
 ] as const
 
-const trigger = 'h-11 rounded-xl bg-background font-normal'
-const check = 'flex min-h-11 cursor-pointer items-center gap-2.5 text-[0.92rem] font-bold'
-const field = 'grid min-w-0 gap-[7px] text-[0.92rem] font-bold'
-const input =
-  'h-11 w-full rounded-xl border border-border bg-background px-3 text-[0.95rem] font-normal text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const PRICE_RANGES = [
+  { label: 'Under ₦5,000', min: '', max: '5000' },
+  { label: '₦5,000 – ₦20,000', min: '5000', max: '20000' },
+  { label: '₦20,000 – ₦100,000', min: '20000', max: '100000' },
+  { label: 'Over ₦100,000', min: '100000', max: '' },
+]
 
-function money(v: string) {
-  return `₦${Number(v).toLocaleString('en-NG')}`
+const naira = (v: string) => `₦${Number(v).toLocaleString('en-NG')}`
+const input =
+  'h-11 w-full rounded-xl border border-border bg-background px-3 text-[0.95rem] text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const nativeSelect = `${input} appearance-none disabled:opacity-50`
+const heading = 'mb-2 block text-[0.8rem] font-bold uppercase tracking-wider text-muted-foreground'
+
+function priceLabel(min: string, max: string): string | undefined {
+  if (min && max) return `${naira(min)} – ${naira(max)}`
+  if (min) return `From ${naira(min)}`
+  if (max) return `Up to ${naira(max)}`
+  return undefined
+}
+
+/** One option in a pick-one list. */
+function Option({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        'flex min-h-10 w-full items-center rounded-lg px-3 text-left text-[0.92rem] transition-colors',
+        active ? 'bg-accent font-bold text-info' : 'hover:bg-secondary',
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+function PickList({
+  items,
+  value,
+  allLabel,
+  onPick,
+  searchable,
+}: {
+  items: { id: string; label: string }[]
+  value?: string
+  allLabel: string
+  onPick: (id?: string) => void
+  searchable?: boolean
+}) {
+  const [q, setQ] = useState('')
+  const shown = useMemo(() => items.filter((i) => i.label.toLowerCase().includes(q.trim().toLowerCase())), [items, q])
+  return (
+    <div>
+      {searchable && (
+        <input className={`${input} mb-2`} placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the list" />
+      )}
+      <div className="max-h-64 space-y-0.5 overflow-y-auto">
+        {!q && (
+          <Option active={!value} onClick={() => onPick(undefined)}>
+            {allLabel}
+          </Option>
+        )}
+        {shown.map((i) => (
+          <Option key={i.id} active={value === i.id} onClick={() => onPick(i.id)}>
+            {i.label}
+          </Option>
+        ))}
+        {shown.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">Nothing matches.</p>}
+      </div>
+    </div>
+  )
+}
+
+function PriceFields({
+  min,
+  max,
+  onApply,
+}: {
+  min: string
+  max: string
+  onApply: (min: string, max: string) => void
+}) {
+  const [lo, setLo] = useState(min)
+  const [hi, setHi] = useState(max)
+  useEffect(() => setLo(min), [min])
+  useEffect(() => setHi(max), [max])
+  const commit = () => {
+    if (lo !== min || hi !== max) onApply(lo, hi)
+  }
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-2.5">
+        <label className="grid gap-1.5 text-[0.85rem] font-bold">
+          Min (₦)
+          <input
+            className={input}
+            type="number"
+            min={0}
+            inputMode="numeric"
+            placeholder="0"
+            value={lo}
+            onChange={(e) => setLo(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+          />
+        </label>
+        <label className="grid gap-1.5 text-[0.85rem] font-bold">
+          Max (₦)
+          <input
+            className={input}
+            type="number"
+            min={0}
+            inputMode="numeric"
+            placeholder="Any"
+            value={hi}
+            onChange={(e) => setHi(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+          />
+        </label>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {PRICE_RANGES.map((r) => {
+          const on = r.min === min && r.max === max
+          return (
+            <button
+              key={r.label}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onApply(on ? '' : r.min, on ? '' : r.max)}
+              className={cn(
+                'min-h-9 rounded-full border px-3 text-[0.82rem] font-bold transition-colors',
+                on ? 'border-info bg-accent text-info' : 'border-border hover:border-info hover:text-info',
+              )}
+            >
+              {r.label}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function LocationFields({ location }: { location: Location }) {
+  const [locating, setLocating] = useState(false)
+  const lgas = location.state ? lgasForState(location.state) : []
+  async function toggleNear() {
+    if (location.near) return location.onChange({ near: undefined })
+    setLocating(true)
+    try {
+      location.onChange({ near: await requestNearMe() })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not get your location.')
+    } finally {
+      setLocating(false)
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <label className="grid gap-1.5 text-[0.85rem] font-bold">
+        State
+        <select
+          className={nativeSelect}
+          value={location.state ?? ''}
+          onChange={(e) => location.onChange({ state: e.target.value || undefined, lga: undefined })}
+        >
+          <option value="">All states</option>
+          {NIGERIA_STATES.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="grid gap-1.5 text-[0.85rem] font-bold">
+        Local government
+        <select
+          className={nativeSelect}
+          value={location.lga ?? ''}
+          disabled={!location.state}
+          onChange={(e) => location.onChange({ lga: e.target.value || undefined })}
+        >
+          <option value="">{location.state ? 'All LGAs' : 'Pick a state first'}</option>
+          {lgas.map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        onClick={toggleNear}
+        disabled={locating}
+        aria-pressed={Boolean(location.near)}
+        className={cn(
+          'flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border text-[0.9rem] font-bold transition-colors',
+          location.near ? 'border-info bg-accent text-info' : 'border-border hover:border-info hover:text-info',
+        )}
+      >
+        <Crosshair className="h-4 w-4" aria-hidden />
+        {locating ? 'Locating…' : location.near ? 'Nearest first (on)' : 'Show nearest first'}
+      </button>
+    </div>
+  )
+}
+
+function Toggle({ on, onChange, children }: { on: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className={cn(
+        'inline-flex h-11 items-center gap-2.5 rounded-full border px-4 text-[0.9rem] font-bold transition-colors',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        on ? 'border-info bg-accent text-info' : 'border-border bg-background hover:border-info hover:text-info',
+      )}
+    >
+      <span className={cn('relative h-5 w-9 rounded-full transition-colors', on ? 'bg-primary' : 'bg-border')} aria-hidden>
+        <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all', on ? 'left-[18px]' : 'left-0.5')} />
+      </span>
+      {children}
+    </button>
+  )
 }
 
 export function ProductFilters({
@@ -77,190 +310,73 @@ export function ProductFilters({
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   const cats = mounted ? categories : undefined
+  const [sheet, setSheet] = useState(false)
 
-  const [open, setOpen] = useState(false)
-  const [locating, setLocating] = useState(false)
-  const [min, setMin] = useState(filters.minPrice)
-  const [max, setMax] = useState(filters.maxPrice)
-  useEffect(() => setMin(filters.minPrice), [filters.minPrice])
-  useEffect(() => setMax(filters.maxPrice), [filters.maxPrice])
+  const catItems = useMemo(
+    () => categoryOptions(cats ?? []).map(({ cat, label }) => ({ id: cat.id, label })),
+    [cats],
+  )
+  const storeItems = useMemo(() => (stores ?? []).map((s) => ({ id: s.id, label: s.name })), [stores])
+  const catName = catItems.find((c) => c.id === filters.categoryId)?.label
+  const storeName = storeItems.find((s) => s.id === filters.vendorId)?.label
+  const price = priceLabel(filters.minPrice, filters.maxPrice)
+  const where = location ? [location.state, location.lga].filter(Boolean).join(' · ') || (location.near ? 'Nearest first' : undefined) : undefined
 
-  const selectedCategory = showCategoryFilter ? cats?.find((c) => c.id === filters.categoryId) : undefined
-  const chosen: { key: string; label: string; remove: () => void }[] = []
-  if (filters.list) chosen.push({ key: 'list', label: filters.list, remove: () => onFilterChange({ list: undefined }) })
-  if (selectedCategory) chosen.push({ key: 'cat', label: selectedCategory.name, remove: () => onFilterChange({ categoryId: undefined }) })
-  const selectedStore = stores?.find((x) => x.id === filters.vendorId)
-  if (selectedStore) chosen.push({ key: 'store', label: selectedStore.name, remove: () => onFilterChange({ vendorId: undefined }) })
-  if (filters.minPrice) chosen.push({ key: 'min', label: `From ${money(filters.minPrice)}`, remove: () => onFilterChange({ minPrice: '' }) })
-  if (filters.maxPrice) chosen.push({ key: 'max', label: `Up to ${money(filters.maxPrice)}`, remove: () => onFilterChange({ maxPrice: '' }) })
-  if (filters.availableOnly) chosen.push({ key: 'stock', label: 'In stock only', remove: () => onFilterChange({ availableOnly: false }) })
+  const activeCount = [filters.list, catName, storeName, price, where, filters.availableOnly].filter(Boolean).length
 
-  function apply(e: React.FormEvent) {
-    e.preventDefault()
-    onFilterChange({ minPrice: min, maxPrice: max })
-    setOpen(false)
-  }
+  const categorySection =
+    showCategoryFilter && catItems.length > 0 ? (
+      <PickList items={catItems} value={filters.categoryId} allLabel="All categories" onPick={(id) => onFilterChange({ categoryId: id })} />
+    ) : null
+  const storeSection =
+    storeItems.length > 0 ? (
+      <PickList items={storeItems} value={filters.vendorId} allLabel="All stores" searchable={storeItems.length > 8} onPick={(id) => onFilterChange({ vendorId: id })} />
+    ) : null
+  const priceSection = <PriceFields min={filters.minPrice} max={filters.maxPrice} onApply={(a, b) => onFilterChange({ minPrice: a, maxPrice: b })} />
 
   return (
-    <div>
-      {/* Filter panel: always visible on large screens, opened by the Filters button below that. */}
-      <form
-        onSubmit={apply}
-        className={`my-6 rounded-2xl bg-secondary p-5 lg:block ${open ? 'block' : 'hidden'}`}
-        aria-label="Filter products"
-      >
-        <div className="grid grid-cols-2 items-end gap-3.5 lg:grid-cols-[1.25fr_1.2fr_.75fr_.75fr_1fr_1.1fr]">
-          {showCategoryFilter && cats && cats.length > 0 && (
-            <label className={`${field} col-span-2 lg:col-span-1`}>
-              Category
-              <Select
-                value={filters.categoryId ?? 'all'}
-                onValueChange={(v) => onFilterChange({ categoryId: v === 'all' ? undefined : v })}
-              >
-                <SelectTrigger className={trigger}>
-                  <SelectValue placeholder="All categories" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All categories</SelectItem>
-                  {categoryOptions(cats).map(({ cat, label }) => (
-                    <SelectItem key={cat.id} value={cat.id}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-          )}
-          {stores && stores.length > 0 && (
-            <label className={`${field} col-span-2 lg:col-span-1`}>
-              Store
-              <Select
-                value={filters.vendorId ?? 'all'}
-                onValueChange={(v) => onFilterChange({ vendorId: v === 'all' ? undefined : v })}
-              >
-                <SelectTrigger className={trigger}>
-                  <SelectValue placeholder="All stores" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All stores</SelectItem>
-                  {stores.map((x) => (
-                    <SelectItem key={x.id} value={x.id}>
-                      {x.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-          )}
-          <label className={field}>
-            Min price (₦)
-            <input className={input} type="number" min={0} inputMode="numeric" placeholder="0" value={min} onChange={(e) => setMin(e.target.value)} />
-          </label>
-          <label className={field}>
-            Max price (₦)
-            <input className={input} type="number" min={0} inputMode="numeric" placeholder="Any" value={max} onChange={(e) => setMax(e.target.value)} />
-          </label>
-          {location && (
-            <>
-              <label className={field}>
-                State
-                <Select
-                  value={location.state ?? 'all'}
-                  onValueChange={(v) => location.onChange({ state: v === 'all' ? undefined : v, lga: undefined })}
-                >
-                  <SelectTrigger className={trigger}>
-                    <SelectValue placeholder="All states" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All states</SelectItem>
-                    {NIGERIA_STATES.map((st) => (
-                      <SelectItem key={st} value={st}>
-                        {st}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-              <label className={field}>
-                LGA
-                <Select
-                  value={location.lga ?? 'all'}
-                  disabled={!location.state}
-                  onValueChange={(v) => location.onChange({ lga: v === 'all' ? undefined : v })}
-                >
-                  <SelectTrigger className={trigger}>
-                    <SelectValue placeholder={location.state ? 'All LGAs' : 'Pick a state first'} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All LGAs</SelectItem>
-                    {lgasForState(location.state ?? '').map((l) => (
-                      <SelectItem key={l} value={l}>
-                        {l}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-            </>
-          )}
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-          {location && (
-            <label className={check}>
-              <input
-                type="checkbox"
-                className="h-[18px] w-[18px] accent-[hsl(var(--primary))]"
-                checked={Boolean(location.near)}
-                disabled={locating}
-                onChange={async (e) => {
-                  if (!e.target.checked) return location.onChange({ near: undefined })
-                  setLocating(true)
-                  try {
-                    location.onChange({ near: await requestNearMe() })
-                  } catch (err) {
-                    toast.error(err instanceof Error ? err.message : 'Could not get your location.')
-                  } finally {
-                    setLocating(false)
-                  }
-                }}
-              />
-              {locating ? 'Locating…' : 'Near me'}
-            </label>
-          )}
-          <label className={check}>
-            <input
-              type="checkbox"
-              className="h-[18px] w-[18px] accent-[hsl(var(--primary))]"
-              checked={filters.availableOnly}
-              onChange={(e) => onFilterChange({ availableOnly: e.target.checked })}
-            />
-            In stock only
-          </label>
-          <span className="ml-auto flex items-center gap-5 max-sm:w-full max-sm:justify-between">
-            <button type="button" onClick={onReset} className="min-h-11 text-[0.9375rem] font-bold text-info hover:underline hover:underline-offset-4">
-              Reset
-            </button>
-            <Button type="submit" className="h-11 rounded-xl px-8 font-bold">
-              Apply filters
-            </Button>
-          </span>
-        </div>
-      </form>
+    <div className="mb-6">
+      {/* Desktop: pills that open small panels. */}
+      <div className="hidden flex-wrap items-center gap-2.5 lg:flex" role="group" aria-label="Filter products">
+        {categorySection && (
+          <FilterPill label="Category" value={catName} panelClassName="w-80">
+            {categorySection}
+          </FilterPill>
+        )}
+        {storeSection && (
+          <FilterPill label="Store" value={storeName} panelClassName="w-80">
+            {storeSection}
+          </FilterPill>
+        )}
+        <FilterPill label="Price" value={price} panelClassName="w-[22rem]">
+          {priceSection}
+        </FilterPill>
+        {location && (
+          <FilterPill label="Location" value={where} panelClassName="w-80">
+            <LocationFields location={location} />
+          </FilterPill>
+        )}
+        <Toggle on={filters.availableOnly} onChange={(v) => onFilterChange({ availableOnly: v })}>
+          In stock only
+        </Toggle>
+        {activeCount > 0 && (
+          <button type="button" onClick={onReset} className="min-h-11 px-2 text-[0.9375rem] font-bold text-info hover:underline hover:underline-offset-4">
+            Clear all
+          </button>
+        )}
+      </div>
 
-      {/* Toolbar: Filters button (below lg), count, sort. */}
-      <div className="mb-5 flex flex-wrap items-center gap-x-2.5 gap-y-2.5 max-lg:mt-5">
+      {/* Count and sort (all sizes), with the Filters button below lg. */}
+      <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2.5 lg:mt-5">
         <button
           type="button"
           className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-background px-3.5 text-[0.88rem] font-bold hover:border-info hover:text-info lg:hidden"
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setSheet(true)}
         >
           <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden />
           Filters
-          {chosen.length > 0 && (
-            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[0.7rem] text-primary-foreground">
-              {chosen.length}
-            </span>
+          {activeCount > 0 && (
+            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[0.7rem] text-primary-foreground">{activeCount}</span>
           )}
         </button>
         <b className="text-[0.95rem]" aria-live="polite">
@@ -269,7 +385,7 @@ export function ProductFilters({
         <label className="ml-auto flex items-center gap-3 whitespace-nowrap text-[0.92rem] font-bold">
           <span className="max-sm:sr-only">Sort by</span>
           <Select value={filters.sort} onValueChange={(v) => onFilterChange({ sort: v })}>
-            <SelectTrigger className="h-11 min-w-[9.5rem] rounded-xl bg-background font-normal max-sm:min-w-0">
+            <SelectTrigger className="h-11 min-w-[10.5rem] rounded-xl bg-background font-normal max-sm:min-w-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">
@@ -283,17 +399,56 @@ export function ProductFilters({
         </label>
       </div>
 
-      {chosen.length > 0 && (
-        <div className="mb-6 flex flex-wrap items-center gap-2">
-          {chosen.map((c) => (
-            <RemovableChip key={c.key} label={c.label} onRemove={c.remove} />
-          ))}
-          <button type="button" onClick={onReset} className="min-h-11 px-2 text-[0.9375rem] font-bold text-info hover:underline hover:underline-offset-4">
-            Clear all
-          </button>
+      {/* The list being viewed (Today's deals, ...) stays removable. */}
+      {filters.list && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <RemovableChip label={filters.list} onRemove={() => onFilterChange({ list: undefined })} />
         </div>
       )}
+
+      {/* Below lg: the same filters in a bottom sheet; every change applies at once. */}
+      <Sheet open={sheet} onOpenChange={setSheet}>
+        <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-t-3xl px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-5">
+          <SheetHeader className="mb-4 flex-row items-center justify-between space-y-0">
+            <SheetTitle>Filters</SheetTitle>
+            {activeCount > 0 && (
+              <button type="button" onClick={onReset} className="min-h-11 text-[0.9375rem] font-bold text-info">
+                Clear all
+              </button>
+            )}
+          </SheetHeader>
+          <div className="space-y-6">
+            {categorySection && (
+              <section>
+                <span className={heading}>Category</span>
+                {categorySection}
+              </section>
+            )}
+            {storeSection && (
+              <section>
+                <span className={heading}>Store</span>
+                {storeSection}
+              </section>
+            )}
+            <section>
+              <span className={heading}>Price</span>
+              {priceSection}
+            </section>
+            {location && (
+              <section>
+                <span className={heading}>Location</span>
+                <LocationFields location={location} />
+              </section>
+            )}
+            <Toggle on={filters.availableOnly} onChange={(v) => onFilterChange({ availableOnly: v })}>
+              In stock only
+            </Toggle>
+          </div>
+          <Button className="mt-6 h-12 w-full rounded-xl font-bold" onClick={() => setSheet(false)}>
+            {totalResults === undefined ? 'Done' : `Show ${totalResults.toLocaleString()} ${noun}${totalResults === 1 ? '' : 's'}`}
+          </Button>
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }
-
