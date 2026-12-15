@@ -85,6 +85,7 @@ class VendorService:
         near_lng: float | None = None,
         business_slug: str | None = None,
         deal: bool = False,
+        ids: list[uuid.UUID] | None = None,
     ) -> tuple[list[Product], int]:
         from services.categories.models import Category
 
@@ -102,6 +103,9 @@ class VendorService:
             .where(Product.available.is_(True), Product.stock_qty > 0, Product.approval_status == "APPROVED", Vendor.status == "active")
         )
 
+        if ids is not None:
+            q = q.where(Product.id.in_(ids))
+            cq = cq.where(Product.id.in_(ids))
         if category_id:
             # A top-level category also matches products filed under its sub-categories.
             cid = uuid.UUID(category_id)
@@ -276,10 +280,13 @@ class VendorService:
         near_lat: float | None = None,
         near_lng: float | None = None,
         group: bool = False,
+        ids: list[uuid.UUID] | None = None,
     ) -> tuple[list[Vendor], int]:
         """`group=True` shows each business once (its nearest or best-rated matching branch stands
         for it) so the marketplace lists a brand, not one card per branch."""
         conds = [Vendor.status == "active"]
+        if ids is not None:
+            conds.append(Vendor.id.in_(ids))
         if zone_id:
             conds.append(Vendor.zone_id == zone_id)
         if search:

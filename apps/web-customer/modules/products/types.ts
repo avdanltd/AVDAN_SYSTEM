@@ -57,4 +57,6 @@ export interface ProductsParams {
   near_lng?: string
   /** Only platform-discounted products. */
   deal?: boolean
+  /** Only these products (the wishlist). */
+  ids?: string[]
 }

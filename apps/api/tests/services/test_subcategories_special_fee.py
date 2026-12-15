@@ -188,3 +188,17 @@ def test_similar_products_come_from_other_stores_same_category_first() -> None:
         assert all(p.vendor_id != mine.vendor_id for p in got)
         _ = elsewhere
     run(body)
+
+
+def test_products_and_vendors_can_be_fetched_by_ids(client) -> None:  # type: ignore[no-untyped-def]
+    """The wishlist and followed-stores pages ask for exactly the ids saved on the device;
+    a stale or malformed id is skipped rather than failing the page."""
+    everything = client.get("/products?page_size=3").json()["items"]
+    if not everything:
+        return
+    want = everything[0]["id"]
+    got = client.get(f"/products?ids={want},not-a-uuid").json()
+    assert [p["id"] for p in got["items"]] == [want]
+    vendor_id = everything[0]["vendor_id"]
+    vgot = client.get(f"/vendors?ids={vendor_id},nope").json()
+    assert [v["id"] for v in vgot["items"]] == [vendor_id]
