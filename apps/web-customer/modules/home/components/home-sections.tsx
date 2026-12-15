@@ -86,7 +86,7 @@ export function ProductSections() {
 
 export function TopVendors() {
   const { data, isLoading } = useVendors({ limit: '4', status: 'active' })
-  const vendors = data?.items ?? []
+  const vendors = (data?.items ?? []).slice(0, 4)
   if (!isLoading && vendors.length === 0) return null
   return (
     <section id="stores" className="section">
@@ -106,7 +106,7 @@ const STEPS = [
 
 export function TrustAndHowItWorks() {
   const { data } = useVendors({ limit: '6', status: 'active' })
-  const vendors = data?.items ?? []
+  const vendors = (data?.items ?? []).slice(0, 6)
   return (
     <>
       {vendors.length > 0 && (

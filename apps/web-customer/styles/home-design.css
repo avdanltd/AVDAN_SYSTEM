@@ -1,5 +1,5 @@
 /* Home page styles from Handoff 03 (storefront/home.css), scoped under .avhome. Generated, then maintained here. */
-.avhome{--bg:hsl(var(--background));--ink:hsl(var(--foreground));--muted:hsl(var(--muted-foreground));--line:hsl(var(--border));--soft:hsl(var(--secondary));--faint:hsl(var(--accent));--primary:hsl(var(--primary));--blue:hsl(var(--info));--gold:#ffb52e;--radius:16px;--g:20px;--ease:cubic-bezier(.2,.78,.2,1)}
+.avhome{--brand:hsl(var(--primary));--bg:hsl(var(--background));--ink:hsl(var(--foreground));--muted:hsl(var(--muted-foreground));--line:hsl(var(--border));--soft:hsl(var(--secondary));--faint:hsl(var(--accent));--blue:hsl(var(--info));--gold:#ffb52e;--radius:16px;--g:20px;--ease:cubic-bezier(.2,.78,.2,1)}
 @media(max-width:700px){.avhome{--radius:14px;--g:14px}}
 @media(max-width:1100px){.avhome{--g:16px}}
 .avhome .kicker,.avhome .arrows,.avhome .dots,.avhome .strip,.avhome .confidence{display:flex;align-items:center}
@@ -43,7 +43,7 @@
 .avhome .strip .btn{margin-left:auto;border-color:transparent;color:var(--blue);padding-inline:18px}
 .avhome .strip .btn:hover{border-color:var(--blue)}
 .avhome .strip p,.avhome .confidence p{font-size:.9375rem;margin-top:4px}
-.avhome .tileicon{position:relative;flex:none;display:grid;place-items:center;background:var(--primary);color:#fff;border-radius:16px;width:53px;height:53px;transform:rotate(-6deg)}
+.avhome .tileicon{position:relative;flex:none;display:grid;place-items:center;background:var(--brand);color:#fff;border-radius:16px;width:53px;height:53px;transform:rotate(-6deg)}
 .avhome .tileicon b{position:absolute;right:-5px;bottom:-3px;background:var(--gold);border:2px solid var(--faint);border-radius:50%;width:22px;height:22px;display:grid;place-items:center;color:#11203d}
 .avhome .tileicon b .ico{stroke-width:3}
 .avhome .items,.avhome .stores,.avhome .pair,.avhome .deals.items{display:grid;gap:28px var(--g);grid-template-columns:repeat(5,minmax(0,1fr))}
@@ -288,7 +288,7 @@
 @media(max-width:700px){.avhome h2{font-size:1.32rem}}
 .avhome p{color:var(--muted)}
 .avhome a{text-decoration:none}
-.avhome .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border:1px solid transparent;border-radius:11px;font-size:.9375rem;font-weight:700;letter-spacing:-.012em;white-space:nowrap;color:#fff;background:hsl(var(--primary));transition:color .18s,background .18s,box-shadow .18s,transform .18s}
+.avhome .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border:1px solid transparent;border-radius:11px;font-size:.9375rem;font-weight:700;letter-spacing:-.012em;white-space:nowrap;color:#fff;background:var(--brand);transition:color .18s,background .18s,box-shadow .18s,transform .18s}
 .avhome .btn:hover{background:#093eb1;color:#fff;box-shadow:0 5px 16px #062c7628}
 .avhome .btn:active{transform:scale(.97)}
 .avhome .btn.gold{color:#111a2e;background:var(--gold)}

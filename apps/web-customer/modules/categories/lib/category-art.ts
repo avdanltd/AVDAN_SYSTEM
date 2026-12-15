@@ -26,3 +26,6 @@ export function categoryRank(category: Pick<Category, 'name'>): number {
   const i = DESIGN_ORDER.indexOf(category.name.trim().toLowerCase())
   return i === -1 ? DESIGN_ORDER.length : i
 }
+
+/** Soft tints used behind store banners, so a store with no category art still gets a design-true tone. */
+export const STORE_TONES = Object.values(BUNDLED).map((b) => b.tint)
