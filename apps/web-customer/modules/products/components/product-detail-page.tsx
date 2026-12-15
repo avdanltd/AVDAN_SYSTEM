@@ -117,7 +117,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   const discount = unitCompareAt && unitCompareAt > unitPrice ? Math.round((1 - unitPrice / unitCompareAt) * 100) : 0
   const place = formatVendorLocation(product.vendor_city, product.vendor_state)
   const reviews = product.review_count ?? 0
-  const scarce = !blocked && !needsChoice && available > 0 && available <= 3 ? available : 0
+  // Availability under the price: plain "In stock", or the count once 12 or fewer remain.
+  const showStock = !blocked && !needsChoice && available > 0
+  const scarce = showStock && available <= 12 ? available : 0
   const priceTag = (
     <div className="flex flex-wrap items-baseline gap-3">
       <b className="text-[1.9rem] font-bold tracking-[-0.03em]">
@@ -201,7 +203,18 @@ export function ProductDetailPage({ productId }: { productId: string }) {
               )}
             </div>
 
-            <div className="border-b border-border pb-5">{priceTag}</div>
+            <div className="border-b border-border pb-5">
+              {priceTag}
+              {showStock && (
+                <p className="mt-2 flex items-center gap-1.5 text-[0.9rem] font-bold" aria-live="polite">
+                  {scarce > 0 ? (
+                    <span className="rounded-md bg-[#fff1d6] px-2 py-0.5 text-[#8a5a00]">Only {scarce} left</span>
+                  ) : (
+                    <span className="text-success">● In stock</span>
+                  )}
+                </p>
+              )}
+            </div>
 
             {(sizes.length > 0 || colors.length > 0) && (
               <OptionChoice product={product} size={size} color={color} onSize={setPickedSize} onColor={setPickedColor} highlight={sizeMissing} />
@@ -224,7 +237,6 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             <div className="flex items-center justify-between gap-3">
               <b>Quantity</b>
               <div className="flex items-center gap-3">
-                {scarce > 0 && <span className="rounded-md bg-[#fff1d6] px-2 py-0.5 text-[0.82rem] font-bold text-[#8a5a00]">{scarce} left</span>}
                 <div className="inline-flex overflow-hidden rounded-xl border border-border">
                   <button
                     type="button"

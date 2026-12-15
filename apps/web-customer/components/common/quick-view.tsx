@@ -123,8 +123,12 @@ export function QuickView() {
             ) : (
               <span>No reviews yet</span>
             )}
-            {!outOfStock && stock > 0 && stock <= 5 && (
-              <span className="rounded-md bg-warning-muted px-2 py-0.5 font-bold text-warning">{stock} left</span>
+            {!outOfStock && stock > 0 && (
+              stock <= 12 ? (
+                <span className="rounded-md bg-warning-muted px-2 py-0.5 font-bold text-warning">Only {stock} left</span>
+              ) : (
+                <span className="font-bold text-success">● In stock</span>
+              )
             )}
           </div>
 
