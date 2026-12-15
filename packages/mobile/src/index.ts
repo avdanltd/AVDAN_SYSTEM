@@ -115,3 +115,6 @@ export {
   type LoginFormValues,
   type RegisterFormValues,
 } from './auth/schemas/auth.schemas'
+
+/* ── Customer redesign (handoff Review 03): tokens, stacked logo, icons, primitives ───────── */
+export * from './design'
