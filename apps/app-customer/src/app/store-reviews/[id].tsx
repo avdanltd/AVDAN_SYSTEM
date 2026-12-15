@@ -1,14 +1,8 @@
-import { ScrollView } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
-import { spacing } from '@avdan/mobile'
 
-import { ReviewsSection } from '@/modules/shop/components/reviews-section'
+import { StoreReviews } from '@/modules/shop/components/store-reviews'
 
 export default function StoreReviewsScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>()
-  return (
-    <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxxl }}>
-      <ReviewsSection target="vendor" id={id} title="Store reviews" />
-    </ScrollView>
-  )
+  const { id, name } = useLocalSearchParams<{ id: string; name?: string }>()
+  return <StoreReviews vendorId={id} name={name} />
 }

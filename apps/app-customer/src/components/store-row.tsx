@@ -1,6 +1,6 @@
 import { Image, Pressable, StyleSheet, View } from 'react-native'
 import { formatVendorLocation } from '@avdan/types'
-import { useRouter } from 'expo-router'
+import { useRouter, type Href } from 'expo-router'
 import { Box, Divider, Icon, Pill, Txt, useDesign } from '@avdan/mobile'
 
 import type { Vendor } from '@/modules/shop/types'
@@ -9,8 +9,17 @@ import type { Vendor } from '@/modules/shop/types'
 export function StoreRow({ vendor, trailing }: { vendor: Vendor; trailing?: React.ReactNode }) {
   const { t } = useDesign()
   const router = useRouter()
-  const place = formatVendorLocation(vendor.city, vendor.state)
-  const initials = vendor.name
+  // A brand with several branches is one row that opens the brand, where a branch is chosen.
+  const isBrand = (vendor.branch_count ?? 1) > 1 && Boolean(vendor.business_slug)
+  const title = isBrand ? (vendor.business_name ?? vendor.name) : vendor.name
+  const where = formatVendorLocation(vendor.city, vendor.state)
+  const place = isBrand
+    ? ((vendor.branch_places ?? []).join(' · ') || `${vendor.branch_count} branches`)
+    : vendor.distance_km != null
+      ? `${where ? `${where} · ` : ''}${vendor.distance_km} km away`
+      : where
+  const href = (isBrand ? `/businesses/${vendor.business_slug}` : `/store/${vendor.slug}`) as Href
+  const initials = title
     .split(/\s+/)
     .slice(0, 2)
     .map((w) => w.charAt(0).toUpperCase())
@@ -21,8 +30,8 @@ export function StoreRow({ vendor, trailing }: { vendor: Vendor; trailing?: Reac
       <View style={{ gap: 11 }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${vendor.name}${place ? `, ${place}` : ''}`}
-          onPress={() => router.push(`/store/${vendor.slug}`)}
+          accessibilityLabel={`${title}${place ? `, ${place}` : ''}`}
+          onPress={() => router.push(href)}
           style={styles.row}
         >
           <View style={[styles.avatar, { backgroundColor: t.faint }]}>
@@ -33,8 +42,8 @@ export function StoreRow({ vendor, trailing }: { vendor: Vendor; trailing?: Reac
             )}
           </View>
           <View style={{ flex: 1 }}>
-            <Txt variant="title" numberOfLines={2}>{vendor.name}</Txt>
-            {place ? <Txt variant="small" color="muted" numberOfLines={1}>{place}</Txt> : null}
+            <Txt variant="title" numberOfLines={2}>{title}</Txt>
+            {place ? <Txt variant="small" color="muted" numberOfLines={isBrand ? 2 : 1}>{place}</Txt> : null}
           </View>
           {trailing ?? <Icon name="right" size={17} color={t.ink} />}
         </Pressable>
@@ -50,7 +59,7 @@ export function StoreRow({ vendor, trailing }: { vendor: Vendor; trailing?: Reac
               <Txt variant="small" color="muted">No reviews yet</Txt>
             )}
           </View>
-          <Pill label={closed ? 'Closed' : 'Open'} tone={closed ? 'danger' : 'ok'} />
+          {isBrand ? <Pill label={`${vendor.branch_count} branches`} tone="info" /> : <Pill label={closed ? 'Closed' : 'Open'} tone={closed ? 'danger' : 'ok'} />}
         </View>
       </View>
     </Box>

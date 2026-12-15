@@ -1,107 +1,52 @@
-import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { ChevronDown, Grid3x3 } from 'lucide-react-native'
-import { Card, EmptyState, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
+import { BlockTitle, Btn, EmptyBlock, SearchBar, ShimmerBlock, Toolbar, designLayout, useDesign } from '@avdan/mobile'
 
+import { CATEGORY_COLUMN_GAP, CategoryTile } from '@/components/category-tile'
+import { LoadFailed, useGoBack } from '@/components/catalog'
 import { useCategories } from '../hooks/use-shop'
-import type { Category } from '../types'
 
-function CategoryRow({ category, subs }: { category: Category; subs: Category[] }) {
-  const { colors } = useTheme()
-  const router = useRouter()
-  const [open, setOpen] = useState(false)
-  const go = (c: Category) => router.push(`/categories/${c.id}?name=${encodeURIComponent(c.name)}`)
-  return (
-    <Card style={styles.rowCard}>
-      <View style={styles.rowHead}>
-        <Pressable onPress={() => go(category)} style={({ pressed }) => [styles.rowMain, pressed && { opacity: 0.7 }]}>
-          <Text style={[styles.tileName, { color: colors.foreground }]} numberOfLines={2}>
-            {category.name}
-          </Text>
-        </Pressable>
-        {subs.length > 0 ? (
-          <Pressable
-            onPress={() => setOpen((v) => !v)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`${open ? 'Hide' : 'Show'} ${category.name} sub-categories`}
-            accessibilityState={{ expanded: open }}
-            style={styles.chevron}
-          >
-            <ChevronDown
-              size={20}
-              color={colors.mutedForeground}
-              style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}
-            />
-          </Pressable>
-        ) : null}
-      </View>
-      {open
-        ? subs.map((sub) => (
-            <Pressable
-              key={sub.id}
-              onPress={() => go(sub)}
-              style={({ pressed }) => [styles.subRow, { borderTopColor: colors.border }, pressed && { opacity: 0.7 }]}
-            >
-              <Text style={[styles.subName, { color: colors.mutedForeground }]}>{sub.name}</Text>
-            </Pressable>
-          ))
-        : null}
-    </Card>
-  )
-}
+const EDGE = designLayout.edge
 
 export function CategoriesList() {
-  const { colors } = useTheme()
+  const { t } = useDesign()
   const router = useRouter()
-  const { data: categories, isLoading } = useCategories()
-
-  if (isLoading) {
-    return (
-      <ScrollView contentContainerStyle={styles.grid}>
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} height={60} />
-        ))}
-      </ScrollView>
-    )
-  }
-
-  if (!categories || categories.length === 0) {
-    return (
-      <View style={styles.centered}>
-        <EmptyState
-          icon={<Grid3x3 size={30} color={colors.subtleForeground} />}
-          title="No categories yet"
-          description="Categories will show up here once vendors start listing products."
-        />
-      </View>
-    )
-  }
+  const goBack = useGoBack()
+  const { data: categories, isLoading, isError, refetch } = useCategories()
+  const topLevel = (categories ?? []).filter((c) => !c.parent_id)
 
   return (
-    <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
-      {categories
-        .filter((c) => !c.parent_id)
-        .map((c) => (
-          <CategoryRow key={c.id} category={c} subs={categories.filter((s) => s.parent_id === c.id)} />
-        ))}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <Toolbar title="Categories" onBack={goBack} />
+      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <SearchBar editable={false} onPress={() => router.push('/search')} />
+        {isLoading ? (
+          <View style={styles.grid} accessibilityLabel="Loading categories">
+            {Array.from({ length: 6 }, (_, i) => (
+              <ShimmerBlock key={i} height={120} width="31%" radius={22} />
+            ))}
+          </View>
+        ) : isError ? (
+          <LoadFailed what="categories" onRetry={() => void refetch()} />
+        ) : topLevel.length === 0 ? (
+          <EmptyBlock icon="grid" title="No categories yet" text="Categories will show up here once vendors start listing products." />
+        ) : (
+          <>
+            <View style={styles.grid}>
+              {topLevel.map((c) => (
+                <CategoryTile key={c.id} category={c} />
+              ))}
+            </View>
+            <BlockTitle title="Shop all" link="View all" onLink={() => router.push('/products')} />
+            <Btn label="Browse all products" variant="secondary" onPress={() => router.push('/products')} />
+          </>
+        )}
+      </ScrollView>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  grid: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    paddingBottom: spacing.xxxl,
-  },
-  centered: { flex: 1, justifyContent: 'center', padding: spacing.lg },
-  rowCard: { borderRadius: radius.lg, padding: 0, overflow: 'hidden' },
-  rowHead: { flexDirection: 'row', alignItems: 'center' },
-  rowMain: { flex: 1, paddingVertical: spacing.lg, paddingHorizontal: spacing.lg },
-  chevron: { paddingHorizontal: spacing.lg, paddingVertical: spacing.lg },
-  subRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: spacing.md, paddingLeft: spacing.xl, paddingRight: spacing.lg },
-  subName: { fontFamily: fonts.sansMedium, fontSize: 14 },
-  tileName: { fontFamily: fonts.sansSemiBold, fontSize: 15, lineHeight: 20 },
+  body: { paddingHorizontal: EDGE, paddingBottom: 32, paddingTop: 4, gap: 20 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: CATEGORY_COLUMN_GAP, rowGap: 22 },
 })
