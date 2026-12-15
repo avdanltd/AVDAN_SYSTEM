@@ -104,3 +104,8 @@
 .avstore-loading i+i{width:40%;height:12px}
 .avstore-loading .storepic,.avstore-loading i{background:linear-gradient(95deg,hsl(var(--secondary)) 30%,hsl(var(--border)),hsl(var(--secondary)) 70%) 0 0/220% 100%;animation:av-shimmer 1.45s linear infinite}
 .avstore-loading{min-height:200px}
+
+/* Quick view button on the picture */
+.avcard .peek{position:absolute;bottom:12px;left:50%;translate:-50% 0;z-index:1;display:flex;justify-content:center;align-items:center;gap:6px;font-size:.88rem;min-height:44px;border-radius:23px;padding:0 16px;white-space:nowrap;background:hsl(var(--background));color:hsl(var(--foreground));box-shadow:0 6px 22px #12254a2e;font-weight:700;opacity:0;transition:opacity .2s}
+.avcard .media:hover .peek,.avcard .peek:focus-visible{opacity:1}
+@media(hover:none){.avcard .peek{opacity:1;left:6px;bottom:6px;translate:none;width:44px;font-size:0;padding:0;gap:0}}

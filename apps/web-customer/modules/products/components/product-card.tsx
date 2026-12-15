@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Heart, ShoppingCart, Star } from 'lucide-react'
+import { Eye, Heart, ShoppingCart, Star } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog, hasPriceRange } from '@avdan/ui'
@@ -12,6 +12,7 @@ import { ROUTES } from '@/config/routes'
 import { useAuthStore } from '@/modules/auth/store/auth.store'
 import { useSignInPrompt } from '@/modules/auth/store/sign-in-prompt.store'
 import { useCartStore } from '@/modules/cart/store/cart.store'
+import { useQuickView } from '../store/quick-view.store'
 import { useWishlistStore } from '@/modules/wishlist/store/wishlist.store'
 import type { ProductListing } from '../types'
 
@@ -40,6 +41,7 @@ export function ProductCard({ product, large = false }: ProductCardProps) {
   const saved = useWishlistStore((st) => st.ids.includes(product.id))
   const toggleSaved = useWishlistStore((st) => st.toggle)
   const openPrompt = useSignInPrompt((st) => st.open)
+  const openQuickView = useQuickView((st) => st.open)
   const imageUrl = product.image_urls?.[0] ?? null
   const productHref = ROUTES.product(product.id)
 
@@ -125,6 +127,10 @@ export function ProductCard({ product, large = false }: ProductCardProps) {
             aria-label={`${isSignedIn && saved ? 'Remove from wishlist' : 'Save to wishlist'} · ${product.name}`}
           >
             <Heart />
+          </button>
+          <button type="button" className="peek" aria-label={`Quick view · ${product.name}`} onClick={() => openQuickView(product)}>
+            <Eye size={17} />
+            <span>Quick view</span>
           </button>
         </div>
         <div className="info">
