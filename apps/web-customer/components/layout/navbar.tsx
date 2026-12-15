@@ -2,12 +2,11 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import {
   ShoppingCart,
   Bell,
   Menu,
-  Search,
   ChevronDown,
   Home,
   Package,
@@ -42,6 +41,7 @@ import { useSession } from '@/modules/auth/hooks/use-session'
 import { NotificationBell } from '@/modules/notifications/components/notification-bell'
 import { DeliveryCodeBadge } from '@/modules/orders/components/delivery-code-badge'
 import { useLogout } from '@/modules/auth/hooks/use-logout'
+import { SearchBox } from '@/modules/search/components/search-box'
 import { useCartStore } from '@/modules/cart/store/cart.store'
 import { CartDrawer } from '@/modules/cart/components/cart-drawer'
 import { useCategories } from '@/modules/categories/hooks/use-categories'
@@ -245,6 +245,12 @@ function MobileNav({ isAuthenticated, user, onNav, onLogout, isPending }: Mobile
         <a href={SELL_URL} onClick={onNav} className={menuLinkClass}>
           <Store className="h-[18px] w-[18px]" /> Sell on AVDAN
         </a>
+        <Link href={ROUTES.help} onClick={onNav} className={menuLinkClass}>
+          Help
+        </Link>
+        <Link href={ROUTES.delivery} onClick={onNav} className={menuLinkClass}>
+          Delivery information
+        </Link>
 
         {isAuthenticated && (
           <div className="mt-2 space-y-0.5 border-t border-border pt-2">
@@ -302,46 +308,6 @@ function MobileNav({ isAuthenticated, user, onNav, onLogout, isPending }: Mobile
         )}
       </div>
     </div>
-  )
-}
-
-function SearchForm({ className }: { className?: string }) {
-  const router = useRouter()
-  const [query, setQuery] = useState('')
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    const q = query.trim()
-    if (!q) return
-    router.push(`${ROUTES.search}?q=${encodeURIComponent(q)}&type=products`)
-  }
-
-  return (
-    <form
-      role="search"
-      onSubmit={handleSubmit}
-      className={cn(
-        'flex h-12 min-w-0 flex-1 items-center rounded-[13px] border border-border bg-secondary p-1 focus-within:border-info focus-within:ring-[3px] focus-within:ring-accent',
-        className,
-      )}
-    >
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search products and stores"
-        aria-label="Search for products and stores"
-        autoComplete="off"
-        className="h-full min-w-0 flex-1 bg-transparent px-3.5 text-[0.96rem] text-foreground outline-none placeholder:text-muted-foreground"
-      />
-      <button
-        type="submit"
-        aria-label="Search"
-        className="grid h-full w-11 shrink-0 place-items-center rounded-[9px] bg-primary text-primary-foreground transition-colors hover:brightness-90 sm:w-[52px]"
-      >
-        <Search className="h-5 w-5" />
-      </button>
-    </form>
   )
 }
 
@@ -421,7 +387,7 @@ export function Navbar() {
             </Link>
 
             <div className="order-last col-span-3 flex md:order-none md:flex-1">
-              <SearchForm />
+              <SearchBox />
             </div>
 
             <div className="col-start-3 row-start-1 flex items-center justify-self-end md:gap-1 lg:gap-2">

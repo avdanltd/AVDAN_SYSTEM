@@ -27,4 +27,6 @@ export const ROUTES = {
   notifications: '/notifications',
   wishlist: '/wishlist',
   following: '/following',
+  help: '/help',
+  delivery: '/delivery',
 } as const

@@ -25,7 +25,8 @@ const companyLinks = [
 ]
 
 const supportLinks = [
-  { label: 'Help Center', href: '#' },
+  { label: 'Help Centre', href: ROUTES.help },
+  { label: 'Delivery information', href: ROUTES.delivery },
   { label: 'Contact Us', href: `mailto:${CONTACT_EMAILS.customer}` },
   { label: 'Raise a Dispute', href: '#' },
   { label: 'Privacy Policy', href: '/privacy' },
