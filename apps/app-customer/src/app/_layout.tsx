@@ -179,6 +179,11 @@ function AppShell() {
         <Stack.Screen name="products/[id]/index" />
         <Stack.Screen name="store/[slug]" />
         <Stack.Screen name="store-reviews/[id]" />
+        <Stack.Screen name="categories/index" />
+        <Stack.Screen name="categories/[id]/index" />
+        <Stack.Screen name="products/index" />
+        <Stack.Screen name="businesses/[slug]" />
+        <Stack.Screen name="search" />
       </Stack>
       <GuestSheetHost />
       <SystemHost />

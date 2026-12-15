@@ -52,6 +52,7 @@ export default function MainLayout() {
   return (
     <>
       <Tabs
+        backBehavior="history"
         tabBar={(props) => <CustomerTabBar {...props} counts={counts} />}
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: t.bg } }}
       >
@@ -61,10 +62,6 @@ export default function MainLayout() {
         <Tabs.Screen name="orders" options={{ title: 'Orders' }} />
         <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
         {/* Registered routes, hidden from the tab bar — reached via push, not a tab */}
-        <Tabs.Screen name="products" options={{ href: null }} />
-        <Tabs.Screen name="businesses" options={{ href: null }} />
-        <Tabs.Screen name="categories" options={{ href: null }} />
-        <Tabs.Screen name="search" options={{ href: null }} />
       </Tabs>
       <DeliveryCodePopup />
       <ReviewPromptPopup />
