@@ -13,6 +13,7 @@ import {
   Grid3x3,
   User,
   Heart,
+  ChevronRight,
   Store,
   Zap,
   LayoutGrid,
@@ -74,6 +75,9 @@ function CategoryMegaMenu() {
   const { data: categories } = useCategories()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const nodes = nestCategories(categories)
+  const active = nodes.find((n) => n.category.id === activeId) ?? nodes[0]
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -103,37 +107,75 @@ function CategoryMegaMenu() {
         <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
       </button>
 
-      {open && categories && categories.length > 0 && (
-        <div className="absolute left-0 top-[calc(100%+8px)] z-50 grid max-h-[min(70dvh,640px)] w-[720px] max-w-[92vw] grid-cols-2 content-start gap-x-2.5 gap-y-2.5 overflow-auto overscroll-contain rounded-2xl border border-border bg-background p-[18px] shadow-[var(--shadow-modal)]">
-          {nestCategories(categories).map(({ category: cat, children }) => (
-            <div key={cat.id} className="min-w-0">
-              <Link
-                href={ROUTES.category(cat.slug)}
-                onClick={() => setOpen(false)}
-                className="flex min-h-[53px] items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[0.9375rem] font-bold text-foreground transition-colors hover:bg-secondary"
-              >
-                <CategoryThumb category={cat} />
-                <span className="line-clamp-2">{cat.name}</span>
-              </Link>
-              {children.map((sub) => (
+      {open && nodes.length > 0 && (
+        <div className="absolute left-0 top-[calc(100%+8px)] z-50 flex h-[min(70dvh,460px)] w-[780px] max-w-[92vw] overflow-hidden rounded-2xl border border-border bg-background shadow-[var(--shadow-modal)]">
+          {/* Left rail: every top-level category. Scrolls, so any number of categories fits. */}
+          <ul className="w-[250px] shrink-0 space-y-0.5 overflow-y-auto overscroll-contain border-r border-border bg-secondary p-2.5">
+            {nodes.map(({ category: cat }) => (
+              <li key={cat.id}>
                 <Link
-                  key={sub.id}
-                  href={ROUTES.category(sub.slug)}
+                  href={ROUTES.category(cat.slug)}
                   onClick={() => setOpen(false)}
-                  className="flex min-h-8 w-full items-center py-[3px] pl-[58px] pr-2 text-sm text-muted-foreground transition-colors hover:text-info"
+                  onMouseEnter={() => setActiveId(cat.id)}
+                  onFocus={() => setActiveId(cat.id)}
+                  aria-current={cat.id === active?.category.id ? 'true' : undefined}
+                  className={cn(
+                    'flex min-h-12 items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-[0.9375rem] font-bold text-foreground transition-colors',
+                    cat.id === active?.category.id ? 'bg-background shadow-sm' : 'hover:bg-background/60',
+                  )}
                 >
-                  {sub.name}
+                  <CategoryThumb category={cat} />
+                  <span className="line-clamp-2 flex-1">{cat.name}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </Link>
-              ))}
+              </li>
+            ))}
+          </ul>
+
+          {/* Right pane: the highlighted category and its sub-categories. Wraps and scrolls as it grows. */}
+          {active && (
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="flex items-center gap-3 border-b border-border px-6 py-4">
+                <CategoryThumb category={active.category} className="h-14 w-14 rounded-xl" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-lg font-bold text-foreground">{active.category.name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {active.children.length > 0
+                      ? `${active.children.length} ${active.children.length === 1 ? 'sub-category' : 'sub-categories'}`
+                      : 'Browse everything in this category'}
+                  </p>
+                </div>
+                <Link
+                  href={ROUTES.category(active.category.slug)}
+                  onClick={() => setOpen(false)}
+                  className="shrink-0 rounded-[11px] bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground transition-colors hover:brightness-90"
+                >
+                  Shop all
+                </Link>
+              </div>
+              <div className="flex-1 overflow-y-auto overscroll-contain p-4">
+                <div className="grid grid-cols-[repeat(auto-fill,220px)] gap-x-4 gap-y-0.5">
+                  {active.children.map((sub) => (
+                    <Link
+                      key={sub.id}
+                      href={ROUTES.category(sub.slug)}
+                      onClick={() => setOpen(false)}
+                      className="flex min-h-11 items-center rounded-[10px] px-3 text-[0.9375rem] text-foreground transition-colors hover:bg-secondary hover:text-info"
+                    >
+                      <span className="line-clamp-2">{sub.name}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+              <Link
+                href={ROUTES.products}
+                onClick={() => setOpen(false)}
+                className="border-t border-border px-6 py-3 text-[0.9375rem] font-bold text-info hover:underline"
+              >
+                Shop all products
+              </Link>
             </div>
-          ))}
-          <Link
-            href={ROUTES.products}
-            onClick={() => setOpen(false)}
-            className="col-span-2 mx-2.5 mt-1 flex min-h-11 items-center border-t border-border pt-2 text-[0.9375rem] font-bold text-info hover:underline"
-          >
-            Shop all products
-          </Link>
+          )}
         </div>
       )}
     </div>
