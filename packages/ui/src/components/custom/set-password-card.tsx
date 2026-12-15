@@ -33,8 +33,8 @@ export interface SetPasswordCardProps {
   mode?: 'invite' | 'reset'
   /** Rendered after success: a link or note telling them where to sign in. */
   signInSlot: React.ReactNode
-  /** Sit inside the app's own page frame (header, footer) instead of filling the screen. */
-  embedded?: boolean
+  /** Render inside the app's own auth layout (title, subtitle, content) instead of this card. */
+  frame?: (props: { title: string; subtitle?: string; children: React.ReactNode }) => React.ReactNode
 }
 
 /** Landing page for the emailed "create your password" link. App-agnostic: the app supplies the
@@ -49,7 +49,7 @@ export function SetPasswordCard({
   onSubmit,
   signInSlot,
   mode = 'invite',
-  embedded,
+  frame,
 }: SetPasswordCardProps) {
   const reset = mode === 'reset'
   const form = useForm<Values>({
@@ -110,21 +110,22 @@ export function SetPasswordCard({
     )
   }
 
+  const title = reset ? 'Reset your password' : invitee?.name ? `Welcome, ${invitee.name}` : 'Create your password'
+  const description = invitee?.email
+    ? `Choose a new password for ${invitee.email}.`
+    : reset
+      ? 'Choose a new password for your account.'
+      : 'Choose a password to finish setting up your account.'
+
+  if (frame) return <>{frame({ title, subtitle: description, children: body })}</>
+
   return (
-    <div className={embedded ? 'mx-auto w-full max-w-md px-3 py-8' : 'flex min-h-screen items-center justify-center bg-secondary p-4'}>
+    <div className="flex min-h-screen items-center justify-center bg-secondary p-4">
       <Card className="w-full max-w-md">
         <CardHeader>
-          {!embedded && <Logo href="/" size="lg" className="mb-2" />}
-          <CardTitle>
-            {reset ? 'Reset your password' : invitee?.name ? `Welcome, ${invitee.name}` : 'Create your password'}
-          </CardTitle>
-          <CardDescription>
-            {invitee?.email
-              ? `Choose a new password for ${invitee.email}.`
-              : reset
-                ? 'Choose a new password for your account.'
-                : 'Choose a password to finish setting up your account.'}
-          </CardDescription>
+          <Logo href="/" size="lg" className="mb-2" />
+          <CardTitle>{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent>{body}</CardContent>
       </Card>

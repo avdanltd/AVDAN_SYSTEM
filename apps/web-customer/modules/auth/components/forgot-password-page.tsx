@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 
 import { ForgotPasswordCard, toast } from '@avdan/ui'
 
+import { AuthCard } from './auth-card'
 import { ROUTES } from '@/config/routes'
 import { authService } from '../services/auth.service'
 
@@ -13,7 +14,11 @@ export function ForgotPasswordPage() {
 
   return (
     <ForgotPasswordCard
-      embedded
+      frame={({ title, subtitle, children }) => (
+        <AuthCard title={title} subtitle={subtitle}>
+          {children}
+        </AuthCard>
+      )}
       requestCode={async (email) => {
         await authService.requestCode(email, 'reset_password')
       }}
