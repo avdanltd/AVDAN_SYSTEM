@@ -66,6 +66,17 @@ class CreateOrderRequest(BaseModel):
     delivery_address: DeliveryAddress
 
 
+class StoreOrderRequest(BaseModel):
+    vendor_id: str
+    items: list[OrderItemRequest] = Field(min_length=1)
+
+
+class CreateOrdersRequest(BaseModel):
+    """One cart that spans several stores: an order per store, delivered to the same address."""
+    stores: list[StoreOrderRequest] = Field(min_length=1, max_length=10)
+    delivery_address: DeliveryAddress
+
+
 class OrderResponse(BaseModel):
     id: str
     customer_id: str

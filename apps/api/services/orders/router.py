@@ -10,6 +10,7 @@ from core.exceptions import ValidationException
 from services.admin.schemas import OrderStatsResponse
 from services.orders.schemas import (
     CreateOrderRequest,
+    CreateOrdersRequest,
     DeliveryQuoteResponse,
     OrderDetailResponse,
     OrderEventResponse,
@@ -170,6 +171,29 @@ async def create_order(
     order = await svc.create_order(current_user.user_id, data)
     vendor_names = await _vendor_names(db, [order])
     return _order_resp(order, vendor_name=vendor_names.get(order.vendor_id))
+
+
+@router.post("/batch", response_model=list[OrderResponse], status_code=201)
+async def create_orders(
+    data: CreateOrdersRequest,
+    current_user: CurrentUser = Depends(require_role("customer")),
+    db: AsyncSession = Depends(get_db),
+) -> list[OrderResponse]:
+    """An order per store for one cart across stores. All or nothing: if any store can't take its
+    order (closed, out of stock, below the minimum) nothing is created."""
+    vendor_ids = [s.vendor_id for s in data.stores]
+    if len(set(vendor_ids)) != len(vendor_ids):
+        raise ValidationException("Each store can appear once")
+    svc = OrderService(db)
+    orders = [
+        await svc.create_order(
+            current_user.user_id,
+            CreateOrderRequest(vendor_id=s.vendor_id, items=s.items, delivery_address=data.delivery_address),
+        )
+        for s in data.stores
+    ]
+    names = await _vendor_names(db, orders)
+    return [_order_resp(o, vendor_name=names.get(o.vendor_id)) for o in orders]
 
 
 @router.get("/delivery-quote", response_model=DeliveryQuoteResponse)

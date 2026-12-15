@@ -1,13 +1,12 @@
 'use client'
 
-import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Eye, Heart, ShoppingCart, Star } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { ConfirmDialog, hasPriceRange } from '@avdan/ui'
+import { hasPriceRange } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useAuthStore } from '@/modules/auth/store/auth.store'
 import { useSignInPrompt } from '@/modules/auth/store/sign-in-prompt.store'
@@ -35,8 +34,7 @@ interface ProductCardProps {
 
 export function ProductCard({ product, large = false }: ProductCardProps) {
   const router = useRouter()
-  const { addItem, clearCart, vendorId } = useCartStore()
-  const [confirmOpen, setConfirmOpen] = useState(false)
+  const { addItem } = useCartStore()
   const isSignedIn = useAuthStore((st) => st.isAuthenticated)
   const saved = useWishlistStore((st) => st.ids.includes(product.id))
   const toggleSaved = useWishlistStore((st) => st.toggle)
@@ -50,6 +48,7 @@ export function ProductCard({ product, large = false }: ProductCardProps) {
       product_id: product.id,
       vendor_id: product.vendor_id,
       vendorName: product.vendor_name,
+      vendorSlug: product.vendor_slug,
       name: product.name,
       price_kobo: product.price_kobo,
       quantity: 1,
@@ -67,10 +66,6 @@ export function ProductCard({ product, large = false }: ProductCardProps) {
     // Footwear needs a size, which is picked on the product page.
     if (product.sizes?.length || product.colors?.length) {
       router.push(productHref)
-      return
-    }
-    if (vendorId && vendorId !== product.vendor_id) {
-      setConfirmOpen(true)
       return
     }
     doAddToCart()
@@ -171,17 +166,6 @@ export function ProductCard({ product, large = false }: ProductCardProps) {
         </div>
       </article>
 
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="Replace cart?"
-        description="Your cart has items from a different vendor. Adding this item will clear your current cart. Continue?"
-        confirmLabel="Clear & add"
-        onConfirm={() => {
-          clearCart()
-          doAddToCart()
-        }}
-      />
     </>
   )
 }

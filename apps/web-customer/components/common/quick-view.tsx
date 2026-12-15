@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Heart, ShoppingCart, Star } from 'lucide-react'
 import { toast } from 'sonner'
-import { ConfirmDialog, Dialog, DialogContent, DialogDescription, DialogTitle, hasPriceRange } from '@avdan/ui'
+import { Dialog, DialogContent, DialogDescription, DialogTitle, hasPriceRange } from '@avdan/ui'
 
 import { ROUTES } from '@/config/routes'
 import { useAuthStore } from '@/modules/auth/store/auth.store'
@@ -26,13 +26,12 @@ const naira = (kobo: number) =>
 export function QuickView() {
   const router = useRouter()
   const { product, close } = useQuickView()
-  const { addItem, clearCart, vendorId } = useCartStore()
+  const { addItem } = useCartStore()
   const isSignedIn = useAuthStore((s) => s.isAuthenticated)
   const openPrompt = useSignInPrompt((s) => s.open)
   const saved = useWishlistStore((s) => (product ? s.ids.includes(product.id) : false))
   const toggleSaved = useWishlistStore((s) => s.toggle)
   const [size, setSize] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState(false)
 
   useEffect(() => setSize(null), [product?.id])
 
@@ -58,6 +57,7 @@ export function QuickView() {
       product_id: product.id,
       vendor_id: product.vendor_id,
       vendorName: product.vendor_name,
+      vendorSlug: product.vendor_slug,
       name: product.name,
       price_kobo: unit,
       quantity: 1,
@@ -74,8 +74,7 @@ export function QuickView() {
 
   function onAdd() {
     if (!product) return
-    if (vendorId && vendorId !== product.vendor_id) setConfirm(true)
-    else add()
+    add()
   }
 
   function onHeart() {
@@ -195,17 +194,6 @@ export function QuickView() {
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title="Replace cart?"
-        description="Your cart has items from a different vendor. Adding this item will clear your current cart. Continue?"
-        confirmLabel="Clear & add"
-        onConfirm={() => {
-          clearCart()
-          add()
-        }}
-      />
     </>
   )
 }

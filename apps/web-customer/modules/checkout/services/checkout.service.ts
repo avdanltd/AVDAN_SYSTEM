@@ -17,8 +17,15 @@ export interface CreateOrderPayload {
   }
 }
 
+export interface CreateOrdersPayload {
+  stores: { vendor_id: string; items: CreateOrderPayload['items'] }[]
+  delivery_address: CreateOrderPayload['delivery_address']
+}
+
 export interface OrderCreated {
   id: string
+  vendor_id: string
+  vendor_name?: string | null
   total_kobo: number
   delivery_fee_kobo: number
   status: string
@@ -32,6 +39,8 @@ export interface PaymentInitiated {
 export interface PaymentVerified {
   paid: boolean
   order_id: string
+  /** Every order the payment covered; several when the cart spanned stores. */
+  order_ids?: string[]
   status: string
 }
 
@@ -46,6 +55,11 @@ export const checkoutService = {
     }),
   createOrder: (payload: CreateOrderPayload) =>
     apiClient.post<OrderCreated>('/orders', payload),
+  /** One order per store, all or nothing. */
+  createOrders: (payload: CreateOrdersPayload) => apiClient.post<OrderCreated[]>('/orders/batch', payload),
+  /** One payment for the orders of a multi-store cart. */
+  initiateGroupPayment: (order_ids: string[]) =>
+    apiClient.post<{ payment_url: string; reference: string; order_ids: string[] }>('/payment/initiate-group', { order_ids }),
   initiatePayment: (order_id: string) =>
     apiClient.post<PaymentInitiated>(`/payment/initiate/${order_id}`),
   verifyPayment: (reference: string) =>

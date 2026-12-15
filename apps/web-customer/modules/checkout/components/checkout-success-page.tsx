@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, Card, CardContent, EmptyState, OrderStatusBadge, Separator, Skeleton } from '@avdan/ui'
 import { CheckCircle2, Package, ShoppingBag, Truck, XCircle } from 'lucide-react'
-import { useInitiatePayment, useVerifyPayment } from '../hooks/use-checkout'
+import { useInitiateGroupPayment, useInitiatePayment, useVerifyPayment } from '../hooks/use-checkout'
 import { useOrder } from '@/modules/orders/hooks/use-order'
 import { ROUTES } from '@/config/routes'
 
@@ -28,15 +28,19 @@ export function CheckoutSuccessPage() {
   }, [reference, verifyPayment])
 
   const { data: order, isLoading: isLoadingOrder } = useOrder(verified?.order_id ?? '')
-  const { mutate: retryPayment, isPending: isRetrying } = useInitiatePayment()
+  const { mutate: retryPayment, isPending: isRetryingOne } = useInitiatePayment()
+  const { mutate: retryGroup, isPending: isRetryingGroup } = useInitiateGroupPayment()
+  const isRetrying = isRetryingOne || isRetryingGroup
+  const orderIds = verified?.order_ids && verified.order_ids.length > 1 ? verified.order_ids : null
 
   function handleRetry() {
     if (!verified?.order_id) return
-    retryPayment(verified.order_id, {
-      onSuccess: (payment) => {
-        window.location.href = payment.payment_url
-      },
-    })
+    const go = (p: { payment_url: string }) => {
+      window.location.href = p.payment_url
+    }
+    // A cart that spanned stores is paid for together again, not order by order.
+    if (orderIds) retryGroup(orderIds, { onSuccess: go })
+    else retryPayment(verified.order_id, { onSuccess: go })
   }
 
   // No reference in the URL at all — someone navigated here directly rather than via a Paystack
@@ -104,6 +108,8 @@ export function CheckoutSuccessPage() {
       </div>
     )
   }
+
+  if (orderIds && verified.paid) return <MultiOrderConfirmed orderIds={orderIds} />
 
   // Paid — verified. Waiting on the order's own details to render the receipt.
   if (isLoadingOrder || !order) {
@@ -177,5 +183,65 @@ export function CheckoutSuccessPage() {
         </Button>
       </div>
     </div>
+  )
+}
+
+/** One payment, several stores: a confirmation with a short receipt line per store order. */
+function MultiOrderConfirmed({ orderIds }: { orderIds: string[] }) {
+  return (
+    <div className="mx-auto max-w-md space-y-6 py-10 text-center">
+      <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
+        <div className="avdan-animate-celebrate-ring absolute inset-0 rounded-full bg-success/25" />
+        <div className="avdan-animate-celebrate relative flex h-20 w-20 items-center justify-center rounded-full bg-success/10">
+          <CheckCircle2 className="h-10 w-10 text-success" strokeWidth={2.5} />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <h1 className="text-2xl font-bold text-foreground">Orders confirmed!</h1>
+        <p className="mx-auto max-w-sm text-muted-foreground">
+          Payment received. Each of the {orderIds.length} stores has been notified and will prepare and deliver its own order.
+        </p>
+      </div>
+      <div className="space-y-3 text-left">
+        {orderIds.map((id) => (
+          <StoreOrderRow key={id} id={id} />
+        ))}
+      </div>
+      <div className="flex flex-col justify-center gap-3 sm:flex-row">
+        <Button size="lg" asChild>
+          <Link href={ROUTES.orders}>
+            <Truck className="mr-1.5 h-4 w-4" />
+            View my orders
+          </Link>
+        </Button>
+        <Button variant="outline" size="lg" asChild>
+          <Link href={ROUTES.products}>
+            <ShoppingBag className="mr-1.5 h-4 w-4" />
+            Continue Shopping
+          </Link>
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function StoreOrderRow({ id }: { id: string }) {
+  const { data: order } = useOrder(id)
+  if (!order) return <Skeleton className="h-20 w-full rounded-xl" />
+  return (
+    <Card>
+      <CardContent className="space-y-1 pt-5">
+        <div className="flex items-center justify-between gap-2">
+          <b>{order.vendor_name ?? 'Store'}</b>
+          <OrderStatusBadge status={order.status} />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {order.items?.length ?? 0} {(order.items?.length ?? 0) === 1 ? 'item' : 'items'} · {formatPrice(order.total_kobo + order.delivery_fee_kobo)} · #{order.id.slice(0, 8).toUpperCase()}
+        </p>
+        <Link href={ROUTES.orderTrack(order.id)} className="inline-flex min-h-11 items-center font-bold text-info hover:underline">
+          Track this order
+        </Link>
+      </CardContent>
+    </Card>
   )
 }

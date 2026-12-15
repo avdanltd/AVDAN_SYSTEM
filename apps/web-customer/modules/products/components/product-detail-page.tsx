@@ -7,7 +7,7 @@ import { Heart, Minus, Plus, ShoppingCart, Store, Truck } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatVendorLocation } from '@avdan/types'
 
-import { Button, ConfirmDialog, EmptyState, OptionChoice, Skeleton, StarRating, hasPriceRange, missingChoice, unitsLeft } from '@avdan/ui'
+import { Button, EmptyState, OptionChoice, Skeleton, StarRating, hasPriceRange, missingChoice, unitsLeft } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { Crumbs } from '@/components/common/page-head'
 import { useAuthStore } from '@/modules/auth/store/auth.store'
@@ -24,13 +24,12 @@ function formatPrice(kobo: number): string {
 
 export function ProductDetailPage({ productId }: { productId: string }) {
   const { data: product, isLoading, error } = useProduct(productId)
-  const { addItem, clearCart, vendorId } = useCartStore()
+  const { addItem } = useCartStore()
   const isSignedIn = useAuthStore((s) => s.isAuthenticated)
   const openPrompt = useSignInPrompt((s) => s.open)
   const saved = useWishlistStore((s) => s.ids.includes(productId))
   const toggleSaved = useWishlistStore((s) => s.toggle)
   const [quantity, setQuantity] = useState(1)
-  const [confirmOpen, setConfirmOpen] = useState(false)
   const [activeImage, setActiveImage] = useState(0)
   const [pickedSize, setPickedSize] = useState<string | null>(null)
   const [sizeMissing, setSizeMissing] = useState(false)
@@ -59,6 +58,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       product_id: product.id,
       vendor_id: product.vendor_id,
       vendorName: product.vendor_name,
+      vendorSlug: product.vendor_slug,
       name: product.name,
       price_kobo: unitPrice,
       quantity: wanted,
@@ -78,10 +78,6 @@ export function ProductDetailPage({ productId }: { productId: string }) {
     if (missing) {
       setSizeMissing(true)
       toast.error(missing)
-      return
-    }
-    if (vendorId && vendorId !== product.vendor_id) {
-      setConfirmOpen(true)
       return
     }
     doAddToCart()
@@ -308,17 +304,6 @@ export function ProductDetailPage({ productId }: { productId: string }) {
         )}
       </div>
 
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="Replace cart?"
-        description="Your cart has items from a different store. Adding this item will clear your current cart. Continue?"
-        confirmLabel="Clear & add"
-        onConfirm={() => {
-          clearCart()
-          doAddToCart()
-        }}
-      />
     </>
   )
 }
