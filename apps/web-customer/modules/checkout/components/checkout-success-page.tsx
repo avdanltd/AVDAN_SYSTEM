@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, Card, CardContent, EmptyState, OrderStatusBadge, Separator, Skeleton } from '@avdan/ui'
@@ -19,12 +19,10 @@ export function CheckoutSuccessPage() {
   const reference = searchParams.get('reference') ?? searchParams.get('trxref')
 
   const { mutate: verifyPayment, data: verified, isPending: isVerifying, isError: verifyFailed } = useVerifyPayment()
-  const verifyStarted = useRef(false)
-
+  // Verifying is idempotent on the server, so running it again (React dev mode mounts twice) is safe.
+  // A guard that skipped the second run left the page waiting on a result nothing was subscribed to.
   useEffect(() => {
-    if (!reference || verifyStarted.current) return
-    verifyStarted.current = true
-    verifyPayment(reference)
+    if (reference) verifyPayment(reference)
   }, [reference, verifyPayment])
 
   const { data: order, isLoading: isLoadingOrder } = useOrder(verified?.order_id ?? '')
