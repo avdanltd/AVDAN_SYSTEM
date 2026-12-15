@@ -105,6 +105,12 @@ export function LoginForm() {
         size="lg"
       />
       <LegalFooter />
+
+      <Pressable onPress={() => router.replace('/register')} hitSlop={8} style={styles.switch}>
+        <Text style={[styles.switchText, { color: colors.mutedForeground }]}>
+          New to AVDAN? <Text style={{ color: colors.primary, fontFamily: fonts.sansSemiBold }}>Create an account</Text>
+        </Text>
+      </Pressable>
     </View>
   )
 }
@@ -112,6 +118,8 @@ export function LoginForm() {
 const styles = StyleSheet.create({
   form: { gap: spacing.lg },
   forgot: { alignSelf: 'flex-end' },
+  switch: { alignSelf: 'center', paddingVertical: spacing.sm },
+  switchText: { fontSize: 13.5, fontFamily: fonts.sans },
   forgotText: { fontSize: 13.5, fontFamily: fonts.sansSemiBold },
   field: { gap: spacing.sm },
   label: { fontSize: 13, fontFamily: fonts.sansSemiBold, letterSpacing: 0.2 },

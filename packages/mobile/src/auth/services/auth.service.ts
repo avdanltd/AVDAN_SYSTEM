@@ -11,6 +11,13 @@ export interface LoginResponse {
   refresh_token?: string | null
 }
 
+export interface RegisterCustomerPayload {
+  name: string
+  email: string
+  phone: string
+  password: string
+}
+
 export interface User {
   id: string
   name: string | null
@@ -22,6 +29,16 @@ export interface User {
 
 export const authService = {
   login: (payload: LoginPayload) => apiClient.post<LoginResponse>('/auth/login', payload),
+
+  /** Creates a customer account; the API emails a 6-digit code that `verifyOtp` confirms. */
+  registerCustomer: (payload: RegisterCustomerPayload) =>
+    apiClient.post<{ user_id: string; message: string }>('/auth/register/customer', payload),
+
+  verifyOtp: (payload: { user_id: string; otp: string }) =>
+    apiClient.post<{ message: string }>('/auth/verify-otp', payload),
+
+  resendOtp: (userId: string) =>
+    apiClient.post<{ message: string }>('/auth/resend-otp', { user_id: userId, otp: '' }),
 
   logout: () => apiClient.post<{ message: string }>('/auth/logout', {}),
 
