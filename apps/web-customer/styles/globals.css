@@ -2,6 +2,7 @@
 @source "../../../packages/ui/src/**/*.{ts,tsx}";
 @import "../../../packages/ui/src/tokens/tokens.css";
 @import "./redesign-tokens.css";
+@import "./home-design.css";
 
 * {
   box-sizing: border-box;
