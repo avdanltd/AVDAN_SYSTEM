@@ -1,9 +1,8 @@
-import { Linking, StyleSheet, Text } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
 
 import { fonts } from '../theme/tokens'
 import { useTheme } from '../theme/context'
-
-const SITE = 'https://avdanstore.com'
+import { openLegal } from './legal-modal'
 
 /** "By signing in you agree to our Terms and Privacy Policy": under the sign-in button of every app. */
 export function LegalFooter() {
@@ -12,11 +11,11 @@ export function LegalFooter() {
   return (
     <Text style={[styles.text, { color: colors.subtleForeground }]}>
       By signing in you agree to our{' '}
-      <Text style={link} onPress={() => void Linking.openURL(`${SITE}/terms`)} accessibilityRole="link">
+      <Text style={link} onPress={() => openLegal('terms')} accessibilityRole="link">
         Terms
       </Text>{' '}
       and{' '}
-      <Text style={link} onPress={() => void Linking.openURL(`${SITE}/privacy`)} accessibilityRole="link">
+      <Text style={link} onPress={() => openLegal('privacy')} accessibilityRole="link">
         Privacy Policy
       </Text>
       .

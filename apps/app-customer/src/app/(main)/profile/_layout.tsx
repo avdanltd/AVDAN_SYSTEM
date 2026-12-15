@@ -1,23 +1,8 @@
 import { Stack } from 'expo-router'
-import { fonts, useTheme } from '@avdan/mobile'
+import { useDesign } from '@avdan/mobile'
 
+/** Every profile screen draws its own design toolbar, so the native header stays off. */
 export default function ProfileLayout() {
-  const { colors } = useTheme()
-  return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.foreground,
-        headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: colors.background },
-      }}
-    >
-      <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="edit" options={{ title: 'Edit Profile' }} />
-      <Stack.Screen name="password" options={{ title: 'Change Password' }} />
-      <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
-      <Stack.Screen name="appearance" options={{ title: 'Appearance' }} />
-    </Stack>
-  )
+  const { t } = useDesign()
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }} />
 }

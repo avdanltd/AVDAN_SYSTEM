@@ -23,8 +23,9 @@ interface NotificationsResponse {
 const KEY = ['notifications']
 
 /** How many notifications the signed-in person has not read yet (for a badge on a menu row). */
-export function useUnreadNotifications() {
+export function useUnreadNotifications(options: { enabled?: boolean } = {}) {
   return useQuery({
+    enabled: options.enabled ?? true,
     queryKey: [...KEY, 'unread'],
     queryFn: () => apiClient.get<NotificationsResponse>('/notifications', { page: '1', page_size: '1' }),
     select: (r) => r.unread_count,

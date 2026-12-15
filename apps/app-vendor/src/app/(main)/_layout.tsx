@@ -27,6 +27,7 @@ export default function MainLayout() {
       <NewOrderAlert />
       <RejectedProductAlert />
       <Tabs
+        backBehavior="history"
         screenOptions={{
           headerShown: false,
           tabBarActiveTintColor: colors.primary,

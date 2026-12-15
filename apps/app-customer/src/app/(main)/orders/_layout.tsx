@@ -1,20 +1,8 @@
 import { Stack } from 'expo-router'
-import { fonts, useTheme } from '@avdan/mobile'
+import { useDesign } from '@avdan/mobile'
 
+/** Every order screen draws its own design toolbar, so the native header stays off. */
 export default function OrdersLayout() {
-  const { colors } = useTheme()
-  return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.foreground,
-        headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: colors.background },
-      }}
-    >
-      <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="[id]/index" options={{ title: 'Order Detail' }} />
-    </Stack>
-  )
+  const { t } = useDesign()
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }} />
 }

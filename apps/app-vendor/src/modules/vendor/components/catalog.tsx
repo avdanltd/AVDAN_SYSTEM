@@ -253,7 +253,7 @@ export function Catalog() {
           contentContainerStyle={products.length ? styles.list : styles.listEmpty}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={colors.primary} />
+            <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.primary} />
           }
           renderItem={({ item }) => (
             <ProductRow product={item} onPress={() => router.push(`/catalog/${item.id}`)} />

@@ -19,6 +19,7 @@ export default function MainLayout() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
     <NewPickupAlert />
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,

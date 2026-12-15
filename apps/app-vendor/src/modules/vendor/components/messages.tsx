@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Button, Skeleton, fonts, formatDateTime, radius, spacing, toast, useTheme } from '@avdan/mobile'
 
@@ -10,7 +10,7 @@ export function Messages() {
   const { data, isLoading } = useMessages()
   const { mutate: send, isPending } = useSendMessage()
   const [draft, setDraft] = useState('')
-  const scroller = useRef<ScrollView>(null)
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null)
   const messages = data ?? []
 
   useEffect(() => {
