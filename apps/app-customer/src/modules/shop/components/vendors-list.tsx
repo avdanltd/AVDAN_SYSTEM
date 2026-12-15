@@ -66,7 +66,7 @@ export function VendorsList() {
         return (
         <Pressable
           key={v.id}
-          onPress={() => router.push((isBrand ? `/businesses/${v.business_slug}` : `/vendors/${v.slug}`) as Href)}
+          onPress={() => router.push((isBrand ? `/businesses/${v.business_slug}` : `/store/${v.slug}`) as Href)}
           style={({ pressed }) => pressed && styles.pressed}
         >
           <Card style={styles.row}>

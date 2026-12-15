@@ -166,7 +166,7 @@ export function ProductDetail({ productId }: { productId: string }) {
 
           {/* Seller */}
           <Pressable
-            onPress={() => router.push(`/vendors/${product.vendor_slug}`)}
+            onPress={() => router.push(`/store/${product.vendor_slug}`)}
             style={({ pressed }) => [
               styles.vendorRow,
               { backgroundColor: colors.card, borderColor: colors.border },

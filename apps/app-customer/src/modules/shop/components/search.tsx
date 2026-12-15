@@ -82,7 +82,7 @@ export function Search() {
                 {vendors.map((v) => (
                   <Pressable
                     key={v.id}
-                    onPress={() => router.push(`/vendors/${v.slug}`)}
+                    onPress={() => router.push(`/store/${v.slug}`)}
                     style={({ pressed }) => [
                       styles.vendorRow,
                       { backgroundColor: colors.card, borderColor: colors.border },
