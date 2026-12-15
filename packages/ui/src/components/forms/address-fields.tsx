@@ -63,7 +63,11 @@ export function AddressFields({ value, onChange, disabled, idPrefix = 'addr' }: 
           <Select
             value={value.state}
             disabled={disabled}
-            onValueChange={(state) => set({ state, lga: '' })}
+            // Radix can report an empty value while a saved one is still loading its options.
+            // Treating that as a choice wiped the saved state and local government, so ignore it.
+            onValueChange={(state) => {
+              if (state && state !== value.state) set({ state, lga: '' })
+            }}
           >
             <SelectTrigger id={`${idPrefix}-state`}>
               <SelectValue placeholder="Select state" />
@@ -84,7 +88,9 @@ export function AddressFields({ value, onChange, disabled, idPrefix = 'addr' }: 
             key={value.state}
             value={value.lga}
             disabled={disabled || !value.state}
-            onValueChange={(lga) => set({ lga })}
+            onValueChange={(lga) => {
+              if (lga) set({ lga })
+            }}
           >
             <SelectTrigger id={`${idPrefix}-lga`}>
               <SelectValue placeholder={value.state ? 'Select local government' : 'Select a state first'} />

@@ -30,6 +30,17 @@ from services.auth.schemas import (
 )
 
 _OTP_TTL = 600  # 10 minutes
+_OTP_MAX_WRONG = 5
+_OTP_MAX_SENDS_PER_HOUR = 6
+_GRANT_TTL = 600
+
+# What each emailed code is for, and which accounts may use it. One request function and one
+# verify function serve all of them, so a new use of codes is a new row here, not new endpoints.
+OTP_PURPOSES: dict[str, str] = {
+    "verify_email": "pending",  # finish sign-up
+    "login": "active",  # sign in without a password
+    "reset_password": "active",  # prove ownership before choosing a new password
+}
 
 
 class AuthService:
@@ -137,6 +148,96 @@ class AuthService:
 
         return otp
 
+    @staticmethod
+    def _otp_key(purpose: str, user_id: str) -> str:
+        # Sign-up codes keep their original key so codes issued before this change still verify.
+        return f"otp:{user_id}" if purpose == "verify_email" else f"otp:{purpose}:{user_id}"
+
+    @staticmethod
+    def _otp_attempts_key(purpose: str, user_id: str) -> str:
+        return f"otp_attempts:{user_id}" if purpose == "verify_email" else f"otp_attempts:{purpose}:{user_id}"
+
+    async def _user_for_purpose(self, email: str, purpose: str) -> User | None:
+        if purpose not in OTP_PURPOSES:
+            raise ValidationException("Unknown code type.")
+        user = (
+            await self.db.execute(select(User).where(User.email == email.strip()))
+        ).scalar_one_or_none()
+        if not user or not user.email or user.status != OTP_PURPOSES[purpose]:
+            return None
+        return user
+
+    async def request_otp(self, email: str, purpose: str) -> str | None:
+        """Email a 6-digit code for `purpose`. Says nothing either way about whether the address
+        has an account that can use it (returns None and sends nothing), so this can't be used to
+        find out who has one. Each account gets a handful of codes an hour: resending is allowed,
+        mail-bombing someone is not."""
+        user = await self._user_for_purpose(email, purpose)
+        if not user or not user.email:
+            return None
+        sends_key = f"otp_sends:{purpose}:{user.id}"
+        if int(await self.redis.incr(sends_key)) == 1:
+            await self.redis.expire(sends_key, 3600)
+        if int(await self.redis.get(sends_key) or 0) > _OTP_MAX_SENDS_PER_HOUR:
+            return None
+        code = str(secrets.randbelow(900000) + 100000)  # 6-digit, cryptographically secure
+        await self.redis.setex(self._otp_key(purpose, str(user.id)), _OTP_TTL, code)
+        await self.redis.delete(self._otp_attempts_key(purpose, str(user.id)))
+        from workers.tasks.notifications import send_otp_email_task
+        send_otp_email_task.delay(user.email, user.name or "", code, user.role, purpose)
+        return code
+
+    async def verify_otp_code(self, email: str, purpose: str, code: str) -> tuple[User, str | None]:
+        """Check the code a person typed and do what `purpose` means. Returns the user and, for
+        reset_password only, a short-lived grant that the next screen presents with the new
+        password (so choosing the password is a separate step from proving the code)."""
+        invalid = ValidationException("That code is invalid or has expired. Request a new one.")
+        user = await self._user_for_purpose(email, purpose)
+        if not user:
+            raise invalid
+        uid = str(user.id)
+        key, attempts_key = self._otp_key(purpose, uid), self._otp_attempts_key(purpose, uid)
+        stored = await self.redis.get(key)
+        # Five wrong tries burn the code: 6 digits is only a million possibilities, and the
+        # per-IP limit alone lets someone spread guesses across addresses.
+        if stored and int(await self.redis.incr(attempts_key)) > _OTP_MAX_WRONG:
+            await self.redis.delete(key)
+            raise ValidationException("Too many wrong codes. Please request a new one.")
+        stored_text = stored if isinstance(stored, str) else (stored.decode() if stored else "")
+        if not stored_text or not hmac.compare_digest(stored_text, str(code)):
+            raise invalid
+        await self.redis.delete(key)
+        await self.redis.delete(attempts_key)
+
+        if purpose == "verify_email":
+            user.status = "active"
+            return user, None
+        if purpose == "reset_password":
+            grant = secrets.token_urlsafe(32)
+            await self.redis.setex(f"pwreset_grant:{grant}", _GRANT_TTL, uid)
+            return user, grant
+        return user, None  # login: the caller issues the session
+
+    def issue_tokens(self, user: User) -> tuple[str, str, str]:
+        """(access_token, refresh_token, jti) for an account that has just proved who it is."""
+        access_token = create_access_token(str(user.id), user.role)
+        refresh_token, jti = create_refresh_token(str(user.id))
+        return access_token, refresh_token, jti
+
+    async def reset_password_with_grant(self, email: str, grant: str, password: str) -> User:
+        invalid = ValidationException("This reset has expired. Start again to get a new code.")
+        uid = await self.redis.get(f"pwreset_grant:{grant}")
+        if not uid:
+            raise invalid
+        uid = uid if isinstance(uid, str) else uid.decode()
+        user = await self.get_user_by_id(uid)
+        if user.status != "active" or (user.email or "").lower() != email.strip().lower():
+            raise invalid
+        user.password_hash = hash_password(password)
+        await self.redis.delete(f"pwreset_grant:{grant}")
+        await sign_out_everywhere(self.redis, uid)
+        return user
+
     async def login(self, data: LoginRequest) -> tuple[str, str, str]:
         """Returns (access_token, refresh_token, jti)."""
         fail_key = f"login_fail:{data.email.strip().lower()}"
@@ -154,9 +255,7 @@ class AuthService:
         if user.status != "active":
             raise AuthException("Account is not active")
 
-        access_token = create_access_token(str(user.id), user.role)
-        refresh_token, jti = create_refresh_token(str(user.id))
-        return access_token, refresh_token, jti
+        return self.issue_tokens(user)
 
     async def refresh_tokens(self, refresh_token_str: str) -> tuple[str, str]:
         """Validates the refresh token, blacklists it, and issues a new pair."""

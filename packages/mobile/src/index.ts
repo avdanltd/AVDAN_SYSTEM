@@ -44,6 +44,8 @@ export {
 export { AvdanLogo, AvdanMark } from './components/brand-logo'
 export { AuthSplitShell } from './components/auth-split-shell'
 export { ForgotPasswordScreen } from './components/forgot-password'
+export { OtpCodeStep } from './components/otp-code-step'
+export { CodeLoginForm } from './components/code-login-form'
 export { ChangePasswordScreen } from './components/change-password'
 export { ConfirmDialog } from './components/confirm-dialog'
 export { AddressFields } from './components/address-fields'
@@ -93,10 +95,23 @@ export {
 } from './lib/format'
 
 /* ── Auth ─────────────────────────────────────────────────────────────────── */
-export { authService, type LoginPayload, type LoginResponse, type User } from './auth/services/auth.service'
+export {
+  authService,
+  type LoginPayload,
+  type LoginResponse,
+  type OtpPurpose,
+  type OtpVerifyResponse,
+  type RegisterCustomerPayload,
+  type User,
+} from './auth/services/auth.service'
 export { useAuthStore } from './auth/store/auth.store'
-export { useLogin } from './auth/hooks/use-login'
+export { useLogin, useStartSession } from './auth/hooks/use-login'
 export { useLogout } from './auth/hooks/use-logout'
 export { useSession } from './auth/hooks/use-session'
 export { useUpdateProfile } from './auth/hooks/use-update-profile'
-export { loginSchema, type LoginFormValues } from './auth/schemas/auth.schemas'
+export {
+  loginSchema,
+  registerSchema,
+  type LoginFormValues,
+  type RegisterFormValues,
+} from './auth/schemas/auth.schemas'
