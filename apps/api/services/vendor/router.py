@@ -249,6 +249,7 @@ async def get_product(
     product, related = await svc.get_product_by_id(product_id)
     product_data = _public_product_response(product).model_dump()
     product_data["related_products"] = [_public_product_response(p).model_dump() for p in related]
+    product_data["similar_products"] = [_public_product_response(p).model_dump() for p in await svc.similar_products(product)]
     return product_data
 
 

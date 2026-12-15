@@ -169,3 +169,22 @@ def test_deal_filter_returns_only_discounted_products() -> None:
         everything, _ = await svc.list_products(page=1, page_size=50, vendor_id=str(vendor.id))
         assert {p.id for p in everything} == {plain.id, discounted.id}
     run(body)
+
+
+def test_similar_products_come_from_other_stores_same_category_first() -> None:
+    async def body(db):  # type: ignore[no-untyped-def]
+        cats = CategoryService(db)
+        cat = await cats.create(CategoryCreate(name=f"Audio {_u()}"))
+        other = await cats.create(CategoryCreate(name=f"Misc {_u()}"))
+        _va, _ua, (mine,) = await _vendor_with_products(db, category_ids=[cat.id])
+        _va2, _ua2, (same_cat_sibling,) = await _vendor_with_products(db, category_ids=[cat.id])
+        _vb, _ub, (elsewhere,) = await _vendor_with_products(db, category_ids=[other.id])
+        got = await VendorService(db).similar_products(mine, limit=2)
+        ids = [p.id for p in got]
+        assert same_cat_sibling.id in ids and mine.id not in ids
+        # The same category ranks ahead of the top-up from other categories.
+        assert ids[0] == same_cat_sibling.id
+        # Never the product's own store.
+        assert all(p.vendor_id != mine.vendor_id for p in got)
+        _ = elsewhere
+    run(body)

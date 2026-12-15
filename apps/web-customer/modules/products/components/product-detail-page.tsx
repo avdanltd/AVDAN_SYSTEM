@@ -299,6 +299,13 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             <ProductGrid products={product.related_products} loading={false} skeletonCount={5} />
           </section>
         )}
+
+        {product.similar_products && product.similar_products.length > 0 && (
+          <section className="mt-10">
+            <h2 className="mb-4 text-[1.5rem] font-bold tracking-[-0.03em]">You may also like</h2>
+            <ProductGrid products={product.similar_products} loading={false} skeletonCount={5} />
+          </section>
+        )}
       </div>
 
       <ConfirmDialog

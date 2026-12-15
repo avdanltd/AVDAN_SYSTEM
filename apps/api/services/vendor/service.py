@@ -198,6 +198,51 @@ class VendorService:
         related = list(related_result.scalars().all())
         return product, related
 
+    async def similar_products(self, product: Product, limit: int = 5) -> list[Product]:
+        """"You may also like": other stores' products in the same category (or its parent and
+        sibling categories), best-rated first. When that is short it is topped up with other stores'
+        best-stocked products, so the row is never empty on a marketplace with products."""
+        from services.categories.models import Category
+
+        def base():
+            return (
+                select(Product)
+                .join(Vendor, Product.vendor_id == Vendor.id)
+                .where(
+                    Product.vendor_id != product.vendor_id,
+                    Product.id != product.id,
+                    Product.available.is_(True),
+                    Product.stock_qty > 0,
+                    Product.approval_status == "APPROVED",
+                    Vendor.status == "active",
+                )
+                .options(selectinload(Product.vendor), selectinload(Product.category))
+            )
+
+        picked: list[Product] = []
+        if product.category_id:
+            cat = (await self.db.execute(select(Category).where(Category.id == product.category_id))).scalar_one_or_none()
+            family = {product.category_id}
+            if cat and cat.parent_id:
+                family.add(cat.parent_id)
+                family |= set((await self.db.execute(select(Category.id).where(Category.parent_id == cat.parent_id))).scalars().all())
+            elif cat:
+                family |= set((await self.db.execute(select(Category.id).where(Category.parent_id == cat.id))).scalars().all())
+            picked = list((await self.db.execute(
+                base().where(Product.category_id.in_(family))
+                .order_by((Product.category_id == product.category_id).desc(), Vendor.rating.desc(), Product.stock_qty.desc())
+                .limit(limit)
+            )).scalars().all())
+        if len(picked) < limit:
+            seen = {p.id for p in picked}
+            more = (await self.db.execute(
+                base().where(Product.id.notin_(seen) if seen else True)
+                .order_by(Product.stock_qty.desc(), Product.created_at.desc())
+                .limit(limit - len(picked))
+            )).scalars().all()
+            picked.extend(more)
+        return picked
+
     async def attention_counts(self, user_id: str) -> dict:
         """What is waiting on this vendor: paid orders to accept or reject, products the admin
         rejected (which they need to fix), and unread messages from AVDAN. Drives the menu badges."""

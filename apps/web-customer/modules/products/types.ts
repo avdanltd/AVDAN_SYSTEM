@@ -36,6 +36,8 @@ export interface ProductListing {
 
 export interface ProductDetail extends ProductListing {
   related_products: ProductListing[]
+  /** Other stores' products in the same category (topped up), for "You may also like". */
+  similar_products?: ProductListing[]
 }
 
 export interface ProductsParams {
