@@ -36,8 +36,15 @@ function formatDate(iso: string): string {
   })
 }
 
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })
+/** "15 Dec" over "14:43": a delivery can span days, so the date always shows. */
+function formatStepTime(iso: string): React.ReactNode {
+  const d = new Date(iso)
+  return (
+    <>
+      <span className="block">{d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })}</span>
+      <span className="block">{d.toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+    </>
+  )
 }
 
 const REFUNDED = new Set(['REFUND_INITIATED'])
@@ -150,21 +157,31 @@ export function OrderDetailPage({ id }: { id: string }) {
             <p className={halted ? 'font-bold text-destructive' : 'text-muted-foreground'}>{halted ?? message}</p>
 
             {!halted && current >= 0 && (
-              <ol className="grid grid-cols-4 gap-2" aria-label="Progress">
-                {steps.map((step, i) => (
-                  <li key={step.label} className="flex flex-col items-center gap-1.5 text-center">
-                    <span
-                      className={cn(
-                        'grid h-9 w-9 place-items-center rounded-full border-2 text-[0.85rem] font-bold',
-                        step.done ? 'border-info bg-info text-white' : 'border-border text-muted-foreground',
+              <ol className="grid grid-cols-4" aria-label="Progress">
+                {steps.map((step, i) => {
+                  const next = steps[i + 1]
+                  return (
+                    <li key={step.label} className="relative flex flex-col items-center gap-2 text-center">
+                      {next && (
+                        <span aria-hidden className="absolute left-1/2 top-[19px] -z-0 h-1 w-full bg-border">
+                          <span className="block h-full bg-info" style={{ width: next.done ? '100%' : step.done ? '40%' : '0%' }} />
+                        </span>
                       )}
-                    >
-                      {step.done ? <Check className="h-[18px] w-[18px]" aria-hidden /> : i + 1}
-                    </span>
-                    <b className={cn('text-[0.82rem] leading-tight', !step.done && 'text-muted-foreground')}>{step.label}</b>
-                    <small className="min-h-4 text-[0.75rem] text-muted-foreground">{step.at ? formatTime(step.at) : ''}</small>
-                  </li>
-                ))}
+                      <span
+                        className={cn(
+                          'relative z-10 grid h-10 w-10 place-items-center rounded-full border-2 text-[0.95rem] font-bold',
+                          step.done ? 'border-info bg-info text-white' : 'border-border bg-secondary text-muted-foreground',
+                        )}
+                      >
+                        {step.done ? <Check className="h-5 w-5" aria-hidden /> : i + 1}
+                      </span>
+                      <b className={cn('px-1 text-[0.9rem] leading-tight max-sm:text-[0.78rem]', !step.done && 'text-muted-foreground')}>{step.label}</b>
+                      <small className="min-h-8 text-[0.8rem] leading-tight text-muted-foreground max-sm:text-[0.72rem]">
+                        {step.at ? formatStepTime(step.at) : ''}
+                      </small>
+                    </li>
+                  )
+                })}
               </ol>
             )}
 
