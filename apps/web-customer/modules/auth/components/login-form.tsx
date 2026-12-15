@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import Link from 'next/link'
@@ -7,6 +8,7 @@ import Link from 'next/link'
 import {
   AuthSplitShell,
   Button,
+  CodeSignIn,
   Form,
   FormField,
   FormItem,
@@ -17,13 +19,16 @@ import {
   PasswordInput,
   Logo,
 } from '@avdan/ui'
+import { authService } from '../services/auth.service'
 import { ROUTES } from '@/config/routes'
 
 import { loginSchema, type LoginInput } from '../schemas/auth.schemas'
-import { useLogin } from '../hooks/use-login'
+import { useCodeLogin, useLogin } from '../hooks/use-login'
 
 export function LoginForm() {
   const { mutate: login, isPending } = useLogin()
+  const { mutateAsync: verifyLoginCode } = useCodeLogin()
+  const [withCode, setWithCode] = useState(false)
 
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -45,7 +50,19 @@ export function LoginForm() {
       <h1 className="font-display text-2xl font-bold text-foreground">Welcome back</h1>
       <p className="mt-1 text-sm text-muted-foreground">Sign in to continue to your account</p>
 
-      <Form {...form}>
+      {withCode ? (
+        <CodeSignIn
+          requestCode={async (email) => {
+            await authService.requestCode(email, 'login')
+          }}
+          verifyCode={async (email, code) => {
+            await verifyLoginCode({ email, code })
+          }}
+          onUsePassword={() => setWithCode(false)}
+        />
+      ) : (
+        <>
+          <Form {...form}>
         <form onSubmit={form.handleSubmit((data) => login(data))} className="mt-6 space-y-4">
           <FormField
             control={form.control}
@@ -89,6 +106,15 @@ export function LoginForm() {
           </p>
         </form>
       </Form>
+          <button
+            type="button"
+            onClick={() => setWithCode(true)}
+            className="mt-4 block w-full text-center text-sm font-medium text-primary hover:underline"
+          >
+            Sign in with an email code instead
+          </button>
+        </>
+      )}
     </AuthSplitShell>
   )
 }

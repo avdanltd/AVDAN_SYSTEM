@@ -50,14 +50,17 @@ _TRIGGERS: dict[tuple[str | None, str], list[dict]] = {
 
 
 @celery_app.task(name="workers.tasks.notifications.send_otp_email_task")
-def send_otp_email_task(email: str, name: str, otp: str, role: str = "customer") -> None:
+def send_otp_email_task(
+    email: str, name: str, otp: str, role: str = "customer", purpose: str = "verify_email"
+) -> None:
     from services.notification.emails import (
+        OTP_EMAIL_COPY,
         build_otp_email,
         contact_email_for,
         send_email_via_resend,
     )
-    subject = "Verify your AVDAN Account"
-    html = build_otp_email(name, otp, role)
+    subject = OTP_EMAIL_COPY.get(purpose, OTP_EMAIL_COPY["verify_email"])[0]
+    html = build_otp_email(name, otp, role, purpose)
     send_email_via_resend(email, subject, html, reply_to=contact_email_for(role))
 
 

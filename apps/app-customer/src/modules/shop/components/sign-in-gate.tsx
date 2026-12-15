@@ -33,7 +33,12 @@ export function SignInGate({ action, children }: SignInGateProps) {
         icon={<LogIn size={22} color={colors.mutedForeground} />}
         title="Sign in required"
         description={`Sign in to ${action}.`}
-        action={<Button label="Sign In" onPress={() => router.push('/login')} />}
+        action={
+          <View style={{ gap: 10, alignItems: 'stretch' }}>
+            <Button label="Sign In" onPress={() => router.push('/login')} />
+            <Button label="Create account" variant="outline" onPress={() => router.push('/register')} />
+          </View>
+        }
       />
     </View>
   )

@@ -259,3 +259,47 @@ class TestProfile:
         _login(client, creds2["email"], creds2["password"])
         resp = client.patch("/auth/me", json={"phone": creds1["phone"]})
         assert resp.status_code == 409
+
+
+class TestEmailCodes:
+    """The one request/verify pair behind sign-up, code sign-in and password reset."""
+
+    def test_sign_in_with_a_code_gives_mobile_tokens(self, client: TestClient) -> None:
+        acct = _register_and_activate(client)
+        req = client.post("/auth/otp/request", json={"email": acct["email"], "purpose": "login"})
+        assert req.status_code == 200, req.text
+        code = req.json()["otp_dev"]
+
+        bad = client.post("/auth/otp/verify", json={"email": acct["email"], "purpose": "login", "code": "000000"})
+        assert bad.status_code in (400, 422)
+
+        ok = client.post(
+            "/auth/otp/verify",
+            json={"email": acct["email"], "purpose": "login", "code": code},
+            headers={"X-Client-Platform": "mobile"},
+        )
+        assert ok.status_code == 200, ok.text
+        body = ok.json()
+        assert body["access_token"] and body["refresh_token"]
+
+    def test_reset_password_is_code_then_password(self, client: TestClient) -> None:
+        acct = _register_and_activate(client)
+        code = client.post(
+            "/auth/otp/request", json={"email": acct["email"], "purpose": "reset_password"}
+        ).json()["otp_dev"]
+        verified = client.post(
+            "/auth/otp/verify", json={"email": acct["email"], "purpose": "reset_password", "code": code}
+        )
+        assert verified.status_code == 200, verified.text
+        grant = verified.json()["grant"]
+
+        done = client.post(
+            "/auth/password/reset", json={"email": acct["email"], "grant": grant, "password": "N3w!Passw0rd"}
+        )
+        assert done.status_code == 200, done.text
+        _login(client, acct["email"], "N3w!Passw0rd")
+
+    def test_unknown_email_gets_the_same_answer(self, client: TestClient) -> None:
+        resp = client.post("/auth/otp/request", json={"email": _unique_email(), "purpose": "login"})
+        assert resp.status_code == 200
+        assert "otp_dev" not in resp.json()

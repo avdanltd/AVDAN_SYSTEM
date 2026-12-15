@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Eye, EyeOff, Lock, Mail } from 'lucide-react-native'
-import { Button, fonts, loginSchema, radius, spacing, useLogin, useTheme, LegalFooter } from '@avdan/mobile'
+import { Button, CodeLoginForm, fonts, loginSchema, radius, spacing, useLogin, useTheme, LegalFooter } from '@avdan/mobile'
 
 export function LoginForm() {
   const { mutate: login, isPending } = useLogin()
@@ -13,6 +13,7 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false)
   const [focused, setFocused] = useState<'email' | 'password' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [withCode, setWithCode] = useState(false)
 
   const handleSubmit = () => {
     const result = loginSchema.safeParse({ email: email.trim(), password })
@@ -32,6 +33,8 @@ export function LoginForm() {
       borderWidth: focused === name ? 1.6 : 1,
     },
   ]
+
+  if (withCode) return <CodeLoginForm onUsePassword={() => setWithCode(false)} />
 
   return (
     <View style={styles.form}>
@@ -104,6 +107,9 @@ export function LoginForm() {
         loading={isPending}
         size="lg"
       />
+      <Pressable onPress={() => setWithCode(true)} hitSlop={8} style={styles.switch}>
+        <Text style={[styles.switchText, { color: colors.primary }]}>Sign in with an email code instead</Text>
+      </Pressable>
       <LegalFooter />
     </View>
   )
@@ -112,6 +118,8 @@ export function LoginForm() {
 const styles = StyleSheet.create({
   form: { gap: spacing.lg },
   forgot: { alignSelf: 'flex-end' },
+  switch: { alignSelf: 'center', paddingVertical: spacing.sm },
+  switchText: { fontSize: 13.5, fontFamily: fonts.sansSemiBold },
   forgotText: { fontSize: 13.5, fontFamily: fonts.sansSemiBold },
   field: { gap: spacing.sm },
   label: { fontSize: 13, fontFamily: fonts.sansSemiBold, letterSpacing: 0.2 },

@@ -30,6 +30,21 @@ class VerifyOtpRequest(BaseModel):
     otp: str
 
 
+class OtpRequest(BaseModel):
+    email: EmailStr
+    purpose: Literal["verify_email", "login", "reset_password"]
+
+
+class OtpVerifyRequest(OtpRequest):
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    grant: str
+    password: str = Field(min_length=8, max_length=128)
+
+
 class UpdateProfileRequest(BaseModel):
     name: str | None = None
     phone: str | None = None

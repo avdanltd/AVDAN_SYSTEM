@@ -12,25 +12,44 @@ function postLoginPath(): string {
   return from && from.startsWith('/') && !from.startsWith('//') ? from : '/'
 }
 
-export function useLogin() {
+/** What happens once the API has said yes, by password or by emailed code. */
+function useFinishLogin() {
   const queryClient = useQueryClient()
   const setUser = useAuthStore((s) => s.setUser)
   const router = useRouter()
 
+  return async () => {
+    const go = () => router.push(postLoginPath())
+    try {
+      const user = await authService.getMe()
+      setUser(user)
+      await queryClient.invalidateQueries()
+      go()
+    } catch {
+      go()
+    }
+  }
+}
+
+export function useLogin() {
+  const finish = useFinishLogin()
+
   return useMutation({
     mutationFn: (payload: LoginPayload) => authService.login(payload),
-    onSuccess: async () => {
-      try {
-        const user = await authService.getMe()
-        setUser(user)
-        await queryClient.invalidateQueries()
-        router.push(postLoginPath())
-      } catch {
-        router.push(postLoginPath())
-      }
-    },
+    onSuccess: finish,
     onError: (error: Error) => {
       toast.error(error.message)
     },
+  })
+}
+
+/** Sign in with a code emailed to the account: verifying the code starts the session. */
+export function useCodeLogin() {
+  const finish = useFinishLogin()
+
+  return useMutation({
+    mutationFn: (payload: { email: string; code: string }) =>
+      authService.verifyCode({ ...payload, purpose: 'login' }),
+    onSuccess: finish,
   })
 }

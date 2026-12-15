@@ -1,10 +1,12 @@
 'use client'
 
 import Link from 'next/link'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   Button,
+  CodeSignIn,
   Form,
   FormControl,
   FormField,
@@ -20,11 +22,14 @@ import {
   CardDescription,
 } from '@avdan/ui'
 
-import { useLogin } from '../hooks/use-login'
+import { authService } from '../services/auth.service'
+import { useCodeLogin, useLogin } from '../hooks/use-login'
 import { loginSchema, type LoginFormValues } from '../schemas/auth.schemas'
 
 export function LoginForm() {
   const { mutate: login, isPending } = useLogin()
+  const { mutateAsync: verifyLoginCode } = useCodeLogin()
+  const [withCode, setWithCode] = useState(false)
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -38,7 +43,19 @@ export function LoginForm() {
         <CardDescription>Sign in to your rider account</CardDescription>
       </CardHeader>
       <CardContent>
-        <Form {...form}>
+        {withCode ? (
+        <CodeSignIn
+          requestCode={async (email) => {
+            await authService.requestCode(email, 'login')
+          }}
+          verifyCode={async (email, code) => {
+            await verifyLoginCode({ email, code })
+          }}
+          onUsePassword={() => setWithCode(false)}
+        />
+      ) : (
+        <>
+          <Form {...form}>
           <form onSubmit={form.handleSubmit((v) => login(v))} className="space-y-4">
             <FormField
               control={form.control}
@@ -76,6 +93,15 @@ export function LoginForm() {
             </Button>
           </form>
         </Form>
+          <button
+            type="button"
+            onClick={() => setWithCode(true)}
+            className="mt-4 block w-full text-center text-sm font-medium text-primary hover:underline"
+          >
+            Sign in with an email code instead
+          </button>
+        </>
+      )}
       </CardContent>
     </Card>
   )
