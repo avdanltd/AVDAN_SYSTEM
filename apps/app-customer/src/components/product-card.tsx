@@ -2,7 +2,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
 import { formatVendorLocation } from '@avdan/types'
 import { useRouter } from 'expo-router'
 import { ImageOff, Plus, Star } from 'lucide-react-native'
-import { Card, fonts, formatKobo, radius, spacing, toast, useTheme } from '@avdan/mobile'
+import { Card, fonts, formatKobo, hasPriceRange, radius, spacing, toast, useTheme } from '@avdan/mobile'
 
 import { useCartStore } from '@/modules/shop/store/cart.store'
 import type { Product } from '@/modules/shop/types'
@@ -18,7 +18,7 @@ export function ProductCard({ product, width }: { product: Product; width?: numb
 
   const handleAdd = () => {
     // Footwear needs a size, which is picked on the product screen.
-    if (product.sizes?.length) {
+    if (product.sizes?.length || product.colors?.length) {
       router.push(`/products/${product.id}`)
       return
     }
@@ -75,6 +75,7 @@ export function ProductCard({ product, width }: { product: Product; width?: numb
                 unshrinkable line they pushed the + button off the card and wrapped unevenly. */}
             <View style={styles.prices}>
               <Text style={[styles.price, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+                {hasPriceRange(product) ? 'From ' : ''}
                 {formatKobo(product.price_kobo)}
               </Text>
               {/* Kept (empty) without a discount so every card is the same height. */}
@@ -96,7 +97,7 @@ export function ProductCard({ product, width }: { product: Product; width?: numb
                 onPress={handleAdd}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={product.sizes?.length ? `Choose a size for ${product.name}` : `Add ${product.name} to cart`}
+                accessibilityLabel={product.sizes?.length || product.colors?.length ? `Choose options for ${product.name}` : `Add ${product.name} to cart`}
                 style={({ pressed }) => [
                   styles.addBtn,
                   { backgroundColor: colors.primary },

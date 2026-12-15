@@ -198,7 +198,15 @@ export function useUpdateProduct(productId: string, onDone?: () => void) {
 export function useUpdateStock() {
   const invalidate = useCatalogInvalidation()
   return useMutation({
-    mutationFn: ({ productId, ...stock }: { productId: string; stock_qty?: number; size_stock?: Record<string, number> }) =>
+    mutationFn: ({
+      productId,
+      ...stock
+    }: {
+      productId: string
+      stock_qty?: number
+      size_stock?: Record<string, number>
+      variant_stock?: Record<string, number>
+    }) =>
       vendorService.updateStock(productId, stock),
     onSuccess: async () => {
       await invalidate()

@@ -36,7 +36,7 @@ function Line({ line }: { line: CartLine }) {
       <View style={styles.lineBody}>
         <Text style={[styles.lineName, { color: colors.foreground }]} numberOfLines={2}>
           {line.name}
-          {line.size ? ` (Size ${line.size})` : ''}
+          {line.size || line.color ? ` (${[line.size, line.color].filter(Boolean).join(', ')})` : ''}
         </Text>
         <Text style={[styles.linePrice, { color: colors.foreground }]}>
           {formatKobo(line.priceKobo * line.quantity)}

@@ -35,6 +35,12 @@ export interface Product {
   /** Footwear sizes on offer; empty or absent = no size choice. */
   sizes?: string[]
   size_stock?: Record<string, number>
+  /** Colours on offer; empty or absent = no colour choice. */
+  colors?: string[]
+  /** Units left per "size|colour" when the product has colours. */
+  variant_stock?: Record<string, number>
+  /** A price per size or unit; empty or absent = one price for all. */
+  size_prices?: Record<string, { price_kobo: number; compare_at_price_kobo?: number | null }>
   created_at: string
 }
 
@@ -171,6 +177,8 @@ export interface CartLine {
   vendorName: string
   /** Footwear: the chosen size. The same shoe in two sizes is two lines. */
   size?: string | null
+  /** The chosen colour. The same item in two colours is two lines. */
+  color?: string | null
   /** True when stockQty is this size's own stock rather than shared by the product. */
   perSize?: boolean
 }

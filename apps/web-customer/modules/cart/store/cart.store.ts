@@ -10,13 +10,15 @@ export interface CartItem {
   image_url: string | null
   /** Footwear: the chosen size. The same shoe in two sizes is two lines. */
   size?: string | null
+  /** The chosen colour. The same item in two colours is two lines. */
+  color?: string | null
   /** The most that can be bought of this line (stock of the product, or of the size). */
   max?: number
 }
 
-/** Identifies a cart line: the product, and its size when it has one. */
-export function lineKey(item: Pick<CartItem, 'product_id' | 'size'>): string {
-  return item.size ? `${item.product_id}|${item.size}` : item.product_id
+/** Identifies a cart line: the product, with its size and colour when it has them. */
+export function lineKey(item: Pick<CartItem, 'product_id' | 'size' | 'color'>): string {
+  return [item.product_id, item.size, item.color].filter(Boolean).join('|')
 }
 
 interface CartStore {

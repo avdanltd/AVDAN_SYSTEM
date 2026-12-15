@@ -139,7 +139,7 @@ export function CheckoutPage() {
     try {
       const order = await createOrder({
         vendor_id: vendorId!,
-        items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity, size: i.size ?? null })),
+        items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity, size: i.size ?? null, color: i.color ?? null })),
         delivery_address: { ...data.delivery_address, phone: data.contact_phone },
       })
       // Order is placed but not yet paid — show the real, confirmed delivery
@@ -358,7 +358,9 @@ export function CheckoutPage() {
                 <div key={lineKey(item)} className="flex justify-between gap-2 text-sm">
                   <span className="text-foreground flex-1 line-clamp-1">
                     {item.name}
-                    {item.size && <span className="ml-1 text-muted-foreground">(Size {item.size})</span>}
+                    {(item.size || item.color) && (
+                      <span className="ml-1 text-muted-foreground">({[item.size, item.color].filter(Boolean).join(', ')})</span>
+                    )}
                     <span className="ml-1 text-muted-foreground">×{item.quantity}</span>
                   </span>
                   <span className="font-medium shrink-0">{formatPrice(item.price_kobo * item.quantity)}</span>

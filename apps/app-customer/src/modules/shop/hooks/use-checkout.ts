@@ -51,7 +51,7 @@ export function useCheckout() {
       setStage('creating')
       const order = await shopService.createOrder({
         vendor_id: group.vendorId,
-        items: group.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity, size: l.size ?? null })),
+        items: group.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity, size: l.size ?? null, color: l.color ?? null })),
         delivery_address: address,
       })
 

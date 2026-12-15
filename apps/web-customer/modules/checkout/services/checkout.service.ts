@@ -4,7 +4,7 @@ import { apiClient } from '@/lib/api-client'
 
 export interface CreateOrderPayload {
   vendor_id: string
-  items: { product_id: string; quantity: number; size?: string | null }[]
+  items: { product_id: string; quantity: number; size?: string | null; color?: string | null }[]
   delivery_address: {
     street: string
     city: string
