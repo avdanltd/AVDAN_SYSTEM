@@ -21,7 +21,7 @@ import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { useReviewProduct } from '../hooks/use-review-product'
 import { PRODUCT_STATUS_LABELS } from '../status'
 import type { AdminProduct } from '../types'
-import { OptionPricingTable, hasOptions, initialOverrides, overridePayload, priceOptions } from './option-pricing'
+import { OptionPricingTable, cheapestOption, hasOptions, initialOverrides, overridePayload, priceOptions } from './option-pricing'
 import { ProductDetails } from './product-details'
 import { RejectProductDialog } from './reject-product-dialog'
 
@@ -93,7 +93,16 @@ export function ProductEditor({ product, onBack, onChanged }: ProductEditorProps
   const optionsValid = optionRows.every((r) => r.valid)
   const canSubmit = priceValid && discountValid && specialFeeValid && optionsValid
   const discountApplied = discountOn && discountEntered && discountValid
-  const finalKobo = discountApplied ? discountedKobo : shownKobo
+  // Sized products are saved from each size's own price, so preview the cheapest size's figures.
+  const cheapest = cheapestOption(optionRows)
+  const preview =
+    optionRows.length === 0
+      ? priceValid
+        ? { vendor: product.vendor_price_kobo, shown: shownKobo, final: discountApplied ? discountedKobo : shownKobo }
+        : null
+      : priceValid && cheapest
+        ? { vendor: cheapest.vendor, shown: cheapest.shown, final: discountApplied && optionsValid ? cheapest.final : cheapest.shown }
+        : null
   // A product that isn't live has no price yet for Support to look at.
   const showPreview = isAdmin || live
 
@@ -271,15 +280,21 @@ export function ProductEditor({ product, onBack, onChanged }: ProductEditorProps
         <aside className="min-w-0 lg:sticky lg:top-20">
           <Panel className="space-y-3">
             <h2 className="text-base font-bold">Price preview</h2>
-            {optionRows.length > 0 && <p className="text-xs text-muted-foreground">For the cheapest size.</p>}
+            {optionRows.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {showPreview && preview && cheapest
+                  ? `For ${cheapest.label}, the cheapest to customers.`
+                  : 'For the cheapest size.'}
+              </p>
+            )}
             <dl className="tnum space-y-2 text-sm">
-              <PreviewRow label="Vendor receives" value={formatNaira(product.vendor_price_kobo)} />
-              <PreviewRow label="Shown price" value={showPreview && priceValid ? formatNaira(shownKobo) : 'Not set'} />
-              {showPreview && priceValid && (
+              <PreviewRow label="Vendor receives" value={formatNaira(preview?.vendor ?? product.vendor_price_kobo)} />
+              <PreviewRow label="Shown price" value={showPreview && preview ? formatNaira(preview.shown) : 'Not set'} />
+              {showPreview && preview && (
                 <>
-                  <PreviewRow label="Discount" value={formatNaira(shownKobo - finalKobo)} />
-                  <PreviewRow label="Customer pays" value={formatNaira(finalKobo)} strong />
-                  <PreviewRow label="Platform gain" value={`${formatNaira(finalKobo - product.vendor_price_kobo)} per unit`} strong />
+                  <PreviewRow label="Discount" value={formatNaira(preview.shown - preview.final)} />
+                  <PreviewRow label="Customer pays" value={formatNaira(preview.final)} strong />
+                  <PreviewRow label="Platform gain" value={`${formatNaira(preview.final - preview.vendor)} per unit`} strong />
                 </>
               )}
             </dl>

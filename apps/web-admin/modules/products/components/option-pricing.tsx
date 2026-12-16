@@ -47,6 +47,13 @@ export function priceOptions(
   })
 }
 
+/** The size whose figures the server saves as the product's own price: the lowest shown price,
+ * which is also the lowest after the (same) discount. Null while a shown price is unusable. */
+export function cheapestOption(rows: OptionRow[]): OptionRow | null {
+  if (rows.length === 0 || rows.some((r) => !Number.isFinite(r.shown) || r.shown < r.vendor)) return null
+  return rows.reduce((best, r) => (r.shown < best.shown || (r.shown === best.shown && r.vendor < best.vendor) ? r : best))
+}
+
 /** The shown price for each size that differs from the shared markup, as the server expects. */
 export function overridePayload(
   product: AdminProduct,
