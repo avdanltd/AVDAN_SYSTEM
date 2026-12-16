@@ -611,6 +611,7 @@ def _item_resp(item: object) -> OrderItemResponse:
         quantity=i.quantity,
         subtotal_kobo=i.subtotal_kobo,
         size=i.size,
+        color=i.color,
     )
 
 

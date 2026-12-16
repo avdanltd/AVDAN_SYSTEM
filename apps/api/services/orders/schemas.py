@@ -41,6 +41,7 @@ class OrderItemResponse(BaseModel):
     subtotal_kobo: int
     size: str | None = None
     color: str | None = None
+    color: str | None = None
 
     model_config = {"from_attributes": True}
 
