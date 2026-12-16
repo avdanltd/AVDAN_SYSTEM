@@ -95,10 +95,13 @@ def _user_response(user: object) -> UserResponse:
 
 @router.get("/attention", response_model=AttentionResponse)
 async def attention(
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_role("admin", "support")),
     db: AsyncSession = Depends(get_db),
 ) -> AttentionResponse:
-    return AttentionResponse(**await AdminService(db).attention_counts())
+    counts = await AdminService(db).attention_counts()
+    if current_user.role != "admin":
+        counts["payouts"] = 0  # payouts are admin only
+    return AttentionResponse(**counts)
 
 
 # ── Financial tracker ─────────────────────────────────────────────────────────
@@ -209,7 +212,7 @@ async def update_user_status(
     from core.session_guard import block_user, unblock_user
 
     svc = AdminService(db)
-    user, before = await svc.update_user_status(user_id, data.status)
+    user, before = await svc.update_user_status(user_id, data.status, actor_id=current_user.user_id)
     # Take effect now, not when the person's current 15-minute token runs out.
     await (unblock_user if user.status == "active" else block_user)(redis, user_id)
     record_audit(db, current_user.user_id, "user.status", "user", user_id, {"status": before}, {"status": user.status})
@@ -1066,17 +1069,20 @@ async def update_platform_config(
 async def get_audit_log(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_role("admin", "support")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedAuditLogResponse:
     from services.analytics.schemas import AuditLogEntryResponse
     from services.analytics.service import AnalyticsService
-    entries, total = await AnalyticsService(db).list_audit_log(page, page_size)
+    entries, total, names = await AnalyticsService(db).list_audit_log(
+        page, page_size, admin_only_entries=current_user.role == "admin"
+    )
     return PaginatedAuditLogResponse(
         items=[
             AuditLogEntryResponse(
                 id=str(e.id),
                 admin_id=str(e.actor_id),
+                actor_name=names.get(e.actor_id),
                 action=e.action,
                 resource=e.target_type,
                 resource_id=e.target_id,
