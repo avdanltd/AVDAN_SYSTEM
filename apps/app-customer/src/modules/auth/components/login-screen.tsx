@@ -1,68 +1,27 @@
-import { useState } from 'react'
 import { Linking, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { useMutation } from '@tanstack/react-query'
-import { Btn, Field, LinkBtn, Notice, SquareBtn, Txt, ApiClientError, authService, useDesign } from '@avdan/mobile'
+import { Btn, CodeBoxes, Field, LinkBtn, Notice, PasswordField, Txt, useCredentialSignIn } from '@avdan/mobile'
 import { CONTACT_EMAILS } from '@avdan/types'
 
 import { useFinishSignIn } from '../hooks/use-finish-sign-in'
 import { AuthFrame, AuthResult, LegalText } from './auth-frame'
-import { CodeBoxes } from './code-boxes'
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
  * Sign in. Two ways in, both through the emailed-code or password endpoints the API already has:
  * email + password, or "email me a code" (six digits, no link, no token on screen).
  */
 export function LoginScreen({ onBack }: { onBack: () => void }) {
-  const { t } = useDesign()
   const router = useRouter()
   const finish = useFinishSignIn()
-  const [mode, setMode] = useState<'password' | 'code'>('password')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [show, setShow] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [sentTo, setSentTo] = useState<string | null>(null)
-  const [locked, setLocked] = useState(false)
-
-  const onFail = (e: Error) => {
-    if (e instanceof ApiClientError && e.status === 429) setLocked(true)
-    else setError(e.message)
-  }
-
-  const login = useMutation({
-    mutationFn: () => authService.login({ email: email.trim(), password }),
-    onSuccess: finish,
-    onError: onFail,
-  })
-  const sendCode = useMutation({
-    mutationFn: (value: string) => authService.requestOtp(value, 'login'),
-    onSuccess: (_d, value) => setSentTo(value),
-    onError: onFail,
-  })
-
-  const submitPassword = () => {
-    if (!EMAIL.test(email.trim())) return setError('Enter a valid email address.')
-    if (!password) return setError('Enter your password.')
-    setError(null)
-    login.mutate()
-  }
-  const submitEmail = () => {
-    if (!EMAIL.test(email.trim())) return setError('Enter a valid email address.')
-    setError(null)
-    sendCode.mutate(email.trim())
-  }
-  const switchMode = (next: 'password' | 'code') => {
-    setMode(next)
-    setError(null)
-    setSentTo(null)
-  }
+  const {
+    mode, email, setEmail, password, setPassword, show, toggleShow, fieldError, problem, sentTo, clearSentTo,
+    locked, unlock, login, sendCode, submitPassword, submitEmail, switchMode,
+  } = useCredentialSignIn({ onSignedIn: finish, toProblem: (e) => e.message })
+  const error = fieldError ?? problem
 
   if (locked) {
     return (
-      <AuthFrame title="" plain onBack={() => setLocked(false)}>
+      <AuthFrame title="" plain onBack={unlock}>
         <AuthResult
           icon="lock"
           tone="danger"
@@ -72,7 +31,7 @@ export function LoginScreen({ onBack }: { onBack: () => void }) {
           onAction={() => router.push('/forgot-password')}
         >
           <View style={{ alignItems: 'center' }}>
-            <LinkBtn label="Back to sign in" onPress={() => setLocked(false)} />
+            <LinkBtn label="Back to sign in" onPress={unlock} />
           </View>
         </AuthResult>
       </AuthFrame>
@@ -81,13 +40,13 @@ export function LoginScreen({ onBack }: { onBack: () => void }) {
 
   if (mode === 'code' && sentTo) {
     return (
-      <AuthFrame title="Check your email" onBack={() => setSentTo(null)}>
+      <AuthFrame title="Check your email" onBack={clearSentTo}>
         <CodeBoxes
           email={sentTo}
           purpose="login"
           submitLabel="Sign in"
           onVerified={finish}
-          onChangeEmail={() => setSentTo(null)}
+          onChangeEmail={clearSentTo}
         />
       </AuthFrame>
     )
@@ -120,19 +79,20 @@ export function LoginScreen({ onBack }: { onBack: () => void }) {
       {emailField}
       {mode === 'password' ? (
         <>
-          <Field
+          <PasswordField
             label="Password"
             icon="lock"
             value={password}
             onChangeText={setPassword}
             placeholder="Enter password"
-            secureTextEntry={!show}
+            show={show}
+            onToggle={toggleShow}
+            eyeColor="muted"
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="current-password"
             returnKeyType="go"
             onSubmitEditing={submitPassword}
-            right={<SquareBtn icon="eye" label={show ? 'Hide password' : 'Show password'} size={20} color={show ? t.blue : t.muted} onPress={() => setShow((v) => !v)} />}
           />
           <View style={{ alignItems: 'flex-end', marginTop: -6 }}>
             <LinkBtn label="Forgot password?" onPress={() => router.push('/forgot-password')} />

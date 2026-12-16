@@ -42,6 +42,8 @@ def _paystack_detail(response: httpx.Response) -> str:
         return response.text[:200]
     message = body.get("message", "")
     code = body.get("code", "")
+    if code == "unknown":  # Paystack's placeholder: says nothing, and users would see it
+        code = ""
     return f"{message} ({code})" if code else message or response.text[:200]
 
 

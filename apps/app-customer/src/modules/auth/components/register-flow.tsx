@@ -2,11 +2,10 @@ import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useMutation } from '@tanstack/react-query'
-import { Btn, Field, Icon, LinkBtn, Notice, SquareBtn, Txt, authService, openLegal, registerSchema, toast, useDesign } from '@avdan/mobile'
+import { Btn, CodeBoxes, Field, Icon, LinkBtn, Notice, SquareBtn, Txt, authService, openLegal, registerSchema, toast, useDesign } from '@avdan/mobile'
 
 import { useFinishSignIn } from '../hooks/use-finish-sign-in'
 import { AuthFrame, AuthResult } from './auth-frame'
-import { CodeBoxes } from './code-boxes'
 
 type FieldName = 'name' | 'email' | 'phone' | 'password' | 'confirmPassword'
 type Step = 'details' | 'code' | 'verified'

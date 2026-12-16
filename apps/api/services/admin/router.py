@@ -827,6 +827,15 @@ async def list_all_orders(
         total=total,
         page=page,
         page_size=page_size,
+        total_value_kobo=await svc.orders_value_kobo(
+            status=status,
+            vendor_id=vendor_id,
+            customer_id=customer_id,
+            search=search,
+            date_from=date_from,
+            date_to=date_to,
+            active=active,
+        ),
     )
 
 
@@ -969,11 +978,12 @@ async def analytics_overview(
 @router.get("/analytics/orders", response_model=OrderVolumeResponse)
 async def analytics_orders(
     period: str = Query(default="day", pattern="^(day|week|month)$"),
+    window: str | None = Query(default=None, alias="range", pattern="^(24h|7d|30d)$"),
     _current_user: CurrentUser = Depends(require_role("admin", "support")),
     db: AsyncSession = Depends(get_db),
 ) -> OrderVolumeResponse:
     from services.analytics.service import AnalyticsService
-    data = await AnalyticsService(db).get_order_volume(period)
+    data = await AnalyticsService(db).get_order_volume(period, window)
     return OrderVolumeResponse(**data)
 
 

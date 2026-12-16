@@ -1,5 +1,5 @@
-import { NotificationsScreen } from '@avdan/mobile'
+import { Notifications } from '@/modules/rider/components/notifications'
 
 export default function NotificationsRoute() {
-  return <NotificationsScreen />
+  return <Notifications />
 }

@@ -35,7 +35,7 @@ const COMPARE: Record<InventorySort, (a: Product, b: Product) => number> = {
   worst: (a, b) => (a.units_sold ?? 0) - (b.units_sold ?? 0),
 }
 
-function matches(p: Product, filter: InventoryFilter) {
+export function matches(p: Product, filter: InventoryFilter) {
   if (filter === 'all') return true
   if (filter === 'hidden') return !p.available
   // "In stock" includes the ones running low: they can still be bought.
@@ -52,4 +52,30 @@ export function arrange(products: Product[], search: string, filter: InventoryFi
       (a, b) =>
         Number(stockState(b) === 'out') - Number(stockState(a) === 'out') || COMPARE[sort](a, b) || a.name.localeCompare(b.name),
     )
+}
+
+export function inventoryCounts(products: Product[]): Record<InventoryFilter, number> {
+  const counts: Record<InventoryFilter, number> = { all: products.length, in: 0, low: 0, out: 0, hidden: 0 }
+  for (const p of products) {
+    for (const f of ['in', 'low', 'out', 'hidden'] as const) if (matches(p, f)) counts[f] += 1
+  }
+  return counts
+}
+
+export const isInventoryFilter = (v: unknown): v is InventoryFilter =>
+  typeof v === 'string' && FILTERS.some((f) => f.value === v)
+
+/** "1 out of stock (hidden from customers until restocked). 2 running low." or null when all is well. */
+export function inventorySummary(counts: Record<InventoryFilter, number>): { title: string; text: string } | null {
+  if (counts.out === 0 && counts.low === 0) return null
+  const parts: string[] = []
+  if (counts.out > 0) parts.push(`${counts.out} out of stock`)
+  if (counts.low > 0) parts.push(`${counts.low} running low`)
+  return {
+    title: parts.join(' · '),
+    text:
+      counts.out > 0
+        ? 'Out-of-stock products are hidden from customers until restocked.'
+        : 'Restock soon so customers can keep ordering.',
+  }
 }

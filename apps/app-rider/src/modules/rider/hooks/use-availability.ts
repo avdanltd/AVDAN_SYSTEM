@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ApiClientError, toast } from '@avdan/mobile'
 
 import { riderService } from '../services/rider.service'
-import type { RiderProfile } from '../types'
-import { toast } from '@avdan/mobile'
 
 /** The rider's own record — the source of truth for online/offline across app restarts. */
 export function useRiderProfile() {
@@ -13,21 +12,15 @@ export function useRiderProfile() {
   })
 }
 
+/** The switch shows only what the server has confirmed: nothing is flipped ahead of the answer. */
 export function useAvailability() {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: (online: boolean) => riderService.setAvailability(online),
-    // Flip the cached profile immediately so the toggle doesn't wait on a round trip,
-    // and roll back if the server rejects it.
-    onMutate: async (online) => {
-      await queryClient.cancelQueries({ queryKey: ['rider-profile'] })
-      const previous = queryClient.getQueryData<RiderProfile>(['rider-profile'])
-      if (previous) {
-        queryClient.setQueryData<RiderProfile>(['rider-profile'], { ...previous, online })
-      }
-      return { previous }
-    },
+    // Fail at once without a connection instead of queueing a change to apply later.
+    networkMode: 'always',
+    onMutate: () => queryClient.cancelQueries({ queryKey: ['rider-profile'] }),
     onSuccess: (data) => {
       queryClient.setQueryData(['rider-profile'], data)
       toast.success(
@@ -35,11 +28,13 @@ export function useAvailability() {
         data.online ? 'Dispatch can assign you deliveries.' : 'You will not receive new assignments.',
       )
     },
-    onError: (error: Error, _online, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(['rider-profile'], context.previous)
-      }
-      toast.error('Could not update availability', error.message)
+    onError: (error: Error, online) => {
+      toast.error(
+        online ? 'Could not go online' : 'Could not go offline',
+        error instanceof ApiClientError
+          ? error.message
+          : `Check your internet connection. You are still ${online ? 'offline' : 'online'}.`,
+      )
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['rider-profile'] })

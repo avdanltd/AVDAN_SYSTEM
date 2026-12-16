@@ -1,22 +1,18 @@
 import { Stack } from 'expo-router'
-import { fonts, useTheme } from '@avdan/mobile'
+import { useDesign } from '@avdan/mobile'
 
+/**
+ * Catalog stack. Inventory and the product form draw their own toolbar (design system), so the
+ * native header is off everywhere.
+ */
 export default function CatalogLayout() {
-  const { colors } = useTheme()
+  const { t } = useDesign()
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.foreground,
-        headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: colors.background },
-      }}
-    >
-      <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="inventory" options={{ title: 'Inventory' }} />
-      <Stack.Screen name="new" options={{ title: 'Add Product' }} />
-      <Stack.Screen name="[id]" options={{ title: 'Edit Product' }} />
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="inventory" />
+      <Stack.Screen name="new" />
+      <Stack.Screen name="[id]" />
     </Stack>
   )
 }

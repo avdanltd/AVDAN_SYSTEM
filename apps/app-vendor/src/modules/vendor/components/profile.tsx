@@ -1,343 +1,221 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useState } from 'react'
+import { Image, Linking, ScrollView, StyleSheet, View } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
+import Constants from 'expo-constants'
 import {
-  ChevronRight,
-  CircleUser,
-  GitBranch,
-  KeyRound,
-  LogOut,
-  Mail,
-  MessageSquare,
-  Moon,
-  Phone,
-  ShieldCheck,
-  Store,
-  Wallet, Bell,
-} from 'lucide-react-native'
-
-import { statusLabel } from '@/constants/status'
-import { useAttention, useMyBusiness, useVendorAnalytics, useVendorProfile } from '../hooks/use-vendor'
-import { AvdanMark, Badge, Button, Card, ConfirmDialog, fonts, formatKobo, initials, radius, spacing, useLogout, useSession, useTheme, ContactSupport, AccountLegal, useUnreadNotifications } from '@avdan/mobile'
+  BlockTitle,
+  Box,
+  Btn,
+  Icon,
+  LinkBtn,
+  MenuRow,
+  Money,
+  Notice,
+  Pill,
+  SquareBtn,
+  Txt,
+  formatKobo,
+  openLegal,
+  useDesign,
+  useSession,
+  useTheme,
+  useUnreadNotifications,
+} from '@avdan/mobile'
+import { SignOutSheet } from '@/modules/account/components/sign-out-sheet'
 import { CONTACT_EMAILS } from '@avdan/types'
 
-function NavRow({
-  icon,
-  label,
-  value,
-  onPress,
-}: {
-  icon: React.ReactNode
-  label: string
-  value?: string
-  onPress: () => void
-}) {
-  const { colors } = useTheme()
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.navRow, pressed && { opacity: 0.65 }]}
-    >
-      <View style={[styles.navIcon, { backgroundColor: colors.muted }]}>{icon}</View>
-      <Text style={[styles.navLabel, { color: colors.foreground }]}>{label}</Text>
-      {value ? (
-        <Text style={[styles.navValue, { color: colors.mutedForeground }]} numberOfLines={1}>
-          {value}
-        </Text>
-      ) : null}
-      <ChevronRight size={17} color={colors.subtleForeground} />
-    </Pressable>
-  )
-}
+import { accountStatusLabel } from '@/constants/status'
+import { useAttention, useMyBusiness, useVendorAnalytics, useVendorProfile } from '../hooks/use-vendor'
+import { usePayoutNudgeDismissal } from '../hooks/use-payout-nudge-dismissal'
+import { EDGE, ErrorBlock, LoadingBlocks } from './profile-kit'
 
+/**
+ * The profile hub: store identity, escrow summary, then every account, money and support entry
+ * point. Sign out (a bottom sheet) and delete account (its own screen, password-confirmed) are
+ * deliberately separate confirmations.
+ */
 export function Profile() {
   const { user } = useSession()
-  const { mutate: logout, isPending } = useLogout()
-  const { colors, preference } = useTheme()
-  const { data: vendor } = useVendorProfile()
+  const { t } = useDesign()
+  const { preference } = useTheme()
+  const router = useRouter()
+  const vendorQ = useVendorProfile()
+  const { data: vendor } = vendorQ
   const { data: attention } = useAttention()
   const { data: myBusiness } = useMyBusiness()
   const { data: analytics } = useVendorAnalytics()
-  const router = useRouter()
   const { data: unread } = useUnreadNotifications()
+  const nudge = usePayoutNudgeDismissal()
+  const [signingOut, setSigningOut] = useState(false)
 
-  const [confirmingLogout, setConfirmingLogout] = useState(false)
-
+  const go = (href: string) => router.push(href as Href)
   const themeLabel = preference === 'system' ? 'System' : preference === 'dark' ? 'Dark' : 'Light'
+  const version = Constants.expoConfig?.version
+  const statusTone = vendor?.status === 'active' ? 'ok' : vendor?.status === 'suspended' ? 'danger' : 'warn'
+  const branchValue = myBusiness?.business
+    ? myBusiness.business.name
+    : myBusiness?.request?.status === 'pending'
+      ? 'Waiting'
+      : undefined
+  const showPayoutNotice = !!vendor && !vendor.has_payout_account && nudge.hydrated && !nudge.isSnoozed
 
   return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      <Card style={styles.identity}>
-        <View
-          style={[styles.avatar, { backgroundColor: colors.primaryMuted, borderColor: colors.border }]}
-        >
-          <Text style={[styles.avatarText, { color: colors.primary }]}>
-            {initials(vendor?.name ?? user?.name, 'V')}
-          </Text>
-        </View>
-        <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>
-          {vendor?.name ?? 'Your store'}
-        </Text>
-        <View style={styles.badgeRow}>
-          {vendor?.status ? (
-            <Badge
-              label={statusLabel(vendor.status)}
-              bg={vendor.status === 'active' ? colors.successMuted : colors.warningMuted}
-              fg={vendor.status === 'active' ? colors.success : colors.warning}
-            />
-          ) : null}
-          {vendor?.rating ? (
-            <Badge
-              label={`${vendor.rating.toFixed(1)} ★`}
-              bg={colors.muted}
-              fg={colors.mutedForeground}
-            />
-          ) : null}
-        </View>
-      </Card>
+    <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+      {vendorQ.isLoading ? (
+        <LoadingBlocks rows={[150, 140, 120]} />
+      ) : vendorQ.isError && !vendor ? (
+        <ErrorBlock title="Couldn’t load your store" onRetry={() => void vendorQ.refetch()} />
+      ) : (
+        <>
+          <Box style={{ gap: 14 }}>
+            <View style={styles.identity}>
+              {vendor?.logo_url ? (
+                <Image
+                  source={{ uri: vendor.logo_url }}
+                  accessibilityLabel="Store logo"
+                  style={[styles.logo, { borderColor: t.line }]}
+                />
+              ) : (
+                <View style={[styles.logo, styles.logoEmpty, { backgroundColor: t.faint, borderColor: t.line }]}>
+                  <Icon name="store" size={30} color={t.blue} />
+                </View>
+              )}
+              <View style={{ flex: 1, gap: 6 }}>
+                <Txt variant="title" numberOfLines={2} style={{ fontSize: 19, lineHeight: 23 }}>
+                  {vendor?.name ?? 'Your store'}
+                </Txt>
+                <View style={styles.pills}>
+                  {vendor?.status ? <Pill label={accountStatusLabel(vendor.status)} tone={statusTone} /> : null}
+                  {vendor?.rating ? <Pill label={`${vendor.rating.toFixed(1)} ★`} tone="info" /> : null}
+                </View>
+                <Txt variant="small" color="muted">
+                  {vendor?.is_open ? 'Open for orders' : 'Closed, not taking orders'}
+                </Txt>
+              </View>
+            </View>
+            <View style={{ height: 1, backgroundColor: t.line }} />
+            <Btn variant="secondary" label="Edit storefront" onPress={() => go('/profile/storefront')} />
+          </Box>
 
-      {/* Payout summary */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>EARNINGS</Text>
-        <Card style={styles.earnings}>
-          <View style={styles.earningsRow}>
-            <View style={styles.earningsCell}>
-              <Text style={[styles.earningsValue, { color: colors.foreground }]} numberOfLines={1}>
-                {analytics ? formatKobo(analytics.total_revenue_kobo) : '—'}
-              </Text>
-              <Text style={[styles.earningsLabel, { color: colors.mutedForeground }]}>
-                Total revenue
-              </Text>
+          <Box style={{ gap: 12 }}>
+            <View style={styles.escrowTop}>
+              <View style={{ flex: 1 }}>
+                <Txt variant="small" color="muted">In escrow</Txt>
+                <Money label={analytics ? formatKobo(analytics.pending_release_kobo) : '—'} size={30} />
+              </View>
+              <View style={[styles.walletChip, { backgroundColor: t.faint }]}>
+                <Icon name="card" size={21} color={t.blue} />
+              </View>
             </View>
-            <View style={[styles.earningsDivider, { backgroundColor: colors.border }]} />
-            <View style={styles.earningsCell}>
-              <Text style={[styles.earningsValue, { color: colors.accent }]} numberOfLines={1}>
-                {analytics ? formatKobo(analytics.pending_release_kobo) : '—'}
-              </Text>
-              <Text style={[styles.earningsLabel, { color: colors.mutedForeground }]}>
-                In escrow
-              </Text>
+            <View style={styles.revenueRow}>
+              <Txt variant="small" color="muted">Revenue</Txt>
+              <Money label={analytics ? formatKobo(analytics.total_revenue_kobo) : '—'} size={15} />
             </View>
-          </View>
-          {analytics ? (
-            <Text style={[styles.commission, { color: colors.subtleForeground }]}>
-              {/* The API returns a fraction (0.1), not a percentage — same convention
-                  web-vendor's earnings page uses. */}
-              AVDAN commission is {(analytics.commission_rate * 100).toFixed(1)}% ·{' '}
-              {analytics.completed_orders} orders completed
-            </Text>
+            {analytics ? (
+              <Txt variant="small" color="muted">
+                {/* The API returns a fraction (0.1), not a percentage. */}
+                AVDAN commission: {(analytics.commission_rate * 100).toFixed(1).replace(/\.0$/, '')}% · {analytics.completed_orders} completed
+              </Txt>
+            ) : null}
+            <Btn variant="secondary" label="Earnings & withdrawals" iconRight="right" onPress={() => go('/profile/wallet')} />
+          </Box>
+
+          {showPayoutNotice ? (
+            <View style={{ gap: 4 }}>
+              <Notice tone="warn" icon="info">
+                Add your payout account. Connect a verified bank account to withdraw available earnings.
+              </Notice>
+              <View style={styles.noticeActions}>
+                <LinkBtn label="Set up now" onPress={() => go('/profile/payout')} />
+                <LinkBtn label="Remind me tomorrow" tone="red" onPress={nudge.dismiss} />
+              </View>
+            </View>
           ) : null}
-        </Card>
+        </>
+      )}
+
+      <View style={{ gap: 4 }}>
+        <BlockTitle title="Account" />
+        <Box style={{ gap: 12 }}>
+          <View style={styles.accountRow}>
+            <View style={[styles.accountIcon, { backgroundColor: t.faint }]}>
+              <Icon name="user" size={19} color={t.blue} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Txt bold numberOfLines={1}>{user?.name ?? 'Your account'}</Txt>
+              <Txt variant="small" color="muted" numberOfLines={1}>{user?.email ?? ''}</Txt>
+            </View>
+            <SquareBtn icon="edit" label="Edit your profile" onPress={() => go('/profile/edit')} />
+          </View>
+          <View style={{ height: 1, backgroundColor: t.line }} />
+          <View style={styles.accountRow}>
+            <View style={[styles.accountIcon, { backgroundColor: t.faint }]}>
+              <Icon name="phone" size={19} color={t.blue} />
+            </View>
+            <Txt color={user?.phone ? 'ink' : 'muted'} style={{ flex: 1 }}>{user?.phone ?? 'Phone not set'}</Txt>
+          </View>
+        </Box>
       </View>
 
-      {/* Account */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>ACCOUNT</Text>
-        <Card style={styles.group}>
-          <View style={styles.infoRow}>
-            <Mail size={16} color={colors.subtleForeground} />
-            <Text style={[styles.infoValue, { color: colors.foreground }]} numberOfLines={1}>
-              {user?.email ?? '—'}
-            </Text>
-          </View>
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <View style={styles.infoRow}>
-            <Phone size={16} color={colors.subtleForeground} />
-            <Text style={[styles.infoValue, { color: colors.foreground }]} numberOfLines={1}>
-              {user?.phone ?? 'Not set'}
-            </Text>
-          </View>
-        </Card>
+      <View>
+        <MenuRow
+          icon="mail"
+          label="Messages from AVDAN"
+          onPress={() => go('/profile/messages')}
+          trailing={attention?.messages ? <Pill label={`${attention.messages} new`} tone="info" /> : undefined}
+        />
+        <MenuRow
+          icon="store"
+          label="Branches"
+          onPress={() => go('/profile/branches')}
+          trailing={branchValue ? <Txt variant="small" color="muted" numberOfLines={1} style={{ maxWidth: 130 }}>{branchValue}</Txt> : undefined}
+        />
+        <MenuRow icon="user" label="Edit your profile" onPress={() => go('/profile/edit')} />
+        <MenuRow icon="lock" label="Change password" onPress={() => go('/profile/password')} />
+        <MenuRow icon="card" label="Earnings & withdrawals" onPress={() => go('/profile/wallet')} />
+        <MenuRow
+          icon="verified"
+          label="Payout account"
+          onPress={() => go('/profile/payout')}
+          trailing={<Txt variant="small" color={vendor?.has_payout_account ? 'green' : 'warn'}>{vendor?.has_payout_account ? 'Linked' : 'Not set'}</Txt>}
+        />
+        <MenuRow
+          icon="bell"
+          label="Notifications"
+          onPress={() => go('/profile/notifications')}
+          trailing={unread ? <Txt bold variant="small" color="blue">{unread} new</Txt> : undefined}
+        />
+        <MenuRow icon="moon" label="Appearance" onPress={() => go('/profile/appearance')} trailing={<Txt variant="small" color="muted">{themeLabel}</Txt>} />
+        <MenuRow icon="help" label="Contact support" onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAILS.business}`)} />
+        <MenuRow icon="book" label="Terms of service" onPress={() => openLegal('terms')} />
+        <MenuRow icon="shield" label="Privacy policy" onPress={() => openLegal('privacy')} />
+        <MenuRow icon="trash" label="Delete account" tone="danger" onPress={() => go('/profile/delete')} />
+        <MenuRow icon="logout" label="Sign out" tone="danger" onPress={() => setSigningOut(true)} />
       </View>
-
-      {/* Settings */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>SETTINGS</Text>
-        <Card style={styles.groupTight}>
-          <NavRow
-            icon={<MessageSquare size={17} color={colors.primary} />}
-            label="Messages from AVDAN"
-            value={attention?.messages ? `${attention.messages} new` : undefined}
-            onPress={() => router.push('/profile/messages')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<GitBranch size={17} color={colors.primary} />}
-            label="Branches"
-            value={myBusiness?.business ? myBusiness.business.name : myBusiness?.request?.status === 'pending' ? 'Waiting' : undefined}
-            onPress={() => router.push('/profile/branches')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<Store size={17} color={colors.primary} />}
-            label="Storefront details"
-            onPress={() => router.push('/profile/storefront')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<CircleUser size={17} color={colors.primary} />}
-            label="Edit your profile"
-            onPress={() => router.push('/profile/edit')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<KeyRound size={17} color={colors.primary} />}
-            label="Change password"
-            onPress={() => router.push('/profile/password')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<Wallet size={17} color={colors.primary} />}
-            label="Earnings & withdrawals"
-            onPress={() => router.push('/profile/wallet')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<Wallet size={17} color={colors.primary} />}
-            label="Payout account"
-            value={vendor?.has_payout_account ? 'Active' : 'Not set'}
-            onPress={() => router.push('/profile/payout')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<Bell size={17} color={colors.primary} />}
-            label="Notifications"
-            value={unread ? `${unread} new` : undefined}
-            onPress={() => router.push('/profile/notifications' as Href)}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<Moon size={17} color={colors.primary} />}
-            label="Appearance"
-            value={themeLabel}
-            onPress={() => router.push('/profile/appearance')}
-          />
-        </Card>
-      </View>
-
-      {/* Escrow cannot be released without a verified payout account, so an unset one is
-          surfaced as a warning rather than buried in the settings list. */}
-      {vendor && !vendor.has_payout_account ? (
-        <Pressable onPress={() => router.push('/profile/payout')}>
-          <Card style={[styles.payoutWarn, { backgroundColor: colors.warningMuted }]}>
-            <View style={styles.payoutHead}>
-              <Wallet size={17} color={colors.warning} />
-              <Text style={[styles.payoutTitle, styles.payoutTitleFlex, { color: colors.foreground }]}>
-                Add a payout account
-              </Text>
-              <ChevronRight size={17} color={colors.mutedForeground} />
-            </View>
-            <Text style={[styles.payoutBody, { color: colors.mutedForeground }]}>
-              Your earnings stay in escrow until a verified bank account is on file.
-            </Text>
-          </Card>
-        </Pressable>
-      ) : null}
-
-      <Button
-        label={isPending ? 'Signing out…' : 'Sign out'}
-        variant="destructive"
-        icon={<LogOut size={16} color={colors.destructiveForeground} />}
-        onPress={() => setConfirmingLogout(true)}
-        loading={isPending}
-      />
-
-      <ConfirmDialog
-        visible={confirmingLogout}
-        onClose={() => setConfirmingLogout(false)}
-        title="Sign out?"
-        description="You will stop receiving new order alerts until you sign in again."
-        confirmLabel="Sign out"
-        destructive
-        loading={isPending}
-        onConfirm={() => {
-          setConfirmingLogout(false)
-          logout()
-        }}
-      />
-
-      <AccountLegal />
-      <ContactSupport email={CONTACT_EMAILS.business} />
 
       <View style={styles.footer}>
-        <AvdanMark size={26} />
-        <Text style={[styles.footerText, { color: colors.subtleForeground }]}>
-          AVDAN Vendor · v1.0.0
-        </Text>
-        <View style={styles.footerNote}>
-          <ShieldCheck size={12} color={colors.subtleForeground} />
-          <Text style={[styles.footerNoteText, { color: colors.subtleForeground }]}>
-            Payments are held in escrow until delivery is confirmed.
-          </Text>
-        </View>
+        <Txt variant="caption" color="muted">AVDAN Vendor{version ? ` · v${version}` : ''}</Txt>
+        <Txt variant="caption" color="muted" style={{ textAlign: 'center' }}>
+          Payments are held in escrow until delivery is confirmed.
+        </Txt>
       </View>
+
+      <SignOutSheet visible={signingOut} onClose={() => setSigningOut(false)} />
     </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xxxl },
-  identity: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xxl },
-  avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  avatarText: { fontFamily: fonts.sansBold, fontSize: 26 },
-  name: { fontFamily: fonts.display, fontSize: 22 },
-  badgeRow: { flexDirection: 'row', gap: spacing.sm },
-  section: { gap: spacing.sm },
-  sectionLabel: {
-    fontFamily: fonts.sansBold,
-    fontSize: 11,
-    letterSpacing: 1.4,
-    marginLeft: spacing.xs,
-  },
-  earnings: { gap: spacing.md },
-  earningsRow: { flexDirection: 'row', alignItems: 'center' },
-  earningsCell: { flex: 1, gap: 2, alignItems: 'center' },
-  earningsDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
-  earningsValue: { fontFamily: fonts.display, fontSize: 19 },
-  earningsLabel: { fontFamily: fonts.sansMedium, fontSize: 12 },
-  commission: { fontFamily: fonts.sans, fontSize: 12, textAlign: 'center' },
-  group: { gap: 0, paddingVertical: spacing.xs },
-  groupTight: { padding: 0, overflow: 'hidden' },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  infoValue: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 14.5 },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: spacing.xl },
-  navRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md + 2,
-    paddingHorizontal: spacing.lg,
-    minHeight: 56,
-  },
-  navIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navLabel: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 15 },
-  navValue: { fontFamily: fonts.sans, fontSize: 13.5, maxWidth: 120 },
-  payoutWarn: { gap: spacing.sm },
-  payoutHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  payoutTitleFlex: { flex: 1 },
-  payoutTitle: { fontFamily: fonts.sansSemiBold, fontSize: 14.5 },
-  payoutBody: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 19 },
-  footer: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
-  footerText: { fontFamily: fonts.sansMedium, fontSize: 12 },
-  footerNote: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: spacing.xl },
-  footerNoteText: { fontFamily: fonts.sans, fontSize: 11.5, textAlign: 'center' },
+  body: { paddingHorizontal: EDGE, paddingTop: 14, paddingBottom: 30, gap: 18 },
+  identity: { flexDirection: 'row', gap: 14, alignItems: 'center' },
+  logo: { width: 78, height: 78, borderRadius: 16, borderWidth: 1 },
+  logoEmpty: { alignItems: 'center', justifyContent: 'center' },
+  pills: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  escrowTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  walletChip: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  revenueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  noticeActions: { flexDirection: 'row', gap: 16, paddingLeft: 4 },
+  accountRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  accountIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  footer: { alignItems: 'center', gap: 4, paddingTop: 6 },
 })

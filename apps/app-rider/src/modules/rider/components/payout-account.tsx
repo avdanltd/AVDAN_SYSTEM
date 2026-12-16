@@ -1,64 +1,90 @@
 import { useMemo, useState } from 'react'
+import { FlatList, KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
-import { useRouter } from 'expo-router'
-import { BadgeCheck, Building2, Check, Search, ShieldCheck, X } from 'lucide-react-native'
-import { Badge, Button, Card, Skeleton, fonts, radius, spacing, useTheme } from '@avdan/mobile'
+  Box, Btn, Bubble, EmptyBlock, Field, Icon, Notice, Pill, SquareBtn, Txt, useDesign, useNetworkStatus,
+} from '@avdan/mobile'
 
-import {
-  useBanks,
-  usePayoutAccount,
-  useSavePayoutAccount,
-  useVerifyAccount,
-} from '../hooks/use-payout'
-import type { Bank } from '../types'
+import { ErrorCard, LoadingBlocks, ScreenFrame } from '@/components/screen-frame'
+import { useBanks, usePayoutAccount, useSavePayoutAccount, useVerifyAccount } from '../hooks/use-payout'
+import type { Bank, PayoutAccount as Account } from '../types'
 
 /**
- * Payout account setup.
- *
- * Deliberately verify-before-save: the rider picks a bank and types an account number, we
- * resolve it to the real account name through Paystack, and only after they confirm that name is
- * it saved. Typing a digit wrong is easy and the consequence — money going to a stranger — is not
- * recoverable, so the confirmation step is the point of the screen rather than friction.
+ * Payout account setup, verify-before-save: the rider picks a bank and types an account number,
+ * the server resolves it to the real account name, and only after that name is shown can it be
+ * saved. A wrong digit sends money to a stranger, so the verified name is the point of the screen.
  */
 export function PayoutAccount() {
-  const { colors } = useTheme()
-  const router = useRouter()
+  const existing = usePayoutAccount()
+  const [editing, setEditing] = useState(false)
 
-  const { data: existing, isLoading } = usePayoutAccount()
-  const { data: banks, isLoading: banksLoading } = useBanks()
+  return (
+    <ScreenFrame title="Payout account">
+      {existing.isLoading ? (
+        <LoadingBlocks />
+      ) : !existing.data ? (
+        <ErrorCard onRetry={() => void existing.refetch()} />
+      ) : existing.data.has_payout_account && !editing ? (
+        <Saved account={existing.data} onUpdate={() => setEditing(true)} />
+      ) : (
+        <Form hasAccount={existing.data.has_payout_account} onDone={() => setEditing(false)} />
+      )}
+      <Notice tone="info" icon="shield">Secure payouts. Money is only ever sent to the verified account name.</Notice>
+    </ScreenFrame>
+  )
+}
+
+function Saved({ account, onUpdate }: { account: Account; onUpdate: () => void }) {
+  const { t } = useDesign()
+  return (
+    <Box style={{ gap: 10 }}>
+      <View style={styles.row}>
+        <View style={[styles.bankIcon, { backgroundColor: t.greenbg }]}>
+          <Icon name="bank" size={20} color={t.green} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Txt variant="caption" color="muted">Verified payout account</Txt>
+          <Txt variant="title">{account.bank_name ?? 'Bank'}</Txt>
+        </View>
+        <Pill label="Verified" tone="ok" icon="check" />
+      </View>
+      <View style={[styles.fact, { borderBottomColor: t.line }]}>
+        <Txt variant="small" color="muted">Account number</Txt>
+        <Txt bold>{account.account_number ? `••••••${account.account_number.slice(-4)}` : '—'}</Txt>
+      </View>
+      <View style={[styles.fact, { borderBottomColor: t.line }]}>
+        <Txt variant="small" color="muted">Account name</Txt>
+        <Txt bold style={{ flexShrink: 1, textAlign: 'right' }}>{account.account_name ?? '—'}</Txt>
+      </View>
+      <Btn label="Update account" variant="secondary" onPress={onUpdate} />
+    </Box>
+  )
+}
+
+function Form({ hasAccount, onDone }: { hasAccount: boolean; onDone: () => void }) {
+  const { t } = useDesign()
+  const online = useNetworkStatus()
+  const banks = useBanks()
   const verify = useVerifyAccount()
-  const save = useSavePayoutAccount(() => router.back())
-
+  const save = useSavePayoutAccount(onDone)
   const [bank, setBank] = useState<Bank | null>(null)
   const [accountNumber, setAccountNumber] = useState('')
   const [resolvedName, setResolvedName] = useState<string | null>(null)
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [focused, setFocused] = useState(false)
-
-  const filteredBanks = useMemo(() => {
-    const list = banks ?? []
-    const q = query.trim().toLowerCase()
-    return q ? list.filter((b) => b.name.toLowerCase().includes(q)) : list
-  }, [banks, query])
+  const [picking, setPicking] = useState(false)
 
   const numberValid = /^\d{10}$/.test(accountNumber)
-  const canVerify = !!bank && numberValid && !verify.isPending
+
+  // Changing either input invalidates a resolved name, otherwise the rider could confirm one
+  // account and save a different number.
+  const invalidate = () => {
+    setResolvedName(null)
+    verify.reset()
+    save.reset()
+  }
 
   const handleVerify = () => {
     if (!bank) return
-    setResolvedName(null)
+    invalidate()
     verify.mutate(
       { accountNumber, bankCode: bank.code },
       { onSuccess: (r) => setResolvedName(r.account_name) },
@@ -67,302 +93,135 @@ export function PayoutAccount() {
 
   const handleSave = () => {
     if (!bank || !resolvedName) return
-    save.mutate({
-      account_number: accountNumber,
-      bank_code: bank.code,
-      bank_name: bank.name,
-      account_name: resolvedName,
-    })
+    save.mutate({ account_number: accountNumber, bank_code: bank.code, bank_name: bank.name, account_name: resolvedName })
   }
 
-  // Changing either input invalidates a previously resolved name — otherwise the rider could
-  // confirm one account and save a different number.
-  const onChangeNumber = (v: string) => {
-    setAccountNumber(v.replace(/\D/g, '').slice(0, 10))
-    setResolvedName(null)
-  }
-  const onPickBank = (b: Bank) => {
-    setBank(b)
-    setResolvedName(null)
-    setPickerOpen(false)
+  const problem = save.error?.message ?? verify.error?.message
+
+  return (
+    <>
+      {!hasAccount ? (
+        <Notice tone="warn" icon="bank">Set up your payout account. A verified bank account is required before you can withdraw earnings.</Notice>
+      ) : null}
+      {problem ? <Notice tone="danger" icon="alert">{problem}</Notice> : null}
+      <Box style={{ gap: 12 }}>
+        <Txt variant="title" accessibilityRole="header">Bank details</Txt>
+        <View style={{ gap: 7 }}>
+          <Txt bold style={{ fontSize: 14 }}>Bank</Txt>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Bank: ${bank?.name ?? 'not chosen'}`}
+            onPress={() => setPicking(true)}
+            style={[styles.select, { borderColor: t.line }]}
+          >
+            <Txt color={bank ? 'ink' : 'muted'} numberOfLines={1} style={{ flex: 1 }}>{bank?.name ?? 'Choose bank'}</Txt>
+            <Icon name="down" size={18} color={t.ink} />
+          </Pressable>
+        </View>
+        <Field
+          label="Account number"
+          value={accountNumber}
+          onChangeText={(v) => { setAccountNumber(v.replace(/\D/g, '').slice(0, 10)); invalidate() }}
+          keyboardType="number-pad"
+          maxLength={10}
+          placeholder="10-digit account number"
+          autoComplete="off"
+        />
+        <Txt variant="caption" color="muted">{accountNumber.length}/10 digits</Txt>
+        {resolvedName && bank ? (
+          <Notice tone="ok" icon="check">{`Account verified: ${resolvedName} · ${bank.name}`}</Notice>
+        ) : null}
+        {resolvedName ? (
+          <Btn label="Save payout account" busy={save.isPending} busyLabel="Saving…" disabled={!online} onPress={handleSave} />
+        ) : (
+          <Btn label="Verify account" busy={verify.isPending} busyLabel="Verifying…" disabled={!bank || !numberValid || !online} onPress={handleVerify} />
+        )}
+        {hasAccount ? <Btn label="Cancel" variant="secondary" onPress={onDone} /> : null}
+      </Box>
+      <BankPicker
+        visible={picking}
+        banks={banks.data}
+        loading={banks.isLoading}
+        selected={bank?.code}
+        onRetry={() => void banks.refetch()}
+        onClose={() => setPicking(false)}
+        onPick={(b) => {
+          setBank(b)
+          invalidate()
+          setPicking(false)
+        }}
+      />
+    </>
+  )
+}
+
+/** A bottom sheet of its own because Nigeria's bank list is long enough to need a virtual list. */
+function BankPicker({ visible, banks, loading, selected, onPick, onClose, onRetry }: {
+  visible: boolean
+  banks: Bank[] | undefined
+  loading: boolean
+  selected: string | undefined
+  onPick: (b: Bank) => void
+  onClose: () => void
+  onRetry: () => void
+}) {
+  const { t } = useDesign()
+  const insets = useSafeAreaInsets()
+  const [query, setQuery] = useState('')
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return q ? (banks ?? []).filter((b) => b.name.toLowerCase().includes(q)) : (banks ?? [])
+  }, [banks, query])
+  const close = () => {
     setQuery('')
-  }
-
-  if (isLoading) {
-    return (
-      <ScrollView contentContainerStyle={styles.container}>
-        <Card style={styles.card}>
-          <Skeleton height={20} width="45%" />
-          <Skeleton height={48} />
-          <Skeleton height={48} />
-        </Card>
-      </ScrollView>
-    )
+    onClose()
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={90}
-    >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        {existing?.has_payout_account ? (
-          <Card style={styles.currentCard}>
-            <View style={styles.currentHead}>
-              <BadgeCheck size={18} color={colors.success} />
-              <Text style={[styles.currentTitle, { color: colors.foreground }]}>
-                Payout account active
-              </Text>
-            </View>
-            <Text style={[styles.currentLine, { color: colors.foreground }]}>
-              {existing.account_name}
-            </Text>
-            <Text style={[styles.currentMeta, { color: colors.mutedForeground }]}>
-              {existing.bank_name} ·{' '}
-              {existing.account_number ? `••••${existing.account_number.slice(-4)}` : '—'}
-            </Text>
-            <Text style={[styles.hint, { color: colors.subtleForeground }]}>
-              Fill the form below to replace it.
-            </Text>
-          </Card>
-        ) : (
-          <Card style={[styles.warnCard, { backgroundColor: colors.warningMuted }]}>
-            <Text style={[styles.warnTitle, { color: colors.foreground }]}>
-              No payout account yet
-            </Text>
-            <Text style={[styles.warnBody, { color: colors.mutedForeground }]}>
-              Your delivery fees stay unpaid until a verified bank account is on file. Add one to
-              start receiving payouts.
-            </Text>
-          </Card>
-        )}
-
-        <Card style={styles.card}>
-          {/* Bank */}
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Bank</Text>
-            <Pressable
-              onPress={() => setPickerOpen(true)}
-              disabled={banksLoading}
-              style={({ pressed }) => [
-                styles.select,
-                { backgroundColor: colors.card, borderColor: colors.border },
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Building2 size={17} color={colors.subtleForeground} />
-              <Text
-                style={[
-                  styles.selectText,
-                  { color: bank ? colors.foreground : colors.subtleForeground },
-                ]}
-                numberOfLines={1}
-              >
-                {banksLoading ? 'Loading banks…' : (bank?.name ?? 'Choose your bank')}
-              </Text>
-            </Pressable>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={close} statusBarTranslucent>
+      <KeyboardAvoidingView behavior="padding" style={[styles.scrim, { paddingTop: insets.top + 8 }]}>
+        <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: t.bg, paddingBottom: insets.bottom + 8 }]}>
+          <View style={styles.row}>
+            <Txt variant="section" accessibilityRole="header" style={{ flex: 1 }}>Choose your bank</Txt>
+            <SquareBtn icon="x" label="Close" onPress={close} />
           </View>
-
-          {/* Account number */}
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Account number</Text>
-            <View
-              style={[
-                styles.inputWrap,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: focused ? colors.primary : colors.border,
-                  borderWidth: focused ? 1.6 : 1,
-                },
-              ]}
-            >
-              <TextInput
-                style={[styles.input, { color: colors.foreground }]}
-                value={accountNumber}
-                onChangeText={onChangeNumber}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                placeholder="0123456789"
-                placeholderTextColor={colors.subtleForeground}
-                keyboardType="number-pad"
-                maxLength={10}
-              />
-            </View>
-            <Text style={[styles.hint, { color: colors.subtleForeground }]}>
-              {accountNumber.length}/10 digits
-            </Text>
-          </View>
-
-          {/* Resolved name — the confirmation step */}
-          {resolvedName ? (
-            <View style={[styles.resolved, { backgroundColor: colors.successMuted }]}>
-              <ShieldCheck size={17} color={colors.success} />
-              <View style={styles.resolvedBody}>
-                <Text style={[styles.resolvedLabel, { color: colors.mutedForeground }]}>
-                  Account name
-                </Text>
-                <Text style={[styles.resolvedName, { color: colors.foreground }]}>
-                  {resolvedName}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-
-          {resolvedName ? (
-            <Button
-              label={save.isPending ? 'Saving…' : 'Confirm and save'}
-              onPress={handleSave}
-              loading={save.isPending}
-              size="lg"
-            />
+          <Field label="Search banks" value={query} onChangeText={setQuery} placeholder="Search by bank name" autoCorrect={false} />
+          {loading ? (
+            <LoadingBlocks />
+          ) : !banks ? (
+            <ErrorCard title="Could not load banks" onRetry={onRetry} />
           ) : (
-            <Button
-              label={verify.isPending ? 'Verifying…' : 'Verify account'}
-              onPress={handleVerify}
-              loading={verify.isPending}
-              disabled={!canVerify}
-              size="lg"
+            <FlatList
+              data={shown}
+              keyExtractor={(b) => b.code}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: selected === item.code }}
+                  onPress={() => { setQuery(''); onPick(item) }}
+                  style={[styles.bankRow, { borderBottomColor: t.line }]}
+                >
+                  <Bubble icon="bank" tone="soft" />
+                  <Txt bold style={{ flex: 1 }}>{item.name}</Txt>
+                  <Icon name={selected === item.code ? 'check' : 'right'} size={16} color={selected === item.code ? t.blue : t.muted} />
+                </Pressable>
+              )}
+              ListEmptyComponent={<EmptyBlock icon="search" title="No banks found" text="Try a different bank name." />}
             />
           )}
-
-          <Text style={[styles.footnote, { color: colors.subtleForeground }]}>
-            We check the account name with your bank before saving. Money is only ever sent to the
-            name shown above.
-          </Text>
-        </Card>
-      </ScrollView>
-
-      {/* Bank picker */}
-      <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-        <View style={[styles.modal, { backgroundColor: colors.background }]}>
-          <View style={[styles.modalHead, { borderBottomColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Choose your bank</Text>
-            <Pressable onPress={() => setPickerOpen(false)} hitSlop={10} accessibilityLabel="Close">
-              <X size={22} color={colors.mutedForeground} />
-            </Pressable>
-          </View>
-
-          <View style={styles.searchRow}>
-            <View
-              style={[styles.inputWrap, { backgroundColor: colors.card, borderColor: colors.border }]}
-            >
-              <Search size={16} color={colors.subtleForeground} />
-              <TextInput
-                style={[styles.input, { color: colors.foreground }]}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search banks"
-                placeholderTextColor={colors.subtleForeground}
-                autoCorrect={false}
-                autoFocus
-              />
-            </View>
-          </View>
-
-          <FlatList
-            data={filteredBanks}
-            keyExtractor={(b) => b.code}
-            keyboardShouldPersistTaps="handled"
-            renderItem={({ item }) => {
-              const selected = bank?.code === item.code
-              return (
-                <Pressable
-                  onPress={() => onPickBank(item)}
-                  style={({ pressed }) => [
-                    styles.bankRow,
-                    { borderBottomColor: colors.border },
-                    pressed && { opacity: 0.6 },
-                  ]}
-                >
-                  <Text style={[styles.bankName, { color: colors.foreground }]}>{item.name}</Text>
-                  {selected ? <Check size={18} color={colors.primary} /> : null}
-                </Pressable>
-              )
-            }}
-            ListEmptyComponent={
-              <Text style={[styles.emptyBanks, { color: colors.mutedForeground }]}>
-                No banks match “{query}”.
-              </Text>
-            }
-          />
         </View>
-      </Modal>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </Modal>
   )
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
-  card: { gap: spacing.lg },
-  currentCard: { gap: 4 },
-  currentHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: 2 },
-  currentTitle: { fontFamily: fonts.sansSemiBold, fontSize: 14.5 },
-  currentLine: { fontFamily: fonts.display, fontSize: 18 },
-  currentMeta: { fontFamily: fonts.sans, fontSize: 13 },
-  warnCard: { gap: spacing.xs },
-  warnTitle: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
-  warnBody: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 19 },
-  field: { gap: spacing.sm },
-  label: { fontFamily: fonts.sansSemiBold, fontSize: 13, letterSpacing: 0.2 },
-  select: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    minHeight: 52,
-  },
-  selectText: { flex: 1, fontFamily: fonts.sans, fontSize: 15 },
-  inputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    minHeight: 52,
-  },
-  input: { flex: 1, fontFamily: fonts.sans, fontSize: 15, paddingVertical: spacing.md },
-  hint: { fontFamily: fonts.sans, fontSize: 12.5 },
-  resolved: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-  },
-  resolvedBody: { flex: 1, gap: 1 },
-  resolvedLabel: { fontFamily: fonts.sansMedium, fontSize: 12 },
-  resolvedName: { fontFamily: fonts.sansSemiBold, fontSize: 15.5 },
-  footnote: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 18 },
-  modal: { flex: 1, paddingTop: spacing.xxxl },
-  modalHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  modalTitle: { fontFamily: fonts.display, fontSize: 20 },
-  searchRow: { padding: spacing.lg },
-  bankRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md + 2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    minHeight: 52,
-  },
-  bankName: { flex: 1, fontFamily: fonts.sans, fontSize: 15 },
-  emptyBanks: {
-    fontFamily: fonts.sans,
-    fontSize: 14,
-    textAlign: 'center',
-    padding: spacing.xxl,
-  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bankIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  fact: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 46, borderBottomWidth: 1 },
+  select: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, minHeight: 48, paddingHorizontal: 13 },
+  scrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,9,30,0.45)' },
+  sheet: { flex: 1, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 14, paddingHorizontal: 18, gap: 10 },
+  bankRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, borderBottomWidth: 1 },
 })

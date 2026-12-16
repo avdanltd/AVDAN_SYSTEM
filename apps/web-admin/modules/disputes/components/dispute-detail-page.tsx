@@ -28,6 +28,8 @@ import {
   EmptyState,
 } from '@avdan/ui'
 import { useAdminDispute } from '../hooks/use-admin-dispute'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { ApiClientError } from '@/lib/api-client'
 import { useResolveDispute } from '../hooks/use-resolve-dispute'
 import type { ResolveDisputePayload } from '../types'
 import { formatDate } from '@/lib/format'
@@ -46,7 +48,8 @@ const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'destructive' | 
 
 export function DisputeDetailPage({ disputeId }: DisputeDetailPageProps) {
   const router = useRouter()
-  const { data: dispute, isLoading } = useAdminDispute(disputeId)
+  const { data: dispute, isLoading, error, refetch } = useAdminDispute(disputeId)
+  const isAdmin = useIsAdmin()
   const { mutate: resolve, isPending: resolving } = useResolveDispute(disputeId)
 
   const [decision, setDecision] = useState<ResolveDisputePayload['resolution'] | ''>('')
@@ -86,6 +89,18 @@ export function DisputeDetailPage({ disputeId }: DisputeDetailPageProps) {
       <div className="flex flex-col gap-4 p-6">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-48 w-full" />
+      </div>
+    )
+  }
+
+  if (!dispute && error && !(error instanceof ApiClientError && error.status === 404)) {
+    return (
+      <div className="p-6">
+        <EmptyState
+          title="Couldn't load this dispute"
+          description="Check your connection and try again."
+          action={{ label: 'Retry', onClick: () => void refetch() }}
+        />
       </div>
     )
   }
@@ -198,7 +213,7 @@ export function DisputeDetailPage({ disputeId }: DisputeDetailPageProps) {
       )}
 
       {/* Resolution — only if open */}
-      {isOpen && (
+      {isOpen && isAdmin && (
         <Card className="border-primary/30">
           <CardHeader>
             <CardTitle>Resolve Dispute</CardTitle>

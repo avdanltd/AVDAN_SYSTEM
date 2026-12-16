@@ -41,6 +41,12 @@ CATEGORIES = [
     {"name": "Books & Stationery",  "slug": "books-stationery",   "icon": "book",         "sort_order": 8},
 ]
 
+# Sub-categories (one level below a top-level category).
+SUBCATEGORIES = [
+    {"name": "Books",                    "slug": "books",                  "parent": "books-stationery", "sort_order": 1},
+    {"name": "School & Office Supplies", "slug": "school-office-supplies", "parent": "books-stationery", "sort_order": 2},
+]
+
 
 # ── User definitions ──────────────────────────────────────────────────────────
 
@@ -221,14 +227,14 @@ VENDOR_PRODUCTS = {
         "description": "Books, educational materials, and quality stationery for all ages.",
         "logo_url": "https://images.unsplash.com/photo-1591203930900-5cb0eec7cc30?w=200&q=80",
         "products": [
-            {"name": "Things Fall Apart (Chinua Achebe)","desc": "The classic Nigerian novel by Chinua Achebe. Paperback edition.","price": 180000,  "stock": 80, "imgs": [IMG.format("1683879025805-a268b690613e")]},
-            {"name": "Rich Dad Poor Dad",             "desc": "Robert Kiyosaki's bestselling personal finance book.",            "price": 250000,   "stock": 60, "imgs": [IMG.format("1726726192146-5532a7618201")]},
-            {"name": "Python Crash Course (3rd Ed.)", "desc": "Hands-on introduction to Python programming for beginners.",     "price": 650000,   "stock": 30, "imgs": [IMG.format("1591203930900-5cb0eec7cc30")]},
-            {"name": "WAEC Past Questions (Sciences)", "desc": "10-year WAEC past questions for Biology, Chemistry, and Physics.","price": 120000,  "stock": 100,"imgs": [IMG.format("1650806482474-83f371698b56")]},
-            {"name": "JAMB CBT Practice App (Card)",  "desc": "Scratch card for JAMB past questions app, unlimited access 1 year.","price": 200000, "stock": 150,"imgs": [IMG.format("1783099780225-406c0ec2aa7d")]},
-            {"name": "A4 Drawing Pad (50 sheets)",    "desc": "110gsm cartridge drawing pad, acid-free, ideal for sketching.",  "price": 250000,   "stock": 70, "imgs": [IMG.format("1566869112473-77c4fb94359c")]},
-            {"name": "BIC Ballpoint Pens (50 pack)",  "desc": "Reliable blue ballpoint pens, smooth writing, long-lasting.",   "price": 180000,   "stock": 120,"imgs": [IMG.format("1589412336918-bcae3dd7df0e")]},
-            {"name": "Casio FX-991ES Scientific Calc","desc": "Solar-powered scientific calculator, 417 functions, WAEC approved.","price": 1500000,"stock": 45, "imgs": [IMG.format("1654931800100-2ecf6eee7c64")]},
+            {"name": "Things Fall Apart (Chinua Achebe)","desc": "The classic Nigerian novel by Chinua Achebe. Paperback edition.","price": 180000,  "stock": 80, "imgs": [IMG.format("1683879025805-a268b690613e")], "category": "books"},
+            {"name": "Rich Dad Poor Dad",             "desc": "Robert Kiyosaki's bestselling personal finance book.",            "price": 250000,   "stock": 60, "imgs": [IMG.format("1726726192146-5532a7618201")], "category": "books"},
+            {"name": "Python Crash Course (3rd Ed.)", "desc": "Hands-on introduction to Python programming for beginners.",     "price": 650000,   "stock": 30, "imgs": [IMG.format("1591203930900-5cb0eec7cc30")], "category": "books"},
+            {"name": "WAEC Past Questions (Sciences)", "desc": "10-year WAEC past questions for Biology, Chemistry, and Physics.","price": 120000,  "stock": 100,"imgs": [IMG.format("1650806482474-83f371698b56")], "category": "books"},
+            {"name": "JAMB CBT Practice App (Card)",  "desc": "Scratch card for JAMB past questions app, unlimited access 1 year.","price": 200000, "stock": 150,"imgs": [IMG.format("1783099780225-406c0ec2aa7d")], "category": "books"},
+            {"name": "A4 Drawing Pad (50 sheets)",    "desc": "110gsm cartridge drawing pad, acid-free, ideal for sketching.",  "price": 250000,   "stock": 70, "imgs": [IMG.format("1566869112473-77c4fb94359c")], "category": "school-office-supplies"},
+            {"name": "BIC Ballpoint Pens (50 pack)",  "desc": "Reliable blue ballpoint pens, smooth writing, long-lasting.",   "price": 180000,   "stock": 120,"imgs": [IMG.format("1589412336918-bcae3dd7df0e")], "category": "school-office-supplies"},
+            {"name": "Casio FX-991ES Scientific Calc","desc": "Solar-powered scientific calculator, 417 functions, WAEC approved.","price": 1500000,"stock": 45, "imgs": [IMG.format("1654931800100-2ecf6eee7c64")], "category": "school-office-supplies"},
         ],
     },
 }
@@ -263,7 +269,15 @@ async def seed() -> None:
                 "VALUES (:id, :name, :slug, :icon, :sort_order)"
             ), {"id": str(cid), "name": cat["name"], "slug": cat["slug"],
                 "icon": cat["icon"], "sort_order": cat["sort_order"]})
-        print(f"  ✓ {len(CATEGORIES)} categories created")
+        for sub in SUBCATEGORIES:
+            cid = uuid.uuid4()
+            category_id_map[sub["slug"]] = str(cid)
+            await db.execute(text(
+                "INSERT INTO categories (id, name, slug, parent_id, sort_order) "
+                "VALUES (:id, :name, :slug, :parent, :sort_order)"
+            ), {"id": str(cid), "name": sub["name"], "slug": sub["slug"],
+                "parent": category_id_map[sub["parent"]], "sort_order": sub["sort_order"]})
+        print(f"  ✓ {len(CATEGORIES)} categories and {len(SUBCATEGORIES)} sub-categories created")
 
         # 3. Users
         user_id_map: dict[str, str] = {}
@@ -316,14 +330,13 @@ async def seed() -> None:
                 "addr": addr, "lat": lat, "lng": lng})
 
             # Products
-            cat_slug = VENDOR_PRODUCTS[business]["category"]
-            cat_id = category_id_map[cat_slug]
             for prod in VENDOR_PRODUCTS[business]["products"]:
+                cat_id = category_id_map[prod.get("category", VENDOR_PRODUCTS[business]["category"])]
                 pid = uuid.uuid4()
                 await db.execute(text(
                     "INSERT INTO products (id, vendor_id, category_id, name, description, "
-                    "price_kobo, available, stock_qty, image_urls) "
-                    "VALUES (:id, :vid, :cid, :name, :desc, :price, true, :stock, cast(:imgs as jsonb))"
+                    "price_kobo, vendor_price_kobo, available, stock_qty, image_urls) "
+                    "VALUES (:id, :vid, :cid, :name, :desc, :price, :price, true, :stock, cast(:imgs as jsonb))"
                 ), {"id": str(pid), "vid": str(vid), "cid": cat_id,
                     "name": prod["name"], "desc": prod["desc"],
                     "price": prod["price"], "stock": prod["stock"],

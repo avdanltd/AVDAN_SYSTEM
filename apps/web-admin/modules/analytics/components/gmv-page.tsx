@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Download } from 'lucide-react'
 
-import { Button, Card, CardContent, CardHeader, CardTitle, DataTable, DateRangeBar, StatsCard, type Column } from '@avdan/ui'
+import { Button, Card, CardContent, CardHeader, CardTitle, DataTable, DateRangeBar, StatsCard, type Column, EmptyState } from '@avdan/ui'
 import { presetRange, type RangePreset } from '@avdan/types'
 import { formatKobo } from '@/lib/format'
 import { ROUTES } from '@/config/routes'
@@ -62,7 +62,7 @@ export function GmvPage() {
   const params: Record<string, string> = {}
   if (range.from) params.date_from = range.from
   if (range.to) params.date_to = range.to
-  const { data, isLoading } = useGmvBreakdown(params)
+  const { data, isLoading, isError, refetch } = useGmvBreakdown(params)
 
   function handleExport() {
     if (!data) return
@@ -106,9 +106,17 @@ export function GmvPage() {
         onCustomTo={setCustomTo}
       />
 
+      {isError && !data ? (
+        <EmptyState
+          title="Couldn't load GMV"
+          description="Check your connection and try again."
+          action={{ label: 'Retry', onClick: () => void refetch() }}
+        />
+      ) : (
+      <>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatsCard title="GMV" value={data ? formatKobo(data.gmv_kobo) : '—'} loading={isLoading} tone="accent" />
-        <StatsCard title="Paid orders" value={data?.orders ?? 0} loading={isLoading} />
+        <StatsCard title="Paid orders" value={data?.orders ?? '—'} loading={isLoading} />
         <StatsCard title="Average order" value={data ? formatKobo(data.average_order_kobo) : '—'} loading={isLoading} />
         <StatsCard title="Delivery fees" value={data ? formatKobo(data.delivery_kobo) : '—'} subtitle="not part of GMV" loading={isLoading} />
       </div>
@@ -116,6 +124,8 @@ export function GmvPage() {
       <Section title="By day" columns={DAY_COLUMNS} data={data?.by_day ?? []} loading={isLoading} keyOf={(r) => r.day} />
       <Section title="By vendor" columns={VENDOR_COLUMNS} data={data?.by_vendor ?? []} loading={isLoading} keyOf={(r) => r.vendor_id} />
       <Section title="By order status" columns={STATUS_COLUMNS} data={data?.by_status ?? []} loading={isLoading} keyOf={(r) => r.status} />
+      </>
+      )}
     </div>
   )
 }

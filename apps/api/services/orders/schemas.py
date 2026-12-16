@@ -139,6 +139,8 @@ class PaginatedOrdersResponse(BaseModel):
     total: int
     page: int
     page_size: int
+    # Admin list only: goods plus delivery over every matching order, not just this page.
+    total_value_kobo: int | None = None
 
 
 # ── Vendor actions ────────────────────────────────────────────────────────────

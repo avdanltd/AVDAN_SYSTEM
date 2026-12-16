@@ -1,306 +1,407 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { FlatList, Pressable, RefreshControl, StyleSheet, Switch, View } from 'react-native'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
-  FlatList,
-  Image,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
-import { AlertTriangle, Package, Pencil, Search } from 'lucide-react-native'
-import { Badge, Button, Card, EmptyState, Skeleton, fonts, formatKobo, radius, spacing, useTheme } from '@avdan/mobile'
+  Box,
+  Btn,
+  Divider,
+  EmptyBlock,
+  Field,
+  Icon,
+  Money,
+  Notice,
+  SearchBar,
+  ShimmerBlock,
+  SquareBtn,
+  Toolbar,
+  Txt,
+  formatKobo,
+  useDesign,
+} from '@avdan/mobile'
 
 import { useSetAvailability, useUpdatePrice, useUpdateStock, useVendorProfile } from '../hooks/use-vendor'
-import { FILTERS, SORTS, arrange, stockState, type InventoryFilter, type InventorySort } from '../lib/inventory'
+import {
+  FILTERS,
+  SORTS,
+  arrange,
+  inventoryCounts,
+  inventorySummary,
+  isInventoryFilter,
+  type InventoryFilter,
+  type InventorySort,
+} from '../lib/inventory'
+import { PRICE_REASON, STOCK_REASON, koboToNairaText, nairaTextToKobo, parseWholeCount } from '../lib/money'
+import { onPlatformDeal, pricedBySize } from '../lib/product-status'
 import type { Product } from '../types'
+import { EditSheet } from './edit-sheet'
+import { FilterPills, type PillOption } from './filter-pills'
+import { ProductPills, ProductThumb, useOnline } from './product-parts'
 
-function Chips<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { value: T; label: string }[]
-  value: T
-  onChange: (v: T) => void
-}) {
-  const { colors } = useTheme()
+const PAGE = 20
+
+/** "39 · White" becomes "Size 39 · White"; a pack unit like 5KG stays as it is. */
+function variantLabel(key: string): string {
+  const [size = '', colour = ''] = key.split('|')
+  const sized = /^\d+(\.\d+)?$|^(X{0,3}S|M|L|X{0,3}L)$/i.test(size) ? `Size ${size}` : size
+  return [sized, colour].filter(Boolean).join(' · ') || 'Stock'
+}
+
+function stockFieldsOf(p: Product): { key: string; label: string; value: number }[] {
+  const byColour = (p.colors ?? []).length > 0 && Object.keys(p.variant_stock ?? {}).length > 0
+  if (byColour) {
+    return Object.entries(p.variant_stock ?? {}).map(([key, value]) => ({ key, label: variantLabel(key), value }))
+  }
+  if (Object.keys(p.size_stock ?? {}).length > 0 || (p.sizes ?? []).length > 0) {
+    const keys = (p.sizes ?? []).length > 0 ? (p.sizes ?? []) : Object.keys(p.size_stock ?? {})
+    return keys.map((s) => ({ key: s, label: variantLabel(s), value: p.size_stock?.[s] ?? 0 }))
+  }
+  return []
+}
+
+/* ── Price editor ───────────────────────────────────────────────────────────── */
+
+function PriceSheet({ product, onClose }: { product: Product; onClose: () => void }) {
+  const { mutate, isPending } = useUpdatePrice()
+  const [text, setText] = useState(koboToNairaText(product.price_kobo))
+  const [touched, setTouched] = useState(false)
+  const kobo = nairaTextToKobo(text)
+  const error = touched && kobo === null ? PRICE_REASON : undefined
+  const save = () => {
+    setTouched(true)
+    if (kobo === null) return
+    if (kobo === product.price_kobo) return onClose()
+    mutate({ productId: product.id, price_kobo: kobo }, { onSuccess: onClose })
+  }
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-      {options.map((o) => {
-        const on = o.value === value
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => onChange(o.value)}
-            accessibilityState={{ selected: on }}
-            style={[
-              styles.chip,
-              { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : colors.card },
-            ]}
-          >
-            <Text style={[styles.small, { color: on ? colors.primaryForeground : colors.foreground }]}>{o.label}</Text>
-          </Pressable>
-        )
-      })}
-    </ScrollView>
+    <>
+      <ProductLine product={product} />
+      <Field
+        label={product.pricing_model === 'COMMISSION' ? 'Selling price (₦)' : 'Vendor price (₦)'}
+        value={text}
+        onChangeText={(v) => {
+          setText(v)
+          setTouched(true)
+        }}
+        keyboardType="decimal-pad"
+        autoFocus
+        selectTextOnFocus
+        error={error}
+      />
+      <Notice tone="warn" icon="info">
+        A new price goes to AVDAN for review. The product is hidden until approved.
+      </Notice>
+      <Btn label="Save & submit for review" busy={isPending} busyLabel="Submitting" onPress={save} />
+      <Btn label="Cancel" variant="secondary" onPress={onClose} />
+    </>
   )
 }
 
-/** Number boxes under a product, to change its price or stock without opening it. */
-function Editor({
-  fields,
-  note,
-  decimal,
-  saving,
-  onCancel,
-  onSave,
-}: {
-  fields: { key: string; label: string; value: number }[]
-  note?: string
-  decimal?: boolean
-  saving: boolean
-  onCancel: () => void
-  onSave: (values: Record<string, number>) => void
-}) {
-  const { colors } = useTheme()
-  const [draft, setDraft] = useState<Record<string, string>>(() =>
-    Object.fromEntries(fields.map((f) => [f.key, String(f.value)])),
-  )
-  const values = Object.fromEntries(
-    Object.entries(draft).map(([k, v]) => [k, v.trim() === '' ? NaN : Number(v)]),
-  )
-  const valid = Object.values(values).every((n) => Number.isFinite(n) && n >= 0 && (decimal || Number.isInteger(n)))
+/* ── Stock editor ───────────────────────────────────────────────────────────── */
 
+function StockSheet({ product, onClose }: { product: Product; onClose: () => void }) {
+  const { mutate, isPending } = useUpdateStock()
+  const fields = useMemo(() => stockFieldsOf(product), [product])
+  const byColour = (product.colors ?? []).length > 0 && Object.keys(product.variant_stock ?? {}).length > 0
+  const perOption = fields.length > 0
+  const [draft, setDraft] = useState<Record<string, string>>(() =>
+    perOption
+      ? Object.fromEntries(fields.map((f) => [f.key, String(f.value)]))
+      : { total: String(product.stock_qty) },
+  )
+  const [touched, setTouched] = useState(false)
+  const parsed = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, parseWholeCount(v)]))
+  const valid = Object.values(parsed).every((n) => n !== null)
+
+  const save = () => {
+    setTouched(true)
+    if (!valid) return
+    const values = parsed as Record<string, number>
+    mutate(
+      byColour
+        ? { productId: product.id, variant_stock: values }
+        : perOption
+          ? { productId: product.id, size_stock: values }
+          : { productId: product.id, stock_qty: values.total ?? 0 },
+      { onSuccess: onClose },
+    )
+  }
+
+  const rows = perOption ? fields : [{ key: 'total', label: 'Units in stock', value: product.stock_qty }]
   return (
-    <View style={styles.editor}>
-      <View style={styles.fields}>
-        {fields.map((f, i) => (
-          <View key={f.key} style={styles.field}>
-            <Text style={[styles.small, { color: colors.mutedForeground }]}>{f.label}</Text>
-            <TextInput
-              value={draft[f.key]}
-              onChangeText={(t) => setDraft({ ...draft, [f.key]: t })}
-              keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
-              autoFocus={i === 0}
-              selectTextOnFocus
-              style={[styles.input, { color: colors.foreground, borderColor: colors.border }]}
-            />
-          </View>
-        ))}
-      </View>
-      {note ? <Text style={[styles.small, { color: colors.mutedForeground }]}>{note}</Text> : null}
-      <View style={styles.fields}>
-        <Button label="Save" onPress={() => onSave(values)} disabled={!valid} loading={saving} fullWidth={false} />
-        <Button label="Cancel" variant="ghost" onPress={onCancel} fullWidth={false} />
-      </View>
+    <>
+      <ProductLine product={product} />
+      {rows.map((f, i) => (
+        <Field
+          key={f.key}
+          label={f.label}
+          value={draft[f.key] ?? ''}
+          onChangeText={(v) => {
+            setDraft({ ...draft, [f.key]: v })
+            setTouched(true)
+          }}
+          keyboardType="number-pad"
+          autoFocus={i === 0}
+          selectTextOnFocus
+          error={touched && parsed[f.key] === null ? STOCK_REASON : undefined}
+        />
+      ))}
+      <Txt variant="small" color="muted">Stock of 0 hides the product. 1–5 is low stock.</Txt>
+      <Btn label="Save stock" busy={isPending} busyLabel="Saving" onPress={save} />
+      <Btn label="Cancel" variant="secondary" onPress={onClose} />
+    </>
+  )
+}
+
+function ProductLine({ product }: { product: Product }) {
+  return (
+    <View style={styles.line}>
+      <ProductThumb product={product} size={48} />
+      <Txt bold numberOfLines={2} style={styles.flex}>{product.name}</Txt>
     </View>
   )
 }
 
-function Row({ product }: { product: Product }) {
-  const { colors } = useTheme()
-  const [editing, setEditing] = useState<'price' | 'stock' | null>(null)
-  const price = useUpdatePrice()
-  const stock = useUpdateStock()
+/* ── Row ────────────────────────────────────────────────────────────────────── */
+
+type Editing = { product: Product; kind: 'price' | 'stock' } | null
+
+function Row({ product, onEdit, onOpen }: { product: Product; onEdit: (k: 'price' | 'stock') => void; onOpen: () => void }) {
+  const { t } = useDesign()
   const availability = useSetAvailability()
-  const state = stockState(product)
-  const byColour = (product.colors ?? []).length > 0 && Object.keys(product.variant_stock ?? {}).length > 0
-  const perSize = byColour || Object.keys(product.size_stock ?? {}).length > 0
-  // A product priced per size changes its prices in the product form, not here.
-  const pricedBySize = Object.keys(product.size_prices ?? {}).length > 0
-  const stockFields = byColour
-    ? Object.entries(product.variant_stock ?? {}).map(([key, value]) => ({
-        key,
-        label: key.split('|').filter(Boolean).join(' · '),
-        value,
-      }))
-    : (product.sizes ?? []).map((s) => ({ key: s, label: s, value: product.size_stock?.[s] ?? 0 }))
-  const alert = state !== 'in'
-  const image = product.image_urls?.[0]
-  const done = () => setEditing(null)
+  const [shown, setShown] = useState<boolean | null>(null)
+  const available = shown ?? product.available
+  const deal = onPlatformDeal(product)
+  const bySize = pricedBySize(product)
+  const priceLocked = deal || bySize
 
-  return (
-    <Card style={[styles.card, alert && { borderColor: colors.destructive, borderWidth: 1 }]}>
-      <View style={styles.head}>
-        {image ? (
-          <Image source={{ uri: image }} resizeMethod="resize" style={styles.thumb} />
-        ) : (
-          <View style={[styles.thumb, styles.thumbEmpty, { backgroundColor: colors.muted }]}>
-            <Package size={18} color={colors.subtleForeground} />
-          </View>
-        )}
-        <View style={styles.flex}>
-          <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>
-            {product.name}
-          </Text>
-          <Text style={[styles.small, { color: colors.mutedForeground }]} numberOfLines={1}>
-            {product.category_name ?? 'No category'} ·{' '}
-            {product.pricing_model === 'COMMISSION' ? `Commission ${product.commission_percent}%` : 'Markup'} ·{' '}
-            {product.units_sold ?? 0} sold
-          </Text>
-        </View>
-        <Badge
-          label={state === 'in' ? 'In stock' : state === 'low' ? 'Low stock' : 'Out of stock'}
-          bg={colors.muted}
-          fg={alert ? colors.destructive : colors.mutedForeground}
-        />
-      </View>
-
-      <View style={styles.values}>
-        <Pressable
-          style={styles.value}
-          onPress={() => (pricedBySize ? undefined : setEditing('price'))}
-          accessibilityLabel={pricedBySize ? 'Prices are set per size in the product form' : 'Change price'}
-        >
-          <Text style={[styles.strong, { color: colors.foreground }]}>{pricedBySize ? 'from ' : ''}{formatKobo(product.price_kobo)}</Text>
-          <Pencil size={13} color={colors.subtleForeground} />
-        </Pressable>
-        <Pressable style={styles.value} onPress={() => setEditing('stock')} accessibilityLabel="Change stock">
-          {alert ? <AlertTriangle size={14} color={colors.destructive} /> : null}
-          <Text style={[styles.strong, { color: alert ? colors.destructive : colors.foreground }]}>
-            {product.stock_qty} in stock
-          </Text>
-          <Pencil size={13} color={colors.subtleForeground} />
-        </Pressable>
-        <View style={styles.value}>
-          <Text style={[styles.small, { color: colors.mutedForeground }]}>{product.available ? 'Active' : 'Hidden'}</Text>
-          <Switch
-            value={product.available}
-            onValueChange={(available) => availability.mutate({ productId: product.id, available })}
-            disabled={availability.isPending}
-          />
-        </View>
-      </View>
-
-      {editing === 'price' ? (
-        <Editor
-          fields={[{ key: 'naira', label: 'Price (₦)', value: product.price_kobo / 100 }]}
-          decimal
-          note="A new price goes to AVDAN for review. The product is hidden until approved."
-          saving={price.isPending}
-          onCancel={done}
-          onSave={({ naira }) => {
-            const price_kobo = Math.round((naira ?? 0) * 100)
-            if (price_kobo === product.price_kobo || price_kobo <= 0) return done()
-            price.mutate({ productId: product.id, price_kobo }, { onSuccess: done })
-          }}
-        />
-      ) : null}
-      {editing === 'stock' ? (
-        <Editor
-          fields={
-            perSize ? stockFields : [{ key: 'total', label: 'Units in stock', value: product.stock_qty }]
-          }
-          saving={stock.isPending}
-          onCancel={done}
-          onSave={(values) =>
-            stock.mutate(
-              byColour
-                ? { productId: product.id, variant_stock: values }
-                : perSize
-                  ? { productId: product.id, size_stock: values }
-                  : { productId: product.id, stock_qty: values.total },
-              { onSuccess: done },
-            )
-          }
-        />
-      ) : null}
-    </Card>
-  )
-}
-
-export function Inventory() {
-  const { colors } = useTheme()
-  const { data, isLoading, isRefetching, error, refetch } = useVendorProfile()
-  const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<InventoryFilter>('all')
-  const [sort, setSort] = useState<InventorySort>('name')
-  const all = data?.products ?? []
-  const shown = arrange(all, search, filter, sort)
-
-  if (isLoading) {
-    return (
-      <View style={styles.list}>
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} height={96} />
-        ))}
-      </View>
-    )
+  const toggle = (next: boolean) => {
+    setShown(next)
+    availability.mutate({ productId: product.id, available: next }, { onSettled: () => setShown(null) })
   }
 
   return (
-    <FlatList
-      data={shown}
-      keyExtractor={(p) => p.id}
-      renderItem={({ item }) => <Row product={item} />}
-      contentContainerStyle={styles.list}
-      keyboardShouldPersistTaps="handled"
-      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />}
-      ListHeaderComponent={
-        <View style={styles.header}>
-          <View style={[styles.search, { borderColor: colors.border, backgroundColor: colors.card }]}>
-            <Search size={16} color={colors.subtleForeground} />
-            <TextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Search by product name"
-              placeholderTextColor={colors.subtleForeground}
-              style={[styles.flex, styles.searchInput, { color: colors.foreground }]}
-            />
-          </View>
-          <Chips options={FILTERS} value={filter} onChange={setFilter} />
-          <Text style={[styles.small, { color: colors.mutedForeground }]}>Sort by</Text>
-          <Chips options={SORTS} value={sort} onChange={setSort} />
+    <Box style={styles.card}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${product.name}, open`} onPress={onOpen} style={styles.head}>
+        <ProductThumb product={product} />
+        <View style={styles.flex}>
+          <ProductPills product={product} />
+          <Txt variant="title" numberOfLines={2} style={{ marginTop: 5 }}>{product.name}</Txt>
+          <Txt variant="caption" color="muted" numberOfLines={1}>
+            {`${product.category_name ?? 'No category'} · ${product.pricing_model === 'COMMISSION' ? 'Commission' : 'Markup'} · ${product.units_sold ?? 0} sold`}
+          </Txt>
         </View>
-      }
-      ListEmptyComponent={
-        <EmptyState
-          title={error ? 'Couldn’t load your inventory' : all.length === 0 ? 'No products yet' : 'No matching products'}
-          description={error ? 'Pull down to try again.' : 'Try another word or filter.'}
+        <Icon name="right" size={18} color={t.ink} />
+      </Pressable>
+      <Divider />
+      <View style={styles.values}>
+        <View style={styles.flex}>
+          <Txt variant="caption" color="muted">{product.pricing_model === 'COMMISSION' ? 'Selling price' : 'Vendor price'}</Txt>
+          <View style={styles.inline}>
+            <Money label={`${bySize ? 'from ' : ''}${formatKobo(product.price_kobo)}`} size={16} />
+            {priceLocked ? null : <SquareBtn icon="edit" label={`Change price of ${product.name}`} size={18} onPress={() => onEdit('price')} />}
+          </View>
+          {deal && product.compare_at_price_kobo ? <Money label={formatKobo(product.compare_at_price_kobo)} previous /> : null}
+        </View>
+        <View style={styles.flex}>
+          <Txt variant="caption" color="muted">Stock</Txt>
+          <View style={styles.inline}>
+            <Txt bold>{String(product.stock_qty)}</Txt>
+            <SquareBtn icon="edit" label={`Change stock of ${product.name}`} size={18} onPress={() => onEdit('stock')} />
+          </View>
+        </View>
+        <View style={styles.switchWrap}>
+          <Txt variant="caption" color="muted">{available ? 'Visible' : 'Hidden'}</Txt>
+          <Switch
+            accessibilityLabel={`${product.name} visible to customers`}
+            value={available}
+            disabled={availability.isPending}
+            onValueChange={toggle}
+            trackColor={{ true: t.primary, false: t.line }}
+            thumbColor="#ffffff"
+          />
+        </View>
+      </View>
+      {bySize ? (
+        <Txt variant="caption" color="muted">Prices are set per size. Change them by editing the product.</Txt>
+      ) : deal ? (
+        <Txt variant="caption" color="muted">Platform deal · AVDAN managed, price cannot be changed.</Txt>
+      ) : null}
+    </Box>
+  )
+}
+
+/* ── Screen ─────────────────────────────────────────────────────────────────── */
+
+export function Inventory() {
+  const router = useRouter()
+  const { t } = useDesign()
+  const online = useOnline()
+  const { data, isLoading, isError, isRefetching, refetch } = useVendorProfile()
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<InventoryFilter>('all')
+  const [sort, setSort] = useState<InventorySort>('name')
+  const [sortOpen, setSortOpen] = useState(false)
+  const [editing, setEditing] = useState<Editing>(null)
+  const [visible, setVisible] = useState(PAGE)
+
+  // Home deep-links here already filtered (e.g. ?filter=low).
+  const params = useLocalSearchParams<{ filter?: string }>()
+  useEffect(() => {
+    if (isInventoryFilter(params.filter)) setFilter(params.filter)
+  }, [params.filter])
+
+  const all = useMemo(() => data?.products ?? [], [data])
+  const counts = useMemo(() => inventoryCounts(all), [all])
+  const summary = inventorySummary(counts)
+  const shown = useMemo(() => arrange(all, search, filter, sort), [all, search, filter, sort])
+  useEffect(() => setVisible(PAGE), [search, filter, sort])
+  const options: PillOption<InventoryFilter>[] = FILTERS.map((f) => ({ ...f, count: counts[f.value] }))
+  const sortLabel = SORTS.find((s) => s.value === sort)?.label ?? 'Name'
+  const filtering = search.trim() !== '' || filter !== 'all'
+  const close = () => setEditing(null)
+
+  const header = (
+    <View style={styles.header}>
+      <View style={styles.titleRow}>
+        <View style={styles.flex}>
+          <Txt variant="caption" bold color="muted">Stock and pricing</Txt>
+          <Txt variant="largeTitle" accessibilityRole="header">Inventory</Txt>
+          <Txt variant="caption" color="muted">{`${counts.all} ${counts.all === 1 ? 'product' : 'products'}`}</Txt>
+        </View>
+        <SquareBtn icon="refresh" label="Refresh" onPress={() => void refetch()} />
+      </View>
+      <SearchBar value={search} onChangeText={setSearch} placeholder="Search products" />
+      <FilterPills options={options} value={filter} onChange={setFilter} />
+      {!online ? <Notice tone="warn" icon="offline">You are offline. Changes will not save until you reconnect.</Notice> : null}
+      {summary ? (
+        <View style={[styles.summary, { backgroundColor: t.warnbg }]} accessibilityRole="alert">
+          <Icon name="info" size={20} color={t.warn} />
+          <View style={styles.flex}>
+            <Txt bold style={{ color: t.warn }}>{summary.title}</Txt>
+            <Txt variant="small" style={{ color: t.warn }}>{summary.text}</Txt>
+          </View>
+        </View>
+      ) : null}
+      <View style={styles.sortRow}>
+        <Txt color="muted" style={styles.flex}>Sort by</Txt>
+        <Btn label={sortLabel} variant="secondary" small iconRight="down" onPress={() => setSortOpen(true)} />
+      </View>
+    </View>
+  )
+
+  return (
+    <View style={[styles.screen, { backgroundColor: t.bg }]}>
+      <Toolbar title="Inventory" onBack={() => router.back()} />
+      {isLoading ? (
+        <View style={styles.list}>
+          {header}
+          {[0, 1, 2].map((i) => (
+            <Box key={i} style={styles.card}>
+              <ShimmerBlock height={58} />
+              <ShimmerBlock height={34} />
+            </Box>
+          ))}
+        </View>
+      ) : isError && !data ? (
+        <View style={styles.list}>
+          <EmptyBlock
+            icon={online ? 'info' : 'offline'}
+            tone="danger"
+            title={online ? "Couldn't load your inventory" : "You're offline"}
+            text={online ? 'Something went wrong. Please try again.' : 'Check your connection, then try again.'}
+            action="Try again"
+            onAction={() => void refetch()}
+          />
+        </View>
+      ) : (
+        <FlatList
+          data={shown.slice(0, visible)}
+          keyExtractor={(p) => p.id}
+          contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          onEndReachedThreshold={0.4}
+          onEndReached={() => setVisible((n) => (n < shown.length ? n + PAGE : n))}
+          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={t.primary} />}
+          ListHeaderComponent={header}
+          renderItem={({ item }) => (
+            <Row
+              product={item}
+              onOpen={() => router.push(`/catalog/${item.id}`)}
+              onEdit={(kind) => setEditing({ product: item, kind })}
+            />
+          )}
+          ListEmptyComponent={
+            filtering ? (
+              <EmptyBlock
+                icon="search"
+                title="No matching products"
+                text="Nothing here with this search or filter."
+                action="Clear filters"
+                onAction={() => {
+                  setSearch('')
+                  setFilter('all')
+                }}
+              />
+            ) : (
+              <EmptyBlock
+                icon="box"
+                title="No products yet"
+                text="Add a product to manage its stock and price here."
+                action="Add a product"
+                onAction={() => router.push('/catalog/new')}
+              />
+            )
+          }
         />
-      }
-    />
+      )}
+
+      <EditSheet visible={sortOpen} title="Sort by" onClose={() => setSortOpen(false)}>
+        {SORTS.map((s) => {
+          const on = s.value === sort
+          return (
+            <Pressable
+              key={s.value}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              onPress={() => {
+                setSort(s.value)
+                setSortOpen(false)
+              }}
+              style={[styles.option, { borderColor: on ? t.blue : t.line, backgroundColor: on ? t.faint : t.bg }]}
+            >
+              <Txt bold style={{ color: on ? t.blue : t.ink }}>{s.label}</Txt>
+              {on ? <Icon name="check" size={18} color={t.blue} /> : null}
+            </Pressable>
+          )
+        })}
+      </EditSheet>
+
+      <EditSheet
+        visible={editing !== null}
+        title={editing?.kind === 'price' ? 'Edit price' : (editing && stockFieldsOf(editing.product).length > 0 ? 'Edit variant stock' : 'Edit stock')}
+        onClose={close}
+      >
+        {editing?.kind === 'price' ? <PriceSheet key={editing.product.id} product={editing.product} onClose={close} /> : null}
+        {editing?.kind === 'stock' ? <StockSheet key={editing.product.id} product={editing.product} onClose={close} /> : null}
+      </EditSheet>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  list: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
-  header: { gap: spacing.sm },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
-  },
-  searchInput: { paddingVertical: 10, fontFamily: fonts.sans, fontSize: 14 },
-  chips: { gap: spacing.sm },
-  chip: { borderWidth: 1, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 7 },
-  card: { padding: spacing.md, gap: spacing.md },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  thumb: { width: 48, height: 48, borderRadius: radius.md },
-  thumbEmpty: { alignItems: 'center', justifyContent: 'center' },
-  name: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
-  small: { fontFamily: fonts.sans, fontSize: 12 },
-  strong: { fontFamily: fonts.sansSemiBold, fontSize: 14 },
-  values: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.sm },
-  value: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  editor: { gap: spacing.sm },
-  fields: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  field: { gap: 2 },
-  input: {
-    minWidth: 90,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-    fontFamily: fonts.sans,
-    fontSize: 14,
-  },
+  screen: { flex: 1 },
+  list: { paddingHorizontal: 18, paddingBottom: 40, gap: 12 },
+  header: { gap: 12, paddingTop: 6 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  summary: { flexDirection: 'row', gap: 10, padding: 13, borderRadius: 14 },
+  sortRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  card: { gap: 12 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58 },
+  values: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  switchWrap: { alignItems: 'flex-end', gap: 2 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  option: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderRadius: 14, paddingHorizontal: 14 },
 })

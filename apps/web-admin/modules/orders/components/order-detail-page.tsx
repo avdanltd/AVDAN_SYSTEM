@@ -30,6 +30,7 @@ import {
   DataTable,
   Column,
 } from '@avdan/ui'
+import { ApiClientError } from '@/lib/api-client'
 import { useAdminOrder } from '../hooks/use-admin-order'
 import { useOverrideStatus } from '../hooks/use-override-status'
 import { AssignRiderDialog } from '@/modules/dispatch/components/assign-rider-dialog'
@@ -41,7 +42,7 @@ import { ROUTES } from '@/config/routes'
 const STATUS_OPTIONS = [
   'PENDING', 'PAID', 'VENDOR_ACCEPTED', 'VENDOR_REJECTED',
   'PREPARING', 'READY_FOR_PICKUP', 'PICKED_UP', 'IN_TRANSIT_TO_HUB',
-  'AT_HUB', 'QA_IN_PROGRESS', 'QA_PASSED', 'QA_FAILED',
+  'ARRIVED_AT_HUB', 'AT_HUB', 'QA_IN_PROGRESS', 'QA_PASSED', 'QA_FAILED',
   'VENDOR_REMEDIATION', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY',
   'PAYMENT_RELEASE_PENDING', 'PAYMENT_RELEASED', 'COMPLETED',
   'CANCELLED', 'REFUND_INITIATED', 'DISPUTED', 'DISPUTE_RESOLVED',
@@ -54,7 +55,7 @@ interface OrderDetailPageProps {
 export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   const router = useRouter()
   const { role } = useSession()
-  const { data: order, isLoading } = useAdminOrder(orderId)
+  const { data: order, isLoading, error, refetch } = useAdminOrder(orderId)
   const { mutate: overrideStatus, isPending: overriding } = useOverrideStatus(orderId)
 
   const [newStatus, setNewStatus] = useState('')
@@ -97,6 +98,18 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-48 w-full" />
         <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  if (!order && error && !(error instanceof ApiClientError && error.status === 404)) {
+    return (
+      <div className="p-6">
+        <EmptyState
+          title="Couldn't load this order"
+          description="Check your connection and try again."
+          action={{ label: 'Retry', onClick: () => void refetch() }}
+        />
       </div>
     )
   }
@@ -166,7 +179,7 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
                   </a>
                 )}
               </div>
-            ) : order.status === 'READY_FOR_PICKUP' ? (
+            ) : order.status === 'READY_FOR_PICKUP' && role === 'admin' ? (
               <Button size="sm" variant="outline" className="mt-1.5 h-7" onClick={() => setAssignOpen(true)}>
                 <Bike className="mr-1.5 h-3.5 w-3.5" />
                 Assign Rider

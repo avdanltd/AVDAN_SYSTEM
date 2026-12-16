@@ -34,6 +34,7 @@ import {
   XCircle,
   PauseCircle,
 } from "lucide-react";
+import { useIsAdmin } from "@/modules/auth/hooks/use-session";
 import { useAdminVendors } from "../hooks/use-admin-vendors";
 import { useUpdateVendorStatus } from "../hooks/use-update-vendor-status";
 import type { AdminVendor } from "../types";
@@ -70,6 +71,7 @@ interface PendingAction {
 
 export function VendorsPage() {
   const router = useRouter();
+  const isAdmin = useIsAdmin();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("__all__");
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(
@@ -79,7 +81,7 @@ export function VendorsPage() {
   const [approveConfirmOpen, setApproveConfirmOpen] =
     useState<AdminVendor | null>(null);
 
-  const params: Record<string, string> = { page: String(page), limit: "20" };
+  const params: Record<string, string> = { page: String(page), page_size: "20" };
   // "All" and "Incomplete profile" are filters of their own, never a status the API should match.
   if (status === "__incomplete__") params.incomplete = "true";
   else if (status && status !== "__all__") params.status = status;
@@ -177,8 +179,11 @@ export function VendorsPage() {
       header: "",
       className: "w-12",
       cell: (row) => (
+        // Menu items are portalled, but their clicks still bubble to the table row through React,
+        // which opened the profile and threw the dialog away. Stop them here.
+        <div onClick={(e) => e.stopPropagation()}>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+          <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
               <MoreHorizontal className="h-4 w-4" />
             </Button>
@@ -187,6 +192,7 @@ export function VendorsPage() {
             <DropdownMenuItem onClick={() => router.push(ROUTES.vendor(row.id))}>
               View full profile
             </DropdownMenuItem>
+            {isAdmin && (<>
             <DropdownMenuSeparator />
             {row.status !== "active" && (
               <DropdownMenuItem onClick={() => handleApprove(row)}>
@@ -210,8 +216,10 @@ export function VendorsPage() {
               <XCircle className="mr-2 h-4 w-4" />
               Reject
             </DropdownMenuItem>
+            </>)}
           </DropdownMenuContent>
         </DropdownMenu>
+        </div>
       ),
     },
   ];

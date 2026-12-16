@@ -699,6 +699,53 @@ class AdminService:
             "total": total, "value_kobo": int(value), "groups": groups, "series": series,
         }
 
+    def _order_conditions(
+        self,
+        status: str | None,
+        vendor_id: str | None,
+        customer_id: str | None,
+        search: str | None,
+        date_from: date | None,
+        date_to: date | None,
+        active: bool,
+    ) -> list:  # type: ignore[type-arg]
+        """The filters of the admin order list, shared by the page, its count and its value."""
+        conditions = self._ordered_between(date_from, date_to)
+        if active:
+            # The dashboard's "Active Orders" number: every order that has not reached an end state.
+            from services.analytics.service import _TERMINAL_STATES
+
+            conditions.append(Order.status.not_in(list(_TERMINAL_STATES)))
+        if search and search.strip():
+            term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            conditions.append(cast(Order.id, String).ilike(f"{term}%", escape="\\"))
+        if status:
+            statuses = [s.strip() for s in status.split(",") if s.strip()]
+            conditions.append(Order.status.in_(statuses) if len(statuses) > 1 else Order.status == statuses[0])
+        if vendor_id:
+            conditions.append(Order.vendor_id == uuid.UUID(vendor_id))
+        if customer_id:
+            conditions.append(Order.customer_id == uuid.UUID(customer_id))
+        return conditions
+
+    async def orders_value_kobo(
+        self,
+        status: str | None,
+        vendor_id: str | None,
+        customer_id: str | None,
+        search: str | None = None,
+        date_from: date | None = None,
+        date_to: date | None = None,
+        active: bool = False,
+    ) -> int:
+        conditions = self._order_conditions(
+            status=status, vendor_id=vendor_id, customer_id=customer_id, search=search,
+            date_from=date_from, date_to=date_to, active=active,
+        )
+        return int((await self.db.execute(
+            select(func.coalesce(func.sum(Order.total_kobo + Order.delivery_fee_kobo), 0)).where(*conditions)
+        )).scalar_one())
+
     async def list_orders(
         self,
         status: str | None,
@@ -711,33 +758,12 @@ class AdminService:
         date_to: date | None = None,
         active: bool = False,
     ) -> tuple[list[Order], int]:
-        query = select(Order)
-        count_query = select(func.count()).select_from(Order)
-
-        extra = self._ordered_between(date_from, date_to)
-        if active:
-            # The dashboard's "Active Orders" number: every order that has not reached an end state.
-            from services.analytics.service import _TERMINAL_STATES
-
-            extra.append(Order.status.not_in(list(_TERMINAL_STATES)))
-        if search and search.strip():
-            term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            extra.append(cast(Order.id, String).ilike(f"{term}%", escape="\\"))
-        for cond in extra:
-            query = query.where(cond)
-            count_query = count_query.where(cond)
-
-        if status:
-            statuses = [s.strip() for s in status.split(",") if s.strip()]
-            status_filter = Order.status.in_(statuses) if len(statuses) > 1 else Order.status == statuses[0]
-            query = query.where(status_filter)
-            count_query = count_query.where(status_filter)
-        if vendor_id:
-            query = query.where(Order.vendor_id == uuid.UUID(vendor_id))
-            count_query = count_query.where(Order.vendor_id == uuid.UUID(vendor_id))
-        if customer_id:
-            query = query.where(Order.customer_id == uuid.UUID(customer_id))
-            count_query = count_query.where(Order.customer_id == uuid.UUID(customer_id))
+        conditions = self._order_conditions(
+            status=status, vendor_id=vendor_id, customer_id=customer_id, search=search,
+            date_from=date_from, date_to=date_to, active=active,
+        )
+        query = select(Order).where(*conditions)
+        count_query = select(func.count()).select_from(Order).where(*conditions)
 
         total_result = await self.db.execute(count_query)
         total = total_result.scalar_one()

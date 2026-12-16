@@ -1,88 +1,90 @@
-import { useState } from 'react'
-import { Image, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { CheckCircle2, Package, Receipt, User } from 'lucide-react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import {
+  ActionBar,
+  ApiClientError,
+  Box,
+  Btn,
+  EmptyBlock,
+  Icon,
+  Money,
+  Notice,
+  ShimmerBlock,
+  SquareBtn,
+  StatusPill,
+  Toolbar,
+  Txt,
+  designFont,
+  formatDateTime,
+  formatKobo,
+  orderRef,
+  useDesign,
+} from '@avdan/mobile'
 
 import { statusLabel } from '@/constants/status'
-import { useOrderActions, useVendorOrder } from '../hooks/use-vendor'
-import { ORDER_ACTIONS } from '../types'
-import { Badge, Button, Card, EmptyState, Skeleton, fonts, formatDateTime, formatKobo, orderRef, radius, spacing, useTheme } from '@avdan/mobile'
+import { useIsOnline, useOrderActions } from '../hooks/use-orders'
+import { useVendorOrder } from '../hooks/use-vendor'
+import {
+  JOURNEY,
+  REJECT_REASONS,
+  canAcceptReject,
+  canMarkReady,
+  firstName,
+  itemOption,
+  journeyIndex,
+  rejectPayload,
+  statusInfo,
+  type RejectReason,
+} from '../lib/orders'
+import type { OrderEvent, VendorOrder } from '../types'
 
-/** The fulfilment stages a vendor is accountable for, plus what happens after they hand off. */
-const VENDOR_JOURNEY = [
-  { key: 'PAID', label: 'Order paid' },
-  { key: 'PREPARING', label: 'Preparing' },
-  { key: 'READY_FOR_PICKUP', label: 'Ready for pickup' },
-  { key: 'HANDOFF', label: 'Collected by rider' },
-  { key: 'DELIVERED', label: 'Delivered' },
-  { key: 'PAID_OUT', label: 'Paid out' },
-] as const
+const NOTE_MAX = 300
+const REJECT_NOTE_MAX = 500
 
-function journeyIndex(status: string): number {
-  if (status === 'PAID') return 0
-  if (status === 'VENDOR_ACCEPTED' || status === 'PREPARING') return 1
-  if (status === 'READY_FOR_PICKUP') return 2
-  if (['PICKED_UP', 'IN_TRANSIT_TO_HUB', 'AT_HUB', 'QA_IN_PROGRESS', 'QA_PASSED', 'QA_FAILED', 'OUT_FOR_DELIVERY'].includes(status)) return 3
-  if (status === 'DELIVERED' || status === 'PAYMENT_RELEASE_PENDING') return 4
-  if (status === 'PAYMENT_RELEASED' || status === 'COMPLETED') return 5
-  return -1
+/* ── Journey ──────────────────────────────────────────────────────────────── */
+
+/** When the order first reached any of a step's states, from the order's real event log. */
+function reachedAt(events: OrderEvent[] | undefined, states: readonly string[]): string | null {
+  const hit = (events ?? []).filter((e) => states.includes(e.to_state)).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))[0]
+  return hit ? hit.created_at : null
 }
 
-function Journey({ status }: { status: string }) {
-  const { colors } = useTheme()
-  const current = journeyIndex(status)
-  const halted = ['VENDOR_REJECTED', 'REFUND_INITIATED', 'FAILED_DELIVERY', 'CANCELLED'].includes(status)
-
-  if (halted) {
+function Journey({ order }: { order: VendorOrder }) {
+  const { t } = useDesign()
+  const current = journeyIndex(order.status)
+  if (current < 0) {
     return (
-      <View style={[styles.halted, { backgroundColor: colors.destructiveMuted }]}>
-        <Text style={[styles.haltedText, { color: colors.destructive }]}>
-          This order stopped at {statusLabel(status).toLowerCase()} and will not continue.
-        </Text>
-      </View>
+      <Notice tone={statusInfo(order.status).tone === 'danger' ? 'danger' : 'soft'} icon="info">
+        This order is {statusLabel(order.status).toLowerCase()} and is not on the normal delivery path. {statusInfo(order.status).note}
+      </Notice>
     )
   }
-
   return (
-    <View>
-      {VENDOR_JOURNEY.map((step, i) => {
-        const done = current >= 0 && i <= current
+    <View accessibilityRole="list">
+      {JOURNEY.map((step, i) => {
+        const done = i < current
         const isCurrent = i === current
+        const at = reachedAt(order.events, step.states)
+        const caption = done ? 'Completed' : isCurrent ? 'Current status' : 'Not yet reached'
         return (
-          <View key={step.key} style={styles.journeyRow}>
-            <View style={styles.journeyRail}>
+          <View key={step.label} style={styles.jRow} accessible accessibilityLabel={`${step.label}. ${caption}${at ? `, ${formatDateTime(at)}` : ''}`}>
+            <View style={styles.jRail}>
               <View
                 style={[
-                  styles.journeyDot,
-                  { backgroundColor: done ? colors.primary : colors.border },
+                  styles.jDot,
+                  { borderColor: done ? t.green : isCurrent ? t.blue : t.line, backgroundColor: done ? t.greenbg : isCurrent ? t.faint : t.bg },
                 ]}
               >
-                {done ? <CheckCircle2 size={11} color={colors.primaryForeground} /> : null}
+                {done || isCurrent ? <Icon name="check" size={12} color={done ? t.green : t.blue} strokeWidth={2.6} /> : null}
               </View>
-              {i < VENDOR_JOURNEY.length - 1 ? (
-                <View
-                  style={[
-                    styles.journeyLine,
-                    { backgroundColor: current > i ? colors.primary : colors.border },
-                  ]}
-                />
-              ) : null}
+              {i < JOURNEY.length - 1 ? <View style={[styles.jLine, { backgroundColor: done ? t.green : t.line }]} /> : null}
             </View>
-            <Text
-              style={[
-                styles.journeyLabel,
-                {
-                  color: isCurrent
-                    ? colors.foreground
-                    : done
-                      ? colors.mutedForeground
-                      : colors.subtleForeground,
-                  fontFamily: isCurrent ? fonts.sansSemiBold : fonts.sans,
-                },
-              ]}
-            >
-              {step.label}
-            </Text>
+            <View style={styles.jText}>
+              <Txt bold={done || isCurrent} color={done || isCurrent ? 'ink' : 'muted'} style={{ fontSize: 14 }}>{step.label}</Txt>
+              <Txt variant="caption" color="muted">{at && (done || isCurrent) ? `${caption} · ${formatDateTime(at)}` : caption}</Txt>
+            </View>
           </View>
         )
       })}
@@ -90,292 +92,283 @@ function Journey({ status }: { status: string }) {
   )
 }
 
+/* ── Bottom panel with keyboard avoidance (the shared Sheet has none) ─────── */
+
+function Panel({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useDesign()
+  const insets = useSafeAreaInsets()
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.panelWrap}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,9,30,0.45)' }]} onPress={onClose} />
+        <View accessibilityViewIsModal style={[styles.panel, { backgroundColor: t.bg, paddingBottom: 14 + insets.bottom }]}>
+          <View style={[styles.handle, { backgroundColor: t.line }]} />
+          <View style={styles.panelHead}>
+            <Txt variant="section" accessibilityRole="header" style={{ flex: 1 }}>{title}</Txt>
+            <SquareBtn icon="x" label="Close" onPress={onClose} />
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14 }}>{children}</ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  )
+}
+
+/* ── Screen ───────────────────────────────────────────────────────────────── */
+
 export function OrderDetail({ orderId }: { orderId: string }) {
   const router = useRouter()
-  const { colors } = useTheme()
-  const { data: order, isLoading, isError } = useVendorOrder(orderId)
+  const { t } = useDesign()
+  const online = useIsOnline()
+  const { data: order, isLoading, isError, error, refetch } = useVendorOrder(orderId)
   const { accept, reject, markReady, isPending } = useOrderActions(orderId)
+
   const [rejectOpen, setRejectOpen] = useState(false)
-  const [reason, setReason] = useState('')
-  const [reasonError, setReasonError] = useState<string | null>(null)
+  const [readyOpen, setReadyOpen] = useState(false)
+  const [reason, setReason] = useState<RejectReason | null>(null)
+  const [note, setNote] = useState('')
+  const [touched, setTouched] = useState(false)
+
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/orders'))
+  const toolbar = <Toolbar title="Order details" onBack={back} />
 
   if (isLoading) {
     return (
-      <ScrollView contentContainerStyle={styles.container}>
-        <Card style={styles.skeletonCard}>
-          <Skeleton height={24} width="50%" />
-          <Skeleton height={16} width="80%" />
-        </Card>
-        <Card style={styles.skeletonCard}>
-          <Skeleton height={16} width="40%" />
-          <Skeleton height={16} width="70%" />
-        </Card>
-      </ScrollView>
+      <View style={styles.screen}>
+        {toolbar}
+        <View style={styles.body} accessibilityRole="progressbar" accessibilityLabel="Loading order">
+          <ShimmerBlock height={120} radius={18} />
+          <ShimmerBlock height={190} radius={18} />
+          <ShimmerBlock height={80} radius={18} />
+        </View>
+      </View>
     )
   }
 
   if (isError || !order) {
+    const status = error instanceof ApiClientError ? error.status : 0
+    const unavailable = status === 403 || status === 404
     return (
-      <View style={styles.centered}>
-        <EmptyState
-          icon={<Package size={30} color={colors.subtleForeground} />}
-          title="Order not found"
-          description="This order may not belong to your store."
-          action={
-            <Button label="Go back" variant="outline" onPress={() => router.back()} fullWidth={false} />
-          }
+      <View style={styles.screen}>
+        {toolbar}
+        <EmptyBlock
+          tone="danger"
+          icon={online ? 'info' : 'offline'}
+          title={unavailable ? 'This order is unavailable' : online ? 'Couldn’t load this order' : 'You’re offline'}
+          text={unavailable ? 'It may not exist, or it does not belong to your store.' : 'Check your connection and try again.'}
+          action={unavailable ? 'Back to orders' : 'Try again'}
+          onAction={unavailable ? back : () => void refetch()}
         />
       </View>
     )
   }
 
-  const actions = ORDER_ACTIONS[order.status] ?? []
+  const items = order.items ?? []
+  const info = statusInfo(order.status)
+  const paid = canAcceptReject(order.status)
+  const preparing = canMarkReady(order.status)
+  const waiting = order.status === 'READY_FOR_PICKUP'
+  const hasBar = paid || preparing || waiting
+  const note300 = (order.customer_note ?? '').trim().slice(0, NOTE_MAX)
+  const needsNote = reason === 'other'
+  const noteMissing = needsNote && note.trim().length === 0
+
+  const closeReject = () => {
+    if (reject.isPending) return
+    setRejectOpen(false)
+    setTouched(false)
+  }
 
   const submitReject = () => {
-    const trimmed = reason.trim()
-    if (trimmed.length < 5) {
-      setReasonError('Give the customer a reason of at least 5 characters.')
-      return
-    }
-    setReasonError(null)
+    setTouched(true)
+    if (!reason || noteMissing) return
+    reject.mutate(rejectPayload(reason, note))
     setRejectOpen(false)
-    reject.mutate(trimmed)
-    setReason('')
+    setReason(null)
+    setNote('')
+    setTouched(false)
+  }
+
+  const confirmReady = () => {
+    setReadyOpen(false)
+    markReady.mutate()
   }
 
   return (
-    <>
-      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        <Card style={styles.summary}>
-          <View style={styles.summaryTop}>
-            <View style={styles.summaryHeadings}>
-              <Text style={[styles.ref, { color: colors.mutedForeground }]}>{orderRef(order.id)}</Text>
-              <Text style={[styles.amount, { color: colors.foreground }]}>
-                {formatKobo(order.total_kobo)}
-              </Text>
-            </View>
-            <Badge label={statusLabel(order.status)} bg={colors.primaryMuted} fg={colors.primary} />
+    <View style={styles.screen}>
+      {toolbar}
+      <ScrollView contentContainerStyle={[styles.body, hasBar && { paddingBottom: 24 }]} showsVerticalScrollIndicator={false}>
+        <Box style={{ gap: 9 }}>
+          <View style={styles.row}>
+            <StatusPill label={statusLabel(order.status)} tone={info.tone} />
+            <Txt bold color="muted" style={{ fontSize: 13 }}>{orderRef(order.id)}</Txt>
           </View>
-          <Text style={[styles.updated, { color: colors.subtleForeground }]}>
-            Placed {formatDateTime(order.created_at)}
-          </Text>
-        </Card>
+          <View>
+            <Txt variant="small" color="muted">Your order total</Txt>
+            <Money label={formatKobo(order.total_kobo)} size={32} />
+          </View>
+          <Txt variant="small" color="muted">Placed {formatDateTime(order.created_at)}</Txt>
+        </Box>
 
-        <Card style={styles.block}>
-          <View style={styles.blockHead}>
-            <Receipt size={16} color={colors.primary} />
-            <Text style={[styles.blockTitle, { color: colors.foreground }]}>
-              Items to prepare ({order.items.length})
-            </Text>
-          </View>
-          {order.items.map((item, i) => (
-            <View
-              key={item.id}
-              style={[
-                styles.itemRow,
-                i < order.items.length - 1 && {
-                  borderBottomColor: colors.border,
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                },
-              ]}
-            >
-              {item.product_image_url ? (
-                <Image
-resizeMethod="resize"
-                  source={{ uri: item.product_image_url }}
-                  style={[styles.itemThumb, { borderColor: colors.border }]}
-                />
-              ) : (
-                <View style={[styles.itemThumb, styles.itemThumbEmpty, { backgroundColor: colors.muted }]}>
-                  <Package size={16} color={colors.subtleForeground} />
-                </View>
-              )}
-              <View style={[styles.qty, { backgroundColor: colors.muted }]}>
-                <Text style={[styles.qtyText, { color: colors.mutedForeground }]}>
-                  {item.quantity}×
-                </Text>
-              </View>
-              <Text style={[styles.itemName, { color: colors.foreground }]} numberOfLines={2}>
-                {item.product_name}
-              </Text>
-              <Text style={[styles.itemPrice, { color: colors.mutedForeground }]}>
-                {formatKobo(item.subtotal_kobo)}
-              </Text>
-            </View>
-          ))}
-          <View style={[styles.totalRow, { borderTopColor: colors.border }]}>
-            <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>Order total</Text>
-            <Text style={[styles.totalValue, { color: colors.foreground }]}>
-              {formatKobo(order.total_kobo)}
-            </Text>
-          </View>
-        </Card>
-
-        {/* Name only: the customer's address, phone and email are deliberately never shown to vendors. */}
-        <Card style={styles.block}>
-          <View style={styles.blockHead}>
-            <User size={16} color={colors.primary} />
-            <Text style={[styles.blockTitle, { color: colors.foreground }]}>Customer</Text>
-          </View>
-          <Text style={[styles.addressText, { color: colors.foreground }]}>
-            {order.customer_name ?? 'Customer'}
-          </Text>
-          <Text style={[styles.addressHint, { color: colors.subtleForeground }]}>
-            A rider collects from your store — you do not deliver this yourself.
-          </Text>
-        </Card>
-
-        <Card style={styles.block}>
-          <View style={styles.blockHead}>
-            <CheckCircle2 size={16} color={colors.primary} />
-            <Text style={[styles.blockTitle, { color: colors.foreground }]}>Progress</Text>
-          </View>
-          <Journey status={order.status} />
-        </Card>
-
-        {actions.length > 0 ? (
-          <View style={styles.actions}>
-            {actions.map((a) => (
-              <Button
-                key={a.action}
-                label={a.label}
-                variant={a.variant}
-                size="lg"
-                loading={isPending}
-                onPress={() => {
-                  if (a.action === 'accept') accept.mutate()
-                  else if (a.action === 'ready') markReady.mutate()
-                  else setRejectOpen(true)
-                }}
-              />
-            ))}
-          </View>
+        {!online ? (
+          <Notice tone="warn" icon="offline">You’re offline. You can read this order, but accepting, rejecting and marking ready need a connection.</Notice>
+        ) : paid ? (
+          <Notice tone="warn" icon="info">Respond to this order. Accept or reject within 30 minutes.</Notice>
         ) : (
-          <Card>
-            <Text style={[styles.noActions, { color: colors.mutedForeground }]}>
-              Nothing to do here — this order has moved past your part of the handoff.
-            </Text>
-          </Card>
+          <Notice tone={info.tone} icon="info">{info.note}</Notice>
         )}
+
+        {note300 ? (
+          <View style={{ gap: 8 }}>
+            <Txt variant="section" accessibilityRole="header" style={styles.h2}>Note from the customer</Txt>
+            <Box>
+              <Txt>{note300}</Txt>
+            </Box>
+          </View>
+        ) : null}
+
+        <View style={{ gap: 8 }}>
+          <Txt variant="section" accessibilityRole="header" style={styles.h2}>Items to prepare ({items.length})</Txt>
+          <Box style={{ padding: 0 }}>
+            {items.length === 0 ? (
+              <View style={{ padding: 15 }}><Txt color="muted">Item details are unavailable.</Txt></View>
+            ) : (
+              items.map((item) => {
+                const option = itemOption(item)
+                return (
+                  <View key={item.id} style={[styles.item, { borderBottomColor: t.line }]}>
+                    {item.product_image_url ? (
+                      <Image resizeMethod="resize" source={{ uri: item.product_image_url }} style={[styles.thumb, { backgroundColor: t.soft }]} accessibilityIgnoresInvertColors />
+                    ) : (
+                      <View style={[styles.thumb, styles.noThumb, { backgroundColor: t.soft }]}><Icon name="box" size={22} color={t.muted} /></View>
+                    )}
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Txt bold numberOfLines={3} style={{ fontSize: 15 }}>{item.quantity} × {item.product_name}</Txt>
+                      {option ? <Txt variant="small" color="muted">{option}</Txt> : null}
+                    </View>
+                    <Money label={formatKobo(item.subtotal_kobo)} size={15} />
+                  </View>
+                )
+              })
+            )}
+            <View style={styles.totalRow}>
+              <Txt bold>Order total</Txt>
+              <Money label={formatKobo(order.total_kobo)} size={18} />
+            </View>
+          </Box>
+          <Txt variant="caption" color="muted">Based on your prices. Customer delivery fees are not included.</Txt>
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <Txt variant="section" accessibilityRole="header" style={styles.h2}>Customer</Txt>
+          <Box style={styles.customer}>
+            <View style={[styles.avatar, { backgroundColor: t.faint }]}><Icon name="user" size={20} color={t.blue} /></View>
+            <View style={{ flex: 1 }}>
+              <Txt bold>{firstName(order.customer_name)}</Txt>
+              <Txt variant="small" color="muted">Customer first name. A rider collects from your store.</Txt>
+            </View>
+          </Box>
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <Txt variant="section" accessibilityRole="header" style={styles.h2}>Order journey</Txt>
+          <Box><Journey order={order} /></Box>
+        </View>
       </ScrollView>
 
-      {/* Rejection needs a written reason: the backend refunds the customer automatically and
-          the reason is what they are shown. */}
-      <Modal visible={rejectOpen} transparent animationType="fade" onRequestClose={() => setRejectOpen(false)}>
-        <View style={[styles.modalOverlay, { backgroundColor: colors.overlay }]}>
-          <Card style={styles.modalCard}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Reject this order?</Text>
-            <Text style={[styles.modalBody, { color: colors.mutedForeground }]}>
-              The customer is refunded automatically and will see your reason. This cannot be undone.
-            </Text>
-            <TextInput
-              style={[
-                styles.reasonInput,
-                {
-                  color: colors.foreground,
-                  backgroundColor: colors.backgroundElevated,
-                  borderColor: reasonError ? colors.destructive : colors.border,
-                },
-              ]}
-              value={reason}
-              onChangeText={setReason}
-              placeholder="e.g. Out of stock until Friday"
-              placeholderTextColor={colors.subtleForeground}
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
-            />
-            {reasonError ? (
-              <Text style={[styles.reasonError, { color: colors.destructive }]}>{reasonError}</Text>
-            ) : null}
-            <View style={styles.modalActions}>
-              <Button
-                label="Cancel"
-                variant="outline"
-                onPress={() => {
-                  setRejectOpen(false)
-                  setReasonError(null)
-                }}
-                style={styles.flex1}
-              />
-              <Button
-                label="Reject"
-                variant="destructive"
-                onPress={submitReject}
-                style={styles.flex1}
-              />
-            </View>
-          </Card>
+      {paid ? (
+        <ActionBar inset={false}>
+          <View style={styles.actions}>
+            <Btn label="Reject" variant="danger" style={{ flex: 1 }} disabled={!online || isPending} onPress={() => setRejectOpen(true)} />
+            <Btn label="Accept order" style={{ flex: 1 }} busy={accept.isPending} busyLabel="Accepting…" disabled={!online || isPending} onPress={() => accept.mutate()} />
+          </View>
+        </ActionBar>
+      ) : preparing ? (
+        <ActionBar inset={false}>
+          <Btn label="Mark ready for pickup" icon="box" busy={markReady.isPending} busyLabel="Marking ready…" disabled={!online || isPending} onPress={() => setReadyOpen(true)} />
+        </ActionBar>
+      ) : waiting ? (
+        <ActionBar inset={false}>
+          <View style={styles.waiting}>
+            <Icon name="truck" size={20} color={t.green} />
+            <Txt bold color="green">Waiting for rider pickup</Txt>
+          </View>
+        </ActionBar>
+      ) : null}
+
+      <Panel visible={rejectOpen} title="Reject order?" onClose={closeReject}>
+        <Txt color="muted" variant="small">Choose a reason. The customer will be notified and refunded.</Txt>
+        <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+          {REJECT_REASONS.map((r) => {
+            const on = reason === r.value
+            return (
+              <Pressable
+                key={r.value}
+                onPress={() => setReason(r.value)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={r.label}
+                style={[styles.reason, { borderColor: on ? t.blue : t.line, backgroundColor: on ? t.faint : t.bg }]}
+              >
+                <View style={[styles.radio, { borderColor: on ? t.blue : t.muted }]}>{on ? <View style={[styles.radioDot, { backgroundColor: t.blue }]} /> : null}</View>
+                <Txt bold style={{ fontSize: 15 }}>{r.label}</Txt>
+              </Pressable>
+            )
+          })}
+          {touched && !reason ? <Txt color="red" variant="small" accessibilityLiveRegion="polite">Choose a reason.</Txt> : null}
         </View>
-      </Modal>
-    </>
+        <View style={{ gap: 6 }}>
+          <Txt bold variant="small">{needsNote ? 'Note (required for other)' : 'Note (optional)'}</Txt>
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            placeholder="Add context for AVDAN"
+            placeholderTextColor={t.muted}
+            accessibilityLabel="Reject note"
+            multiline
+            maxLength={REJECT_NOTE_MAX}
+            textAlignVertical="top"
+            style={[styles.noteInput, { color: t.ink, borderColor: touched && noteMissing ? t.red : t.line, backgroundColor: t.bg, fontFamily: designFont.regular }]}
+          />
+          {touched && noteMissing ? <Txt color="red" variant="small" accessibilityLiveRegion="polite">Tell us why you can’t fulfil this order.</Txt> : null}
+        </View>
+        <Btn label="Reject order" variant="danger" busy={reject.isPending} busyLabel="Rejecting…" disabled={!online} onPress={submitReject} />
+        <Btn label="Cancel" variant="secondary" onPress={closeReject} />
+      </Panel>
+
+      <Panel visible={readyOpen} title="Mark ready for pickup?" onClose={() => setReadyOpen(false)}>
+        <Txt color="muted">Confirm the items are packed. A rider will be assigned to collect this order from your store.</Txt>
+        <Btn label="Yes, it’s ready" disabled={!online} onPress={confirmReady} />
+        <Btn label="Not yet" variant="secondary" onPress={() => setReadyOpen(false)} />
+      </Panel>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
-  centered: { flex: 1, justifyContent: 'center', padding: spacing.lg },
-  skeletonCard: { gap: spacing.md },
-  summary: { gap: spacing.sm },
-  summaryTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  summaryHeadings: { gap: 2, flex: 1 },
-  ref: { fontFamily: fonts.sansMedium, fontSize: 12.5, letterSpacing: 0.4 },
-  amount: { fontFamily: fonts.display, fontSize: 27 },
-  updated: { fontFamily: fonts.sans, fontSize: 12 },
-  block: { gap: spacing.md },
-  blockHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  blockTitle: { fontFamily: fonts.sansSemiBold, fontSize: 14.5 },
-  addressText: { fontFamily: fonts.sans, fontSize: 15, lineHeight: 22 },
-  addressHint: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 18 },
-  itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  itemThumb: { width: 40, height: 40, borderRadius: radius.sm, borderWidth: 1 },
-  itemThumbEmpty: { alignItems: 'center', justifyContent: 'center', borderWidth: 0 },
-  qty: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radius.sm,
-    minWidth: 34,
-    alignItems: 'center',
-  },
-  qtyText: { fontFamily: fonts.sansSemiBold, fontSize: 12 },
-  itemName: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 14, lineHeight: 19 },
-  itemPrice: { fontFamily: fonts.sansSemiBold, fontSize: 13.5 },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  totalLabel: { fontFamily: fonts.sansMedium, fontSize: 13.5 },
-  totalValue: { fontFamily: fonts.display, fontSize: 18 },
-  journeyRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
-  journeyRail: { alignItems: 'center', width: 18 },
-  journeyDot: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  journeyLine: { width: 2, height: 22 },
-  journeyLabel: { fontSize: 14, lineHeight: 18, paddingBottom: 22, flex: 1 },
-  halted: { padding: spacing.md, borderRadius: radius.md },
-  haltedText: { fontFamily: fonts.sansMedium, fontSize: 13.5, lineHeight: 19 },
-  actions: { gap: spacing.md, marginTop: spacing.xs },
-  noActions: { fontFamily: fonts.sans, fontSize: 14, textAlign: 'center', lineHeight: 20 },
-  modalOverlay: { flex: 1, justifyContent: 'center', padding: spacing.lg },
-  modalCard: { gap: spacing.md },
-  modalTitle: { fontFamily: fonts.display, fontSize: 20 },
-  modalBody: { fontFamily: fonts.sans, fontSize: 14, lineHeight: 20 },
-  reasonInput: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    fontFamily: fonts.sans,
-    fontSize: 14.5,
-    minHeight: 84,
-  },
-  reasonError: { fontFamily: fonts.sansMedium, fontSize: 12.5 },
-  modalActions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xs },
-  flex1: { flex: 1 },
+  screen: { flex: 1 },
+  body: { padding: 18, gap: 16, paddingBottom: 32 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  h2: { fontSize: 20, lineHeight: 25 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 15, borderBottomWidth: 1 },
+  thumb: { width: 58, height: 58, borderRadius: 12 },
+  noThumb: { alignItems: 'center', justifyContent: 'center' },
+  totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 15 },
+  customer: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  actions: { flexDirection: 'row', gap: 12 },
+  waiting: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  jRow: { flexDirection: 'row', gap: 12 },
+  jRail: { alignItems: 'center', width: 24 },
+  jDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  jLine: { width: 2, flex: 1, minHeight: 18 },
+  jText: { flex: 1, paddingBottom: 16, gap: 1 },
+  panelWrap: { flex: 1, justifyContent: 'flex-end' },
+  panel: { borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10, paddingHorizontal: 18, maxHeight: '90%' },
+  handle: { width: 38, height: 5, borderRadius: 12, alignSelf: 'center', marginBottom: 5 },
+  panelHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  reason: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14 },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  radioDot: { width: 10, height: 10, borderRadius: 5 },
+  noteInput: { minHeight: 84, borderWidth: 1, borderRadius: 14, padding: 12, fontSize: 15 },
 })
