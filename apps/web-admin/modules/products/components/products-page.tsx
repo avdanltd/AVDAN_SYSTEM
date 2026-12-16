@@ -23,6 +23,7 @@ import {
   SelectValue,
   Textarea,
 } from '@avdan/ui'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { useAdminProducts } from '../hooks/use-admin-products'
 import { useReviewProduct } from '../hooks/use-review-product'
 import { ProductDetails } from './product-details'
@@ -64,6 +65,7 @@ interface ProductsPageProps {
 
 export function ProductsPage({ vendorId, vendorName, embedded = false }: ProductsPageProps = {}) {
   const router = useRouter()
+  const isAdmin = useIsAdmin()
   const [page, setPage] = useState(1)
   // A vendor's own page opens on everything they have; the all-vendors queue opens on what is waiting.
   const [status, setStatus] = useState(vendorId ? '__all__' : 'PENDING')
@@ -166,7 +168,7 @@ export function ProductsPage({ vendorId, vendorName, embedded = false }: Product
     reject.mutate({ id: rejecting.id, reason: reason.trim() }, { onSuccess: () => setRejecting(null) })
   }
 
-  const columns: Column<AdminProduct>[] = [
+  const allColumns: Column<AdminProduct>[] = [
     {
       key: 'name',
       header: 'Product',
@@ -248,6 +250,9 @@ export function ProductsPage({ vendorId, vendorName, embedded = false }: Product
       ),
     },
   ]
+
+  // Reviewing, pricing and rejecting are admin only.
+  const columns = isAdmin ? allColumns : allColumns.filter((c) => c.key !== 'actions')
 
   return (
     <div className="flex flex-col gap-4 p-6">

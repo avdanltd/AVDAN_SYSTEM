@@ -1,5 +1,5 @@
-import { NotificationsScreen } from '@avdan/mobile'
+import { VendorNotifications } from '@/modules/vendor/components/notifications'
 
 export default function NotificationsRoute() {
-  return <NotificationsScreen />
+  return <VendorNotifications />
 }

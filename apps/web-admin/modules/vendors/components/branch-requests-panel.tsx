@@ -21,6 +21,7 @@ import {
 } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { formatDate } from '@/lib/format'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { useBranchActions, useBranchRequests } from '../hooks/use-branches'
 
 /**
@@ -30,6 +31,7 @@ import { useBranchActions, useBranchRequests } from '../hooks/use-branches'
  */
 export function BranchRequestsPanel() {
   const router = useRouter()
+  const isAdmin = useIsAdmin()
   const { data } = useBranchRequests()
   const { approve, reject } = useBranchActions()
   const [approving, setApproving] = useState<BranchRequest | null>(null)
@@ -66,12 +68,16 @@ export function BranchRequestsPanel() {
                 <Button size="sm" variant="outline" onClick={() => router.push(ROUTES.vendor(r.vendor_id))}>
                   Open vendor
                 </Button>
-                <Button size="sm" onClick={() => { setApproving(r); setName(r.target_name ?? '') }}>
-                  Approve
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => { setRejecting(r); setReason('') }}>
-                  Reject
-                </Button>
+                {isAdmin && (
+                  <>
+                    <Button size="sm" onClick={() => { setApproving(r); setName(r.target_name ?? '') }}>
+                      Approve
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => { setRejecting(r); setReason('') }}>
+                      Reject
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
             {r.note && <p className="mt-2 rounded bg-muted p-2 text-xs text-foreground">“{r.note}”</p>}

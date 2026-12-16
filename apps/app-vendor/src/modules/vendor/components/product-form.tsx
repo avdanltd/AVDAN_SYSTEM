@@ -1,21 +1,26 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
+import { useNavigation, usePreventRemove, useRouter } from 'expo-router'
 import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
-import { useRouter } from 'expo-router'
-import { Check, Trash2 } from 'lucide-react-native'
-import { z } from 'zod'
+  ActionBar,
+  Box,
+  Btn,
+  EmptyBlock,
+  Field,
+  Icon,
+  Money,
+  Notice,
+  Pill,
+  Sheet,
+  ShimmerBlock,
+  Toolbar,
+  Txt,
+  formatKobo,
+  hasOptions,
+  useDesign,
+  type OptionsKind,
+} from '@avdan/mobile'
 
-import { categoryOptions } from '../lib/product-status'
-import { ImagePickerField } from './image-picker-field'
-import { CommissionBreakdown } from './commission-breakdown'
 import {
   useCategories,
   useCategoryCommissions,
@@ -24,417 +29,584 @@ import {
   useUpdateProduct,
   useVendorProfile,
 } from '../hooks/use-vendor'
-import { Button, Card, ConfirmDialog, EmptyState, OptionsEditor, Skeleton, hasOptions, optionsDraftFrom, optionsPayload, optionsTotal, fonts, radius, spacing, useTheme, type OptionsDraft } from '@avdan/mobile'
-
-/**
- * Mirrors CreateProductRequest in services/vendor/schemas.py: name 1-255, price_kobo > 0,
- * stock_qty >= 0. Price is entered in naira and converted to kobo on submit — every monetary
- * value crossing the API is an integer number of kobo.
- */
-const productSchema = z.object({
-  name: z.string().trim().min(1, 'Give the product a name').max(255, 'Name is too long'),
-  description: z.string().trim().max(2000, 'Description is too long').optional(),
-  priceNaira: z
-    .string()
-    .trim()
-    .refine((v) => /^\d+(\.\d{1,2})?$/.test(v), 'Enter a price like 4500 or 4500.50')
-    .refine((v) => Number(v) > 0, 'Price must be greater than zero'),
-  stock: z
-    .string()
-    .trim()
-    .refine((v) => /^\d+$/.test(v), 'Stock must be a whole number'),
-  categoryId: z.string().min(1, 'Choose a category'),
-})
-
-/**
- * Defined at module scope on purpose. Declaring this inside ProductForm would give it a new
- * component identity on every render, remounting the TextInput it wraps and dismissing the
- * keyboard after each keystroke.
- */
-function Field({
-  label,
-  error,
-  hint,
-  children,
-}: {
-  label: string
-  error?: string
-  hint?: string
-  children: React.ReactNode
-}) {
-  const { colors } = useTheme()
-  return (
-    <View style={styles.field}>
-      <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
-      {children}
-      {error ? (
-        <Text style={[styles.error, { color: colors.destructive }]}>{error}</Text>
-      ) : hint ? (
-        <Text style={[styles.hint, { color: colors.subtleForeground }]}>{hint}</Text>
-      ) : null}
-    </View>
-  )
-}
+import {
+  ERROR_STEP,
+  STEPS,
+  buildCreatePayload,
+  buildUpdatePayload,
+  derived,
+  draftFromProduct,
+  draftPriceKobo,
+  emptyDraft,
+  firstErrorStep,
+  isDirty,
+  optionsKind,
+  reviewImpact,
+  validateDraft,
+  type DraftErrors,
+  type ProductDraft,
+} from '../lib/product-draft'
+import { CategoryPicker } from './category-picker'
+import { parseWholeCount } from '../lib/money'
+import { categoryOptions, listingBadge, onPlatformDeal } from '../lib/product-status'
+import type { Category, Product } from '../types'
+import { CommissionBreakdown } from './commission-breakdown'
+import { ImagePickerField } from './image-picker-field'
+import { ProductOptions } from './product-options'
+import { useOnline } from './product-parts'
 
 interface Props {
   /** Omit to create a new product. */
   productId?: string
 }
 
+/** Loads what the form needs, then hands over to the editor so its state starts from real data. */
 export function ProductForm({ productId }: Props) {
   const router = useRouter()
-  const { colors } = useTheme()
-  const { data: profile, isLoading: profileLoading } = useVendorProfile()
-  const { data: categories, isLoading: categoriesLoading } = useCategories()
-
+  const { t } = useDesign()
+  const online = useOnline()
+  const profileQ = useVendorProfile()
+  const categoriesQ = useCategories()
   const existing = useMemo(
-    () => (productId ? profile?.products?.find((p) => p.id === productId) : undefined),
-    [profile, productId],
+    () => (productId ? profileQ.data?.products?.find((p) => p.id === productId) : undefined),
+    [profileQ.data, productId],
   )
 
-  const [name, setName] = useState(existing?.name ?? '')
-  const [description, setDescription] = useState(existing?.description ?? '')
-  const [priceNaira, setPriceNaira] = useState(
-    existing ? String(existing.price_kobo / 100) : '',
-  )
-  const [stock, setStock] = useState(existing ? String(existing.stock_qty) : '0')
-  const [categoryId, setCategoryId] = useState(existing?.category_id ?? '')
-  const { data: commissions } = useCategoryCommissions()
-  const [model, setModel] = useState<'MARKUP' | 'COMMISSION'>(existing?.pricing_model ?? 'MARKUP')
-  const [imageUrls, setImageUrls] = useState<string[]>(existing?.image_urls ?? [])
-  const [options, setOptions] = useState<OptionsDraft>(() => optionsDraftFrom(existing))
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [focused, setFocused] = useState<string | null>(null)
-  const [deleteOpen, setDeleteOpen] = useState(false)
+  const loading = (productId ? profileQ.isLoading : false) || categoriesQ.isLoading
+  const failed = (productId ? profileQ.isError && !profileQ.data : false) || (categoriesQ.isError && !categoriesQ.data)
 
-  const create = useCreateProduct(() => router.back())
-  const update = useUpdateProduct(productId ?? '', () => router.back())
-  const remove = useDeleteProduct(() => router.back())
-
-  const isPending = create.isPending || update.isPending || remove.isPending
-
-  if (productId && (profileLoading || !profile)) {
-    return (
-      <ScrollView contentContainerStyle={styles.container}>
-        <Card style={styles.skeletonCard}>
-          <Skeleton height={20} width="40%" />
-          <Skeleton height={48} />
-          <Skeleton height={20} width="40%" />
-          <Skeleton height={48} />
-        </Card>
-      </ScrollView>
+  let body: ReactNode
+  if (loading) {
+    body = (
+      <View style={styles.pad}>
+        <ShimmerBlock height={28} width="50%" />
+        <ShimmerBlock height={48} />
+        <ShimmerBlock height={48} />
+        <ShimmerBlock height={96} />
+      </View>
     )
-  }
-
-  if (productId && !existing) {
-    return (
-      <View style={styles.centered}>
-        <EmptyState
-          title="Product not found"
-          description="It may have been removed from your catalog."
-          action={<Button label="Go back" variant="outline" onPress={() => router.back()} fullWidth={false} />}
+  } else if (failed) {
+    body = (
+      <View style={styles.pad}>
+        <EmptyBlock
+          icon={online ? 'info' : 'offline'}
+          tone="danger"
+          title={online ? "Couldn't load this product" : "You're offline"}
+          text={online ? 'Something went wrong. Please try again.' : 'Check your connection, then try again.'}
+          action="Try again"
+          onAction={() => {
+            void profileQ.refetch()
+            void categoriesQ.refetch()
+          }}
         />
       </View>
     )
+  } else if (productId && !existing) {
+    body = (
+      <View style={styles.pad}>
+        <EmptyBlock
+          icon="box"
+          title="Product not found"
+          text="It may have been removed from your catalog."
+          action="Go back"
+          onAction={() => router.back()}
+        />
+      </View>
+    )
+  } else {
+    return <Editor existing={existing} categories={categoriesQ.data ?? []} />
   }
-
-  const sizeType = (categories ?? []).find((c) => c.id === categoryId)?.size_type
-  // Shoes and clothes list sizes; everything else lists units (kg, litres…) if it has them.
-  const editorKind = sizeType ?? 'unit'
-  const countedBySize = hasOptions(options)
-  const pricedBySize = Object.keys(options.rows).some((k) => k !== '')
-  const sizePrices = Object.values(options.rows).flatMap((r) => (r.price && r.price > 0 ? [r.price] : []))
-  const lowestSize = sizePrices.length > 0 ? Math.min(...sizePrices) : null
-
-  const priceKobo = Math.round(Number(pricedBySize && lowestSize !== null ? lowestSize : priceNaira) * 100) || 0
-  // A product keeps the rate it was priced at until its price, category or model changes.
-  const unchanged =
-    existing?.pricing_model === 'COMMISSION' &&
-    existing.category_id === categoryId &&
-    priceKobo === existing.price_kobo
-  const percent = unchanged
-    ? existing.commission_percent
-    : commissions?.find((c) => c.category_id === categoryId)?.percent
-
-  const handleSubmit = () => {
-    const result = productSchema.safeParse({
-      name,
-      description: description || undefined,
-      priceNaira: pricedBySize && lowestSize !== null ? String(lowestSize) : priceNaira,
-      stock: countedBySize ? String(optionsTotal(options)) : stock,
-      categoryId,
-    })
-    if (!result.success) {
-      const next: Record<string, string> = {}
-      for (const issue of result.error.issues) {
-        const key = issue.path[0]
-        if (typeof key === 'string' && !next[key]) next[key] = issue.message
-      }
-      setErrors(next)
-      return
-    }
-    const picked = optionsPayload(options)
-    if (picked.error) {
-      setErrors({ sizes: picked.error })
-      return
-    }
-    setErrors({})
-
-    const payload = {
-      name: result.data.name,
-      description: result.data.description ?? null,
-      // Naira -> kobo. Math.round guards against float drift on values like 4500.55.
-      price_kobo: Math.round(Number(result.data.priceNaira) * 100),
-      stock_qty: Number(result.data.stock),
-      image_urls: imageUrls,
-      pricing_model: model,
-      category_id: result.data.categoryId,
-      // Taking every option off sends empty values, which clears them.
-      colors: picked.colors ?? [],
-      variant_stock: picked.variant_stock ?? {},
-      size_stock: picked.size_stock ?? {},
-      size_prices: picked.size_prices ?? {},
-    }
-
-    if (productId) update.mutate(payload)
-    else create.mutate(payload)
-  }
-
-  const confirmDelete = () => setDeleteOpen(true)
-
-  const fieldStyle = (key: string) => [
-    styles.inputWrap,
-    {
-      backgroundColor: colors.card,
-      borderColor: errors[key] ? colors.destructive : focused === key ? colors.primary : colors.border,
-      borderWidth: focused === key || errors[key] ? 1.6 : 1,
-    },
-  ]
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={90}
+    <View style={[styles.flex, { backgroundColor: t.bg }]}>
+      <Toolbar title="Product" onBack={() => router.back()} />
+      {body}
+    </View>
+  )
+}
+
+/* ── Step indicator ─────────────────────────────────────────────────────────── */
+
+function StepIndicator({ step }: { step: number }) {
+  const { t } = useDesign()
+  return (
+    <View
+      style={styles.steps}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={`Step ${step + 1} of ${STEPS.length}, ${STEPS[step]}`}
+      accessibilityValue={{ min: 1, max: STEPS.length, now: step + 1 }}
     >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Card style={styles.card}>
-          <Field label="Product name" error={errors.name}>
-            <View style={fieldStyle('name')}>
-              <TextInput
-                style={[styles.input, { color: colors.foreground }]}
-                value={name}
-                onChangeText={setName}
-                onFocus={() => setFocused('name')}
-                onBlur={() => setFocused(null)}
-                placeholder="e.g. Samsung Galaxy A15"
-                placeholderTextColor={colors.subtleForeground}
-              />
-            </View>
-          </Field>
+      {STEPS.map((name, i) => (
+        <View key={name} style={[styles.bar, { backgroundColor: i <= step ? t.primary : t.line }]} />
+      ))}
+    </View>
+  )
+}
 
-          <Field label="Description" error={errors.description} hint="Optional, but it helps customers decide. AVDAN reviews the description, photos and price; changing any of them later sends the product back for approval.">
-            <View style={[...fieldStyle('description'), styles.textareaWrap]}>
-              <TextInput
-                style={[styles.input, styles.textarea, { color: colors.foreground }]}
-                value={description}
-                onChangeText={setDescription}
-                onFocus={() => setFocused('description')}
-                onBlur={() => setFocused(null)}
-                placeholder="What makes this product worth buying?"
-                placeholderTextColor={colors.subtleForeground}
-                multiline
-                textAlignVertical="top"
-              />
-            </View>
-          </Field>
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.summaryRow}>
+      <Txt color="muted" style={styles.flex}>{label}</Txt>
+      <Txt bold style={{ flexShrink: 1, textAlign: 'right' }}>{value}</Txt>
+    </View>
+  )
+}
 
-          <Field label="Pricing model">
-            <View style={styles.chips}>
-              {(
-                [
-                  ['MARKUP', 'Markup: you set what you receive'],
-                  ['COMMISSION', 'Commission: you set what customers pay'],
-                ] as const
-              ).map(([value, label]) => {
-                const selected = model === value
-                return (
-                  <Pressable
-                    key={value}
-                    onPress={() => setModel(value)}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: selected ? colors.primary : colors.muted,
-                        borderColor: selected ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    {selected ? <Check size={13} color={colors.primaryForeground} /> : null}
-                    <Text style={[styles.chipText, { color: selected ? colors.primaryForeground : colors.mutedForeground }]}>
-                      {label}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
-          </Field>
+/* ── Editor ─────────────────────────────────────────────────────────────────── */
 
-          <View style={styles.pairRow}>
-            <View style={styles.flex1}>
-              <Field label={(model === 'COMMISSION' ? 'Selling price (₦)' : 'Your price (₦): AVDAN sets the customer price') + (pricedBySize ? ' (lowest size)' : '')} error={errors.priceNaira}>
-                <View style={fieldStyle('priceNaira')}>
-                  <TextInput
-                    style={[styles.input, { color: colors.foreground }]}
-                    value={pricedBySize && lowestSize !== null ? String(lowestSize) : priceNaira}
-                    editable={!pricedBySize}
-                    onChangeText={setPriceNaira}
-                    onFocus={() => setFocused('priceNaira')}
-                    onBlur={() => setFocused(null)}
-                    placeholder="4500"
-                    placeholderTextColor={colors.subtleForeground}
-                    keyboardType="decimal-pad"
-                  />
-                </View>
-              </Field>
+function Editor({ existing, categories }: { existing: Product | undefined; categories: Category[] }) {
+  const router = useRouter()
+  const navigation = useNavigation()
+  const { t } = useDesign()
+  const online = useOnline()
+  const { data: commissions } = useCategoryCommissions()
+
+  const initial = useMemo(() => (existing ? draftFromProduct(existing) : emptyDraft()), [existing])
+  const [draft, setDraft] = useState<ProductDraft>(initial)
+  const [step, setStep] = useState(0)
+  const [attempted, setAttempted] = useState<number[]>([])
+  const [done, setDone] = useState(false)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [categoryOpen, setCategoryOpen] = useState(false)
+  const pendingAction = useRef<Parameters<typeof navigation.dispatch>[0] | null>(null)
+  const scroll = useRef<ScrollViewInstance>(null)
+
+  const create = useCreateProduct(() => setDone(true))
+  const update = useUpdateProduct(existing?.id ?? '', () => setDone(true))
+  const remove = useDeleteProduct(() => setDone(true))
+  const saving = create.isPending || update.isPending
+  const busy = saving || remove.isPending
+
+  const dirty = isDirty(draft, initial)
+  usePreventRemove(dirty && !done, ({ data }) => {
+    pendingAction.current = data.action
+    setDiscardOpen(true)
+  })
+  useEffect(() => {
+    if (done) router.back()
+  }, [done, router])
+
+  const set = (patch: Partial<ProductDraft>) => setDraft((d) => ({ ...d, ...patch }))
+  const all = validateDraft(draft)
+  const errors: DraftErrors = {}
+  for (const k of Object.keys(all) as (keyof DraftErrors)[]) {
+    if (attempted.includes(ERROR_STEP[k])) errors[k] = all[k]
+  }
+
+  const deal = existing ? onPlatformDeal(existing) : false
+  const kind: OptionsKind = optionsKind(categories, draft.categoryId)
+  const { counted, pricedBySize, lowestSizeNaira, stockTotal } = derived(draft)
+  const priceKobo = draftPriceKobo(draft) ?? 0
+  const impact = reviewImpact(existing, draft)
+  const categoryLabel = categoryOptions(categories).find((c) => c.id === draft.categoryId)?.label
+  const unchangedRate =
+    existing?.pricing_model === 'COMMISSION' && existing.category_id === draft.categoryId && priceKobo === existing.price_kobo
+  const percent = unchangedRate
+    ? (existing?.commission_percent ?? null)
+    : (commissions?.find((c) => c.category_id === draft.categoryId)?.percent ?? null)
+
+  const requestExit = () => {
+    if (dirty && !done) {
+      pendingAction.current = null
+      setDiscardOpen(true)
+    } else router.back()
+  }
+  const discard = () => {
+    const action = pendingAction.current
+    setDiscardOpen(false)
+    setDone(true)
+    // setDone(true) already pops this screen (see the effect above). Replaying an interrupted
+    // plain back on top of that would pop twice and land on the previously used tab, so only
+    // other navigations (e.g. tapping a tab) are replayed.
+    if (action && action.type !== 'GO_BACK') setTimeout(() => navigation.dispatch(action), 0)
+  }
+
+  const goTo = (n: number) => {
+    setStep(n)
+    scroll.current?.scrollTo({ y: 0, animated: false })
+  }
+
+  const next = () => {
+    const bad = (Object.keys(all) as (keyof DraftErrors)[]).filter((k) => ERROR_STEP[k] === step)
+    setAttempted((a) => (a.includes(step) ? a : [...a, step]))
+    if (bad.length > 0) return
+    goTo(step + 1)
+  }
+
+  const save = () => {
+    const bad = validateDraft(draft)
+    if (Object.keys(bad).length > 0) {
+      setAttempted([0, 1, 2, 3])
+      goTo(firstErrorStep(bad))
+      return
+    }
+    if (existing) {
+      if (impact.needsReview && !reviewOpen) return setReviewOpen(true)
+      const payload = buildUpdatePayload(draft, existing)
+      if (!payload) return
+      setReviewOpen(false)
+      if (Object.keys(payload).length === 0) return setDone(true)
+      update.mutate(payload)
+    } else {
+      const payload = buildCreatePayload(draft)
+      if (payload) create.mutate(payload)
+    }
+  }
+
+  const heading = STEPS[step] ?? ''
+  const last = step === STEPS.length - 1
+
+  return (
+    <View style={[styles.flex, { backgroundColor: t.bg }]}>
+      <Toolbar title="Product" onBack={requestExit} />
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView ref={scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <View style={styles.titleBlock}>
+            <Txt variant="caption" bold color="muted">{`Step ${step + 1} of ${STEPS.length}`}</Txt>
+            <View style={styles.titleRow}>
+              <Txt variant="largeTitle" accessibilityRole="header" style={styles.flex}>{heading}</Txt>
+              <Pill label={existing ? 'Edit product' : 'New product'} tone="info" />
             </View>
-            <View style={styles.flex1}>
-              <Field label={countedBySize ? 'Stock (all options)' : 'Stock'} error={errors.stock}>
-                <View style={fieldStyle('stock')}>
-                  <TextInput
-                    style={[styles.input, { color: colors.foreground }]}
-                    value={countedBySize ? String(optionsTotal(options)) : stock}
-                    editable={!countedBySize}
-                    onChangeText={setStock}
-                    onFocus={() => setFocused('stock')}
-                    onBlur={() => setFocused(null)}
-                    placeholder="0"
-                    placeholderTextColor={colors.subtleForeground}
-                    keyboardType="number-pad"
-                  />
-                </View>
-              </Field>
-            </View>
+            <StepIndicator step={step} />
           </View>
 
-          {model === 'COMMISSION' && priceKobo > 0 ? (
-            <CommissionBreakdown priceKobo={priceKobo} percent={percent ?? null} />
+          {!online ? <Notice tone="warn" icon="offline">You are offline. You can keep editing, but saving needs a connection.</Notice> : null}
+
+          {step === 0 ? (
+            <Box style={styles.card}>
+              {existing?.approval_status === 'REJECTED' ? (
+                <View style={[styles.rejected, { backgroundColor: t.redbg }]} accessibilityRole="alert">
+                  <Icon name="info" size={18} color={t.red} />
+                  <View style={styles.flex}>
+                    <Txt bold color="red">Needs a correction</Txt>
+                    <Txt variant="small" color="red">{existing.rejection_reason?.trim() || 'AVDAN did not approve this product.'}</Txt>
+                    <Txt variant="small" bold color="red" style={{ marginTop: 4 }}>Edit it to resubmit</Txt>
+                  </View>
+                </View>
+              ) : null}
+              <Field
+                label="Product name"
+                value={draft.name}
+                onChangeText={(v) => set({ name: v })}
+                placeholder="e.g. Basmati Rice 25kg"
+                maxLength={255}
+                error={errors.name}
+              />
+              <View style={{ gap: 7 }}>
+                <Txt bold style={{ fontSize: 14 }}>Category</Txt>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Category, ${categoryLabel ?? 'not chosen'}`}
+                  onPress={() => setCategoryOpen(true)}
+                  style={[styles.select, { borderColor: errors.category ? t.red : t.line, backgroundColor: t.bg }]}
+                >
+                  <Txt color={categoryLabel ? 'ink' : 'muted'} style={styles.flex}>{categoryLabel ?? 'Choose a category'}</Txt>
+                  <Icon name="down" size={18} color={t.muted} />
+                </Pressable>
+                {errors.category ? <Txt variant="small" color="red" accessibilityLiveRegion="polite">{errors.category}</Txt> : null}
+              </View>
+              <Field
+                label="Description (optional)"
+                value={draft.description}
+                onChangeText={(v) => set({ description: v })}
+                placeholder="What makes this product worth buying?"
+                multiline
+                textAlignVertical="top"
+                maxLength={2000}
+                style={{ minHeight: 96 }}
+              />
+              <Txt variant="small" color="muted">
+                AVDAN reviews the name, description, photos and price. Changing any of them later sends the product back for approval.
+              </Txt>
+            </Box>
           ) : null}
 
-          <Field label="Images">
-            <ImagePickerField value={imageUrls} onChange={setImageUrls} />
-          </Field>
-
-          <Field label="Category" error={errors.categoryId}>
-            {categoriesLoading ? (
-              <Skeleton height={40} />
-            ) : (
-              <View style={styles.chips}>
-                {categoryOptions(categories ?? []).map((c) => {
-                  const selected = categoryId === c.id
+          {step === 1 ? (
+            <View style={styles.stack}>
+              {deal && existing ? (
+                <Notice tone="other" icon="info">
+                  This product is on a platform deal. AVDAN manages its price, so it cannot be changed here.
+                </Notice>
+              ) : null}
+              <Box style={styles.card}>
+                <Txt variant="title">Pricing model</Txt>
+                {(
+                  [
+                    ['MARKUP', 'Markup', 'You set what you receive. AVDAN sets the customer price.'],
+                    ['COMMISSION', 'Commission', 'You set what customers pay. AVDAN keeps the category commission.'],
+                  ] as const
+                ).map(([value, title, text]) => {
+                  const on = draft.pricingModel === value
                   return (
                     <Pressable
-                      key={c.id}
-                      onPress={() => setCategoryId(c.id)}
+                      key={value}
                       accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      style={[
-                        styles.chip,
-                        {
-                          backgroundColor: selected ? colors.primary : colors.muted,
-                          borderColor: selected ? colors.primary : colors.border,
-                        },
-                      ]}
+                      accessibilityState={{ selected: on, disabled: deal }}
+                      accessibilityLabel={`${title}. ${text}`}
+                      disabled={deal}
+                      onPress={() => set({ pricingModel: value })}
+                      style={[styles.radio, { borderColor: on ? t.blue : t.line, backgroundColor: on ? t.faint : t.bg, opacity: deal ? 0.6 : 1 }]}
                     >
-                      {selected ? <Check size={13} color={colors.primaryForeground} /> : null}
-                      <Text
-                        style={[
-                          styles.chipText,
-                          { color: selected ? colors.primaryForeground : colors.mutedForeground },
-                        ]}
-                      >
-                        {c.label}
-                      </Text>
+                      <View style={[styles.dot, { borderColor: on ? t.primary : t.muted }]}>
+                        {on ? <View style={[styles.dotFill, { backgroundColor: t.primary }]} /> : null}
+                      </View>
+                      <View style={styles.flex}>
+                        <Txt bold>{title}</Txt>
+                        <Txt variant="small" color="muted">{text}</Txt>
+                      </View>
                     </Pressable>
                   )
                 })}
-              </View>
-            )}
-          </Field>
 
-          <Field
-            label={editorKind === 'shoe' ? 'Shoe sizes, prices and stock' : editorKind === 'clothing' ? 'Clothing sizes, prices and stock' : 'Sizes or units, prices and stock'}
-            error={errors.sizes}
-          >
-            <OptionsEditor kind={editorKind} value={options} onChange={setOptions} />
-          </Field>
-        </Card>
+                {pricedBySize ? (
+                  <>
+                    <Field
+                      label="Lowest size price (₦)"
+                      value={lowestSizeNaira === null ? '' : String(lowestSizeNaira)}
+                      editable={false}
+                    />
+                    <Notice icon="info">Prices are set per size in Stock &amp; variants.</Notice>
+                  </>
+                ) : (
+                  <Field
+                    label={draft.pricingModel === 'COMMISSION' ? 'Selling price (₦)' : 'Your price (₦)'}
+                    value={draft.price}
+                    onChangeText={(v) => set({ price: v })}
+                    keyboardType="decimal-pad"
+                    placeholder="e.g. 4500"
+                    editable={!deal}
+                    error={errors.price}
+                  />
+                )}
 
-        <Button
-          label={productId ? 'Save changes' : 'Add product'}
-          onPress={handleSubmit}
-          loading={isPending}
-          size="lg"
-        />
+                {deal && existing?.compare_at_price_kobo ? (
+                  <View style={styles.dealRow}>
+                    <Money label={formatKobo(existing.price_kobo)} size={18} />
+                    <Money label={formatKobo(existing.compare_at_price_kobo)} previous />
+                  </View>
+                ) : null}
 
-        {productId ? (
-          <Button
-            label="Remove product"
-            variant="destructive"
-            icon={<Trash2 size={16} color={colors.destructiveForeground} />}
-            onPress={confirmDelete}
-            disabled={isPending}
-          />
-        ) : null}
+                {draft.pricingModel === 'COMMISSION' ? (
+                  priceKobo > 0 ? <CommissionBreakdown priceKobo={priceKobo} percent={percent} /> : null
+                ) : priceKobo > 0 ? (
+                  <View style={[styles.earn, { backgroundColor: t.soft, borderColor: t.line }]}>
+                    <View style={styles.summaryRow}>
+                      <Txt color="muted" style={styles.flex}>Your earning per item</Txt>
+                      <Money label={formatKobo(priceKobo)} size={16} />
+                    </View>
+                    <Txt variant="small" color="muted">Customer price is set during review.</Txt>
+                  </View>
+                ) : null}
+              </Box>
+              {existing && (existing.special_delivery_fee_kobo ?? 0) > 0 ? (
+                <Notice icon="info">{`A special delivery fee of ${formatKobo(existing.special_delivery_fee_kobo ?? 0)} applies. AVDAN manages it.`}</Notice>
+              ) : null}
+            </View>
+          ) : null}
 
-        <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
-      </ScrollView>
+          {step === 2 ? (
+            <Box style={styles.card}>
+              {counted ? (
+                <View style={[styles.earn, { backgroundColor: t.soft, borderColor: t.line }]}>
+                  <View style={styles.summaryRow}>
+                    <Txt bold style={styles.flex}>Total stock</Txt>
+                    <Txt bold>{String(stockTotal)}</Txt>
+                  </View>
+                  <Txt variant="small" color="muted">Counted from the sizes and colours below.</Txt>
+                </View>
+              ) : (
+                <Field
+                  label="Total stock"
+                  value={draft.stock}
+                  onChangeText={(v) => set({ stock: v })}
+                  keyboardType="number-pad"
+                  error={errors.stock}
+                />
+              )}
+              <Txt variant="small" color="muted">Low stock: 1–5 units. Zero stock hides the item.</Txt>
+              <ProductOptions
+                kind={kind}
+                value={draft.options}
+                onChange={(options) => set({ options })}
+                error={errors.options}
+                locked={deal}
+              />
+            </Box>
+          ) : null}
 
-      <ConfirmDialog
-        visible={deleteOpen}
-        onClose={() => setDeleteOpen(false)}
-        title="Remove this product?"
-        description="Customers will no longer see it. This cannot be undone."
-        confirmLabel="Remove"
-        destructive
-        loading={remove.isPending}
-        onConfirm={() => {
-          setDeleteOpen(false)
-          remove.mutate(productId!)
+          {step === 3 ? (
+            <View style={styles.stack}>
+              <Box style={styles.card}>
+                <ImagePickerField value={draft.imageUrls} onChange={(imageUrls) => set({ imageUrls })} />
+              </Box>
+              <Btn label="Preview listing" variant="secondary" onPress={() => setPreviewOpen(true)} />
+            </View>
+          ) : null}
+
+          {step === 4 ? (
+            <View style={styles.stack}>
+              <Box style={styles.card}>
+                <View style={styles.reviewHead}>
+                  {draft.imageUrls[0] ? (
+                    <Image source={{ uri: draft.imageUrls[0] }} accessibilityIgnoresInvertColors style={[styles.reviewImg, { backgroundColor: t.soft }]} />
+                  ) : (
+                    <View style={[styles.reviewImg, styles.center, { backgroundColor: t.soft }]}>
+                      <Icon name="box" size={26} color={t.muted} />
+                    </View>
+                  )}
+                  <View style={styles.flex}>
+                    <Txt variant="title" numberOfLines={3}>{draft.name.trim() || 'Untitled product'}</Txt>
+                    <Txt variant="small" color="muted">{categoryLabel ?? 'No category'}</Txt>
+                    <Money label={`${pricedBySize ? 'from ' : ''}${formatKobo(priceKobo)}`} size={17} />
+                    {existing ? (
+                      <Pill label={listingBadge(existing).label} tone={listingBadge(existing).tone} />
+                    ) : (
+                      <Pill label="Awaiting approval" tone="warn" />
+                    )}
+                  </View>
+                </View>
+                <Row label="Pricing model" value={draft.pricingModel === 'COMMISSION' ? 'Commission' : 'Markup'} />
+                <Row label="Stock" value={String(counted ? stockTotal : (parseWholeCount(draft.stock) ?? 0))} />
+                {hasOptions(draft.options) ? (
+                  <Row
+                    label="Options"
+                    value={[...Object.keys(draft.options.rows).filter((k) => k !== ''), ...draft.options.colors].join(', ') || 'None'}
+                  />
+                ) : null}
+                <Row label="Photos" value={String(draft.imageUrls.length)} />
+                {draft.description.trim() ? <Txt variant="small" color="muted" numberOfLines={4}>{draft.description.trim()}</Txt> : null}
+                <Notice tone="warn" icon="info">
+                  {existing && impact.needsReview
+                    ? impact.reasons.join(' ')
+                    : existing
+                      ? 'Stock and availability changes go live straight away.'
+                      : 'Reviewed by AVDAN. Products must be approved before becoming visible.'}
+                </Notice>
+                {existing && impact.needsReview && draft.pricingModel === existing.pricing_model && draftPriceKobo(draft) !== existing.price_kobo ? (
+                  <Notice tone="warn" icon="info">A new price goes to AVDAN for review. The product is hidden until approved.</Notice>
+                ) : null}
+                <Btn label="Preview customer listing" variant="secondary" onPress={() => setPreviewOpen(true)} />
+              </Box>
+              {existing ? (
+                <Btn label="Remove product" variant="danger" icon="trash" onPress={() => setRemoveOpen(true)} disabled={busy} />
+              ) : null}
+            </View>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      <ActionBar>
+        <View style={styles.actions}>
+          <Btn label="Back" variant="secondary" onPress={step === 0 ? requestExit : () => goTo(step - 1)} disabled={busy} style={styles.flex} />
+          {last ? (
+            <Btn
+              label={existing ? 'Save changes' : 'Add product'}
+              busy={saving}
+              busyLabel="Saving"
+              disabled={!online || remove.isPending}
+              onPress={save}
+              style={styles.flex}
+            />
+          ) : (
+            <Btn label="Continue" onPress={next} style={styles.flex} />
+          )}
+        </View>
+      </ActionBar>
+
+      <CategoryPicker
+        visible={categoryOpen}
+        categories={categories}
+        value={draft.categoryId}
+        onSelect={(id) => {
+          set({ categoryId: id })
+          setCategoryOpen(false)
         }}
+        onClose={() => setCategoryOpen(false)}
       />
-    </KeyboardAvoidingView>
+
+      <Sheet visible={discardOpen} title="Discard unsaved changes?" onClose={() => setDiscardOpen(false)}>
+        <Txt color="muted">Your edits will be lost if you leave this screen.</Txt>
+        <Btn label="Keep editing" onPress={() => setDiscardOpen(false)} />
+        <Btn label="Discard changes" variant="danger" onPress={discard} />
+      </Sheet>
+
+      <Sheet visible={removeOpen} title="Remove this product?" onClose={() => setRemoveOpen(false)}>
+        <Txt color="muted">Customers will no longer see it. This cannot be undone.</Txt>
+        <Btn
+          label="Remove product"
+          variant="danger"
+          busy={remove.isPending}
+          busyLabel="Removing"
+          onPress={() => {
+            if (existing) remove.mutate(existing.id, { onSettled: () => setRemoveOpen(false) })
+          }}
+        />
+        <Btn label="Cancel" variant="secondary" onPress={() => setRemoveOpen(false)} />
+      </Sheet>
+
+      <Sheet visible={reviewOpen} title="Send to AVDAN for review?" onClose={() => setReviewOpen(false)}>
+        {impact.reasons.map((r) => (
+          <Notice key={r} tone="warn" icon="info">{r}</Notice>
+        ))}
+        {existing?.approval_status === 'APPROVED' ? (
+          <Txt color="muted">The product is hidden from customers until AVDAN approves it.</Txt>
+        ) : null}
+        <Btn label="Save & submit for review" busy={update.isPending} busyLabel="Submitting" onPress={save} />
+        <Btn label="Keep editing" variant="secondary" onPress={() => setReviewOpen(false)} />
+      </Sheet>
+
+      <Sheet visible={previewOpen} title="Customer listing" onClose={() => setPreviewOpen(false)}>
+        <View style={[styles.preview, { borderColor: t.line }]}>
+          {draft.imageUrls[0] ? (
+            <Image source={{ uri: draft.imageUrls[0] }} accessibilityIgnoresInvertColors style={[styles.previewImg, { backgroundColor: t.soft }]} />
+          ) : (
+            <View style={[styles.previewImg, styles.center, { backgroundColor: t.soft }]}>
+              <Icon name="box" size={32} color={t.muted} />
+            </View>
+          )}
+          <View style={{ padding: 13, gap: 4 }}>
+            <Txt variant="title">{draft.name.trim() || 'Product name'}</Txt>
+            {draft.pricingModel === 'COMMISSION' || existing?.approval_status === 'APPROVED' ? (
+              <Money label={`${pricedBySize ? 'from ' : ''}${formatKobo(priceKobo)}`} size={18} />
+            ) : (
+              <Txt color="muted">Price set by AVDAN during review</Txt>
+            )}
+            {draft.description.trim() ? <Txt variant="small" color="muted">{draft.description.trim()}</Txt> : null}
+          </View>
+        </View>
+        <Txt variant="small" color="muted">A rough preview. The final listing is arranged by AVDAN.</Txt>
+      </Sheet>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  flex1: { flex: 1 },
-  centered: { flex: 1, justifyContent: 'center', padding: spacing.lg },
-  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
-  card: { gap: spacing.lg },
-  skeletonCard: { gap: spacing.md },
-  field: { gap: spacing.sm },
-  label: { fontFamily: fonts.sansSemiBold, fontSize: 13, letterSpacing: 0.2 },
-  inputWrap: { borderRadius: radius.md, paddingHorizontal: spacing.lg, minHeight: 52, justifyContent: 'center' },
-  textareaWrap: { minHeight: 96, paddingVertical: spacing.sm },
-  input: { fontSize: 15, fontFamily: fonts.sans, paddingVertical: spacing.md },
-  textarea: { minHeight: 80 },
-  error: { fontSize: 12.5, fontFamily: fonts.sansMedium },
-  hint: { fontSize: 12.5, fontFamily: fonts.sans },
-  pairRow: { flexDirection: 'row', gap: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    minHeight: 38,
-  },
-  chipText: { fontFamily: fonts.sansMedium, fontSize: 13 },
+  pad: { padding: 18, gap: 14 },
+  body: { paddingHorizontal: 18, paddingBottom: 28, gap: 14 },
+  titleBlock: { gap: 6, paddingTop: 6 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  steps: { flexDirection: 'row', gap: 6, marginTop: 4 },
+  bar: { flex: 1, height: 4, borderRadius: 4 },
+  card: { gap: 14 },
+  stack: { gap: 14 },
+  select: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 13 },
+  option: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14 },
+  radio: { flexDirection: 'row', gap: 12, borderWidth: 1, borderRadius: 14, padding: 13, alignItems: 'flex-start' },
+  dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  dotFill: { width: 10, height: 10, borderRadius: 5 },
+  earn: { borderWidth: 1, borderRadius: 14, padding: 13, gap: 6 },
+  dealRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rejected: { flexDirection: 'row', gap: 10, padding: 13, borderRadius: 14 },
+  reviewHead: { flexDirection: 'row', gap: 12 },
+  reviewImg: { width: 80, height: 80, borderRadius: 14 },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  actions: { flexDirection: 'row', gap: 12 },
+  preview: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
+  previewImg: { width: '100%', height: 180 },
 })

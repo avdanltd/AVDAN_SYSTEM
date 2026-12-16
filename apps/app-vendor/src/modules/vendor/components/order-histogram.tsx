@@ -1,123 +1,133 @@
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { ORDER_GROUP_COLORS, presetRange, type RangePreset } from '@avdan/types'
-import { Card, OrderStatsCharts, Skeleton, fonts, formatKobo, radius, spacing, useTheme } from '@avdan/mobile'
+import { StyleSheet, View } from 'react-native'
+import { presetRange, type RangePreset } from '@avdan/types'
+import { Box, Btn, Chip, LinkBtn, Notice, Sheet, ShimmerBlock, Txt, formatKobo } from '@avdan/mobile'
 
 import { useOrderStats } from '../hooks/use-vendor'
+import { CHART_SERIES_LABELS } from '../lib/chart-colors'
+import { DateField, isoToDate } from './date-field'
+import { OrderChart, OrderTable } from './order-chart'
 
 const PRESET_CHOICES: { value: RangePreset; label: string }[] = [
   { value: 'today', label: 'Today' },
   { value: '7d', label: '7 days' },
   { value: '30d', label: '30 days' },
   { value: 'month', label: 'This month' },
-  { value: 'all', label: 'All time' },
+  { value: 'all', label: 'All' },
+  { value: 'custom', label: 'Custom' },
 ]
 
-const CHART_HEIGHT = 120
-
 /**
- * Orders at a glance: how many in the chosen period, split by where they stand (awaiting payment,
- * in progress, delivered, release pending, completed, cancelled, disputes), with a stacked
- * histogram by day, week or month. Tap a status to narrow the chart to it.
+ * Orders at a glance (handoff screens 021-033): pick a period (or custom dates), optionally
+ * narrow to one status group, read the selected series' total and a bar chart by day, week or
+ * month. Counts come from the server. "View as table" shows the same numbers as plain rows.
  */
 export function OrderHistogram() {
-  const { colors } = useTheme()
-  const [preset, setPreset] = useState<RangePreset>('30d')
+  const [preset, setPreset] = useState<RangePreset>('7d')
+  const [custom, setCustom] = useState<{ from: string; to: string } | null>(null)
   const [group, setGroup] = useState('')
+  const [table, setTable] = useState(false)
+  const [dialog, setDialog] = useState(false)
+  const [draftFrom, setDraftFrom] = useState('')
+  const [draftTo, setDraftTo] = useState('')
 
-  const range = presetRange(preset)
+  const range = preset === 'custom' && custom ? custom : presetRange(preset)
   const params: Record<string, string> = {}
   if (range.from) params.date_from = range.from
   if (range.to) params.date_to = range.to
   if (group) params.group = group
 
-  const { data, isLoading, isError } = useOrderStats(params)
+  const { data, isLoading, isError, refetch } = useOrderStats(params)
+
+  const openCustom = () => {
+    setDraftFrom(custom?.from ?? '')
+    setDraftTo(custom?.to ?? '')
+    setDialog(true)
+  }
+  const bad = draftFrom !== '' && draftTo !== '' && draftFrom > draftTo
+  const canApply = !!isoToDate(draftFrom) && !!isoToDate(draftTo) && !bad
+  const apply = () => {
+    if (!canApply) return
+    setCustom({ from: draftFrom, to: draftTo })
+    setPreset('custom')
+    setDialog(false)
+  }
+  const choose = (value: RangePreset) => {
+    if (value === 'custom') openCustom()
+    else setPreset(value)
+  }
+
+  const seriesKey = group || 'all'
+  const seriesLabel = CHART_SERIES_LABELS[seriesKey] ?? 'Orders'
 
   return (
-    <Card style={styles.card}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
-        {PRESET_CHOICES.map((p) => {
-          const on = preset === p.value
-          return (
-            <Pressable
-              key={p.value}
-              onPress={() => setPreset(p.value)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              style={[styles.pill, { backgroundColor: on ? colors.primary : colors.muted }]}
-            >
-              <Text style={[styles.pillText, { color: on ? colors.primaryForeground : colors.foreground }]}>{p.label}</Text>
-            </Pressable>
-          )
-        })}
-      </ScrollView>
+    <Box style={styles.card}>
+      <View style={styles.wrap} accessibilityLabel="Period">
+        {PRESET_CHOICES.map((p) => (
+          <Chip
+            key={p.value}
+            label={p.value === 'custom' && preset === 'custom' && custom ? `${custom.from} to ${custom.to}` : p.label}
+            selected={preset === p.value}
+            onPress={() => choose(p.value)}
+          />
+        ))}
+      </View>
 
       {isError ? (
-        <Text style={[styles.err, { color: colors.destructive }]}>Couldn&apos;t load your order numbers.</Text>
+        <View style={{ gap: 8 }}>
+          <Notice tone="danger" icon="info">Couldn’t load your order numbers.</Notice>
+          <LinkBtn label="Try again" onPress={() => void refetch()} />
+        </View>
       ) : (
         <>
-          <View>
-            <Text style={[styles.sub, { color: colors.mutedForeground }]}>Orders in this period</Text>
-            {isLoading ? (
-              <Skeleton height={34} width={80} />
-            ) : (
-              <Text style={[styles.total, { color: colors.foreground }]}>{data?.total ?? 0}</Text>
-            )}
-            {data ? (
-              <Text style={[styles.sub, { color: colors.subtleForeground }]}>
-                {formatKobo(data.value_kobo)} in paid orders (your prices)
-              </Text>
-            ) : null}
+          <View style={{ gap: 2 }}>
+            <Txt variant="small" color="muted">{seriesLabel}</Txt>
+            {isLoading && !data ? <ShimmerBlock height={34} width={80} /> : <Txt variant="hero" accessibilityLiveRegion="polite">{data?.total ?? 0}</Txt>}
+            {data ? <Txt variant="caption" color="muted">{formatKobo(data.value_kobo)} in paid orders (your prices)</Txt> : null}
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
-            {(data?.groups ?? []).map((g) => {
-              const on = group === g.key
-              return (
-                <Pressable
-                  key={g.key}
-                  onPress={() => setGroup(on ? '' : g.key)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  style={[
-                    styles.chip,
-                    { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : 'transparent' },
-                  ]}
-                >
-                  <View style={[styles.dot, { backgroundColor: ORDER_GROUP_COLORS[g.key] }]} />
-                  <Text style={[styles.chipText, { color: on ? colors.primaryForeground : colors.foreground }]}>
-                    {g.label} {g.count}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </ScrollView>
-
-          {isLoading ? (
-            <Skeleton height={CHART_HEIGHT} />
-          ) : !data || data.total === 0 ? (
-            <View style={[styles.empty, { height: CHART_HEIGHT }]}>
-              <Text style={[styles.sub, { color: colors.mutedForeground }]}>No orders in this period.</Text>
+          {isLoading && !data ? (
+            <ShimmerBlock height={190} />
+          ) : !data || data.series.length === 0 || (data.total === 0 && !group && data.groups.every((g) => g.count === 0)) ? (
+            <View style={[styles.empty, { height: 110 }]}>
+              <Txt color="muted">No orders in this period.</Txt>
             </View>
+          ) : table ? (
+            <OrderTable data={data} />
           ) : (
-            <OrderStatsCharts data={data} valueLabel="your sales" />
+            <View accessible accessibilityLabel={`Chart of ${data.total} ${seriesLabel.toLowerCase()}. Use View as table for the numbers.`}>
+              <OrderChart data={data} groupKey={group} />
+            </View>
           )}
+
+          <View style={styles.wrap} accessibilityLabel="Status">
+            {(data?.groups ?? []).map((g) => (
+              <Chip
+                key={g.key}
+                label={CHART_SERIES_LABELS[g.key] ?? g.label}
+                accessibilityLabel={`${CHART_SERIES_LABELS[g.key] ?? g.label}, ${g.count}`}
+                selected={group === g.key}
+                onPress={() => setGroup(group === g.key ? '' : g.key)}
+              />
+            ))}
+          </View>
+
+          {data && data.series.length > 0 ? <LinkBtn label={table ? 'View as chart' : 'View as table'} onPress={() => setTable((v) => !v)} /> : null}
         </>
       )}
-    </Card>
+
+      <Sheet visible={dialog} title="Choose dates" onClose={() => setDialog(false)}>
+        <DateField label="Start date" value={draftFrom} maximumDate={new Date()} onChange={setDraftFrom} />
+        <DateField label="End date" value={draftTo} maximumDate={new Date()} onChange={setDraftTo} />
+        {bad ? <Txt color="red" variant="small" accessibilityLiveRegion="polite">The start date must be before the end date.</Txt> : null}
+        <Btn label="Apply dates" disabled={!canApply} onPress={apply} />
+      </Sheet>
+    </Box>
   )
 }
 
 const styles = StyleSheet.create({
-  card: { gap: spacing.md },
-  pillRow: { gap: spacing.sm, paddingRight: spacing.md },
-  pill: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.full },
-  pillText: { fontFamily: fonts.sansSemiBold, fontSize: 12.5 },
-  sub: { fontFamily: fonts.sans, fontSize: 12.5 },
-  total: { fontFamily: fonts.display, fontSize: 30 },
-  err: { fontFamily: fonts.sans, fontSize: 13 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 5 },
-  chipText: { fontFamily: fonts.sansMedium, fontSize: 12 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
+  card: { gap: 14 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   empty: { alignItems: 'center', justifyContent: 'center' },
 })

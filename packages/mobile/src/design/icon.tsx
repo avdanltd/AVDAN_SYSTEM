@@ -21,8 +21,11 @@ export function Icon({ name, size = 21, color, filled = false, strokeWidth = 1.8
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false}>
       {els.map(([tag, attrs], i) => {
         const { 'stroke-width': sw, fill, ...rest } = attrs
+        // A drawing may pin its own stroke (the verified badge draws its check in white on a
+        // filled badge, or sets "none"); everything else strokes in the icon colour.
+        const ownStroke = typeof rest.stroke === 'string' ? rest.stroke : undefined
         const common = {
-          stroke: color,
+          stroke: ownStroke ?? color,
           strokeWidth: sw ? Number(sw) : strokeWidth,
           strokeLinecap: 'round' as const,
           strokeLinejoin: 'round' as const,

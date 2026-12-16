@@ -25,6 +25,7 @@ import {
   Switch,
   Input as TextInput,
 } from '@avdan/ui'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { usePlatformConfig } from '../hooks/use-platform-config'
 import { useUpdateConfig } from '../hooks/use-update-config'
 import { useAuditLog } from '../hooks/use-audit-log'
@@ -49,6 +50,7 @@ function toLocalInput(iso: string | null): string {
  */
 function PromotionsCard() {
   const { data: config } = usePlatformConfig()
+  const isAdmin = useIsAdmin()
   const { mutate: updateConfig, isPending } = useUpdateConfig()
   const saved = config?.delivery_promo ?? DEFAULT_PROMO
   const [promo, setPromo] = useState<DeliveryPromo>(saved)
@@ -67,6 +69,9 @@ function PromotionsCard() {
     const ends = endsLocal ? new Date(endsLocal).toISOString() : null
     updateConfig({ delivery_promo: { ...next, ends_at: ends } })
   }
+
+  // Without the saved settings this would claim the promotion is off; the form above shows the error.
+  if (!config) return null
 
   return (
     <Card className="shadow-card">
@@ -88,7 +93,7 @@ function PromotionsCard() {
           </div>
           <Switch
             checked={promo.enabled}
-            disabled={isPending || !percentValid}
+            disabled={!isAdmin || isPending || !percentValid}
             onCheckedChange={(enabled) => {
               const next = { ...promo, enabled }
               setPromo(next)
@@ -131,11 +136,13 @@ function PromotionsCard() {
           empty to run until you switch it off; it stops by itself at the end time.
         </p>
 
-        <div>
-          <Button type="button" disabled={isPending || !percentValid} onClick={() => save(promo)}>
-            {isPending ? 'Saving…' : 'Save promotion'}
-          </Button>
-        </div>
+        {isAdmin && (
+          <div>
+            <Button type="button" disabled={isPending || !percentValid} onClick={() => save(promo)}>
+              {isPending ? 'Saving…' : 'Save promotion'}
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   )
@@ -157,6 +164,7 @@ const configSchema = z.object({
 type ConfigFormValues = z.infer<typeof configSchema>
 
 export function ConfigPage() {
+  const isAdmin = useIsAdmin()
   const { data: config, isLoading, isError: configError, refetch: refetchConfig } = usePlatformConfig()
   const { mutate: updateConfig, isPending: saving } = useUpdateConfig()
   const {
@@ -260,6 +268,8 @@ export function ConfigPage() {
                 onSubmit={form.handleSubmit(handleSubmit)}
                 className="grid grid-cols-1 gap-4 sm:grid-cols-2"
               >
+                {/* Read only for support; `contents` keeps the fields in the form's grid. */}
+                <fieldset disabled={!isAdmin} className="contents">
                 <FormField
                   control={form.control}
                   name="commission_rate_percent"
@@ -396,11 +406,14 @@ export function ConfigPage() {
                     </FormItem>
                   )}
                 />
-                <div className="sm:col-span-2">
-                  <Button type="submit" disabled={saving}>
-                    {saving ? 'Saving…' : 'Save Configuration'}
-                  </Button>
-                </div>
+                {isAdmin && (
+                  <div className="sm:col-span-2">
+                    <Button type="submit" disabled={saving}>
+                      {saving ? 'Saving…' : 'Save Configuration'}
+                    </Button>
+                  </div>
+                )}
+                </fieldset>
               </form>
             </Form>
           )}

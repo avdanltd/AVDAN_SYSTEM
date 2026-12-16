@@ -30,5 +30,7 @@ export function useRiderOrder(orderId: string) {
     queryKey: ['rider-order', orderId],
     queryFn: () => riderService.getOrder(orderId),
     enabled: !!orderId,
+    // Hub staff move the order on their side; the open screen has to follow.
+    refetchInterval: 15_000,
   })
 }

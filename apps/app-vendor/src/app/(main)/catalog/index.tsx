@@ -1,12 +1,13 @@
 import { View } from 'react-native'
+import { useDesign } from '@avdan/mobile'
 
 import { VendorHeader } from '@/components/vendor-header'
 import { Catalog } from '@/modules/vendor/components/catalog'
-import { useTheme } from '@avdan/mobile'
+
 export default function CatalogScreen() {
-  const { colors } = useTheme()
+  const { t } = useDesign()
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
       <VendorHeader title="Catalog" />
       <Catalog />
     </View>

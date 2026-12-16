@@ -40,7 +40,7 @@ function EscrowTable({
   onRowClick: (row: EscrowOrder) => void
 }) {
   const [page, setPage] = useState(1)
-  const params = { page: String(page), limit: '20' }
+  const params = { page: String(page), page_size: '20' }
 
   const pendingQuery = usePendingReleaseOrders(params)
   const heldQuery = useHeldOrders(params)
@@ -110,11 +110,9 @@ function EscrowTable({
 
 export function EscrowPage() {
   const router = useRouter()
-  const { data: pendingData } = usePendingReleaseOrders({ page: '1', limit: '100' })
-
-  const pendingItems = (pendingData?.items ?? []) as EscrowOrder[]
-  const totalHeldKobo = pendingItems.reduce((sum, o) => sum + o.total_kobo + o.delivery_fee_kobo, 0)
-  const pendingCount = pendingData?.total ?? 0
+  // The API totals every matching order, not just the page it returns.
+  const { data: pendingData, isError, refetch } = usePendingReleaseOrders({ page: '1', page_size: '20' })
+  const totalHeldKobo = pendingData?.total_value_kobo
 
   function handleRowClick(row: EscrowOrder) {
     router.push(ROUTES.order(row.id))
@@ -129,18 +127,27 @@ export function EscrowPage() {
         </p>
       </div>
 
+      {isError && !pendingData && (
+        <p className="text-sm text-destructive">
+          Couldn&apos;t load the totals.{' '}
+          <button type="button" className="font-semibold underline" onClick={() => void refetch()}>
+            Retry
+          </button>
+        </p>
+      )}
+
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4">
         <StatsCard
           title="Total Held (Pending Release)"
-          value={formatKobo(totalHeldKobo)}
+          value={totalHeldKobo != null ? formatKobo(totalHeldKobo) : '—'}
           icon={<DollarSign className="h-5 w-5" />}
           subtitle="Awaiting automatic release"
           tone="accent"
         />
         <StatsCard
           title="Pending Release Count"
-          value={pendingCount}
+          value={pendingData?.total ?? '—'}
           icon={<Clock className="h-5 w-5" />}
           subtitle="Orders due for payout"
         />

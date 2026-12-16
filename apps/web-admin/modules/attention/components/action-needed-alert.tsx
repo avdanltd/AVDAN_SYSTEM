@@ -4,6 +4,7 @@ import Link from 'next/link'
 
 import { AttentionAlert } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { useAttention } from '../hooks/use-attention'
 
 /**
@@ -13,12 +14,15 @@ import { useAttention } from '../hooks/use-attention'
  */
 export function ActionNeededAlert() {
   const { data } = useAttention()
-  const total = data ? data.dispatch + data.payouts + data.disputes + data.vendors + data.products : 0
+  const isAdmin = useIsAdmin()
+  // Support cannot open Payouts, so it is not counted for them.
+  const payouts = isAdmin ? (data?.payouts ?? 0) : 0
+  const total = data ? data.dispatch + payouts + data.disputes + data.vendors + data.products : 0
   const href = !data
     ? ROUTES.dispatch
     : data.dispatch > 0
       ? ROUTES.dispatch
-      : data.payouts > 0
+      : payouts > 0
         ? ROUTES.payouts
         : data.disputes > 0
           ? ROUTES.disputes

@@ -1,126 +1,141 @@
-import { useMemo, useState, useEffect } from 'react'
-import {
-  FlatList,
-  Image,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { useEffect, useMemo, useState } from 'react'
+import { FlatList, Pressable, RefreshControl, StyleSheet, Switch, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { AlertTriangle, ChevronRight, PackagePlus, Search } from 'lucide-react-native'
+import {
+  Box,
+  Btn,
+  Divider,
+  EmptyBlock,
+  Icon,
+  Money,
+  Notice,
+  SearchBar,
+  ShimmerBlock,
+  Txt,
+  formatKobo,
+  useDesign,
+} from '@avdan/mobile'
 
 import { useSetAvailability, useVendorProfile } from '../hooks/use-vendor'
+import { FilterPills, type PillOption } from './filter-pills'
+import { ProductPills, ProductThumb, optionsLine, useOnline } from './product-parts'
+import {
+  onPlatformDeal,
+  pricedBySize,
+  statusCounts,
+  statusOf,
+  type StatusFilter,
+} from '../lib/product-status'
 import type { Product } from '../types'
-import { statusCounts, statusOf, type StatusFilter } from '../lib/product-status'
-import { Badge, Button, Card, EmptyState, Skeleton, fonts, formatKobo, radius, spacing, useTheme } from '@avdan/mobile'
+
+const PAGE = 20
+
+const FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'available', label: 'Available' },
+  { value: 'awaiting', label: 'Awaiting approval' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'out_of_stock', label: 'Out of stock' },
+]
 
 function ProductRow({ product, onPress }: { product: Product; onPress: () => void }) {
-  const { colors } = useTheme()
-  const { mutate: setAvailability, isPending } = useSetAvailability()
-  const outOfStock = product.stock_qty === 0
-  const image = product.image_urls?.[0]
+  const { t } = useDesign()
+  const { mutate, isPending } = useSetAvailability()
+  // The switch moves at once; a failed request puts it back.
+  const [shown, setShown] = useState<boolean | null>(null)
+  const available = shown ?? product.available
+  const deal = onPlatformDeal(product)
+  const bySize = pricedBySize(product)
+  const line = optionsLine(product, formatKobo)
+  const rejected = product.approval_status === 'REJECTED'
+  const pending = product.approval_status === 'PENDING'
+
+  const toggle = (next: boolean) => {
+    setShown(next)
+    mutate(
+      { productId: product.id, available: next },
+      { onError: () => setShown(null), onSettled: () => setShown(null) },
+    )
+  }
 
   return (
-    <Card style={styles.row}>
-      <Pressable onPress={onPress} style={styles.rowMain}>
-        {image ? (
-          <Image source={{ uri: image }} resizeMethod="resize" style={styles.thumb} />
-        ) : (
-          <View style={[styles.thumb, styles.thumbEmpty, { backgroundColor: colors.muted }]}>
-            <PackagePlus size={18} color={colors.subtleForeground} />
-          </View>
-        )}
-
-        <View style={styles.rowBody}>
-          <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>
-            {product.name}
-          </Text>
-          <Text style={[styles.price, { color: colors.foreground }]}>
-            {formatKobo(product.price_kobo)}
-          </Text>
-          <View style={styles.metaRow}>
-            <Text
-              style={[
-                styles.stock,
-                { color: outOfStock ? colors.destructive : colors.mutedForeground },
-              ]}
-            >
-              {outOfStock ? 'Out of stock' : `${product.stock_qty} in stock`}
-            </Text>
-            {product.category_name ? (
-              <Badge
-                label={product.category_name}
-                bg={colors.muted}
-                fg={colors.mutedForeground}
-              />
-            ) : null}
-          </View>
+    <Box style={styles.card}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${product.name}, open`}
+        style={styles.linkInner}
+      >
+        <ProductThumb product={product} />
+        <View style={styles.flex}>
+          <ProductPills product={product} />
+          <Txt variant="title" numberOfLines={2} style={{ marginTop: 5 }}>{product.name}</Txt>
+          <Txt variant="caption" color="muted" numberOfLines={1}>{product.category_name ?? 'No category'}</Txt>
         </View>
-
-        <ChevronRight size={16} color={colors.subtleForeground} />
+        <Icon name="right" size={18} color={t.ink} />
       </Pressable>
 
-      {product.colors?.length ? (
-        <Text style={[styles.availabilityLabel, { color: colors.mutedForeground }]}>Colours: {product.colors.join(', ')}</Text>
-      ) : null}
-      {product.sizes?.length ? (
-        <Text style={[styles.availabilityLabel, { color: colors.mutedForeground }]}>
-          {product.sizes
-            .map((s) => {
-              const left = product.colors?.length
-                ? product.colors.reduce((n, c) => n + (product.variant_stock?.[`${s}|${c}`] ?? 0), 0)
-                : product.size_stock?.[s]
-              const price = product.size_prices?.[s]
-              return [s, price ? formatKobo(price) : null, left === undefined ? null : `${left} left`]
-                .filter(Boolean)
-                .join(' ')
-            })
-            .join(' · ')}
-        </Text>
-      ) : null}
+      <Divider />
 
-      <View style={[styles.availabilityRow, { borderTopColor: colors.border }]}>
-        <Text style={[styles.availabilityLabel, { color: colors.mutedForeground }]}>
-          {product.approval_status === 'PENDING'
-            ? 'Awaiting AVDAN approval — not visible yet'
-            : product.approval_status === 'REJECTED'
-              ? `Rejected${product.rejection_reason ? `: ${product.rejection_reason}` : ''}. Edit to resubmit.`
-              : product.available
-                ? 'Visible to customers'
-                : 'Hidden from customers'}
-        </Text>
-        <Switch
-          value={product.available}
-          disabled={isPending}
-          onValueChange={(available) => setAvailability({ productId: product.id, available })}
-          trackColor={{ true: colors.primary, false: colors.border }}
-          thumbColor={colors.card}
-        />
+      <View style={styles.values}>
+        <View style={styles.flex}>
+          <Txt variant="caption" color="muted">{product.pricing_model === 'COMMISSION' ? 'Selling price' : 'Vendor price'}</Txt>
+          <Money label={`${bySize ? 'from ' : ''}${formatKobo(product.price_kobo)}`} size={16} />
+          {deal && product.compare_at_price_kobo ? <Money label={formatKobo(product.compare_at_price_kobo)} previous /> : null}
+        </View>
+        <View style={styles.flex}>
+          <Txt variant="caption" color="muted">Stock</Txt>
+          <Txt bold>{String(product.stock_qty)}</Txt>
+        </View>
+        <View style={styles.switchWrap}>
+          <Txt variant="caption" color="muted">{available ? 'Visible' : 'Hidden'}</Txt>
+          <Switch
+            accessibilityLabel={`${product.name} visible to customers`}
+            value={available}
+            disabled={isPending}
+            onValueChange={toggle}
+            trackColor={{ true: t.primary, false: t.line }}
+            thumbColor="#ffffff"
+          />
+        </View>
       </View>
-    </Card>
+
+      {line ? <Txt variant="caption" color="muted">{line}</Txt> : null}
+      {deal || (product.special_delivery_fee_kobo ?? 0) > 0 ? (
+        <Txt variant="caption" color="muted">
+          {deal && (product.special_delivery_fee_kobo ?? 0) > 0
+            ? 'Platform deal and special delivery fee · AVDAN managed'
+            : deal
+              ? 'Platform deal · AVDAN managed, price cannot be changed'
+              : 'Special delivery fee · AVDAN managed'}
+        </Txt>
+      ) : null}
+      {pending ? <Notice tone="warn" icon="clock">Awaiting AVDAN approval. Customers cannot see it yet.</Notice> : null}
+      {rejected ? (
+        <View style={[styles.reject, { backgroundColor: t.redbg }]}>
+          <Icon name="info" size={18} color={t.red} />
+          <View style={styles.flex}>
+            <Txt bold color="red">Needs a correction</Txt>
+            <Txt variant="small" color="red">{product.rejection_reason?.trim() || 'AVDAN did not approve this product.'}</Txt>
+            <Txt variant="small" bold color="red" style={{ marginTop: 4 }}>Edit it to resubmit</Txt>
+          </View>
+        </View>
+      ) : null}
+    </Box>
   )
 }
 
-const FILTERS: { value: StatusFilter; label: string; alert?: boolean }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'available', label: 'Available' },
-  { value: 'awaiting', label: 'Awaiting approval', alert: true },
-  { value: 'rejected', label: 'Rejected', alert: true },
-  { value: 'out_of_stock', label: 'Out of stock', alert: true },
-]
-
 export function Catalog() {
   const router = useRouter()
-  const { colors } = useTheme()
+  const { t } = useDesign()
+  const online = useOnline()
   const { data: profile, isLoading, isError, isRefetching, refetch } = useVendorProfile()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<StatusFilter>('all')
-  // The rejected-product banner opens this tab already filtered.
+  const [visible, setVisible] = useState(PAGE)
+  const [dismissedReject, setDismissedReject] = useState(false)
+
+  // The rejected-product banner on Home opens this tab already filtered.
   const { show } = useLocalSearchParams<{ show?: string }>()
   useEffect(() => {
     const wanted = FILTERS.find((f) => f.value === show)
@@ -128,218 +143,153 @@ export function Catalog() {
     setFilter(wanted.value)
     router.setParams({ show: undefined })
   }, [show, router])
-  const counts = useMemo(() => statusCounts(profile?.products ?? []), [profile])
+
+  const all = useMemo(() => profile?.products ?? [], [profile])
+  const counts = useMemo(() => statusCounts(all), [all])
+  const options: PillOption<StatusFilter>[] = FILTERS.map((f) => ({ ...f, count: counts[f.value] }))
 
   const products = useMemo(() => {
-    const list = (profile?.products ?? []).filter((p) => filter === 'all' || statusOf(p) === filter)
+    const list = all.filter((p) => filter === 'all' || statusOf(p) === filter)
     const q = query.trim().toLowerCase()
     if (!q) return list
-    return list.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.category_name ?? '').toLowerCase().includes(q),
-    )
-  }, [profile, query, filter])
+    return list.filter((p) => p.name.toLowerCase().includes(q) || (p.category_name ?? '').toLowerCase().includes(q))
+  }, [all, query, filter])
 
-  const hidden = useMemo(
-    () => (profile?.products ?? []).filter((p) => !p.available).length,
-    [profile],
-  )
+  useEffect(() => setVisible(PAGE), [query, filter])
 
-  return (
-    <View style={styles.screen}>
-      <View style={styles.toolbar}>
-        <View
-          style={[
-            styles.searchWrap,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Search size={16} color={colors.subtleForeground} />
-          <TextInput
-            style={[styles.searchInput, { color: colors.foreground }]}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search your products"
-            placeholderTextColor={colors.subtleForeground}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-          />
+  const filtering = query.trim() !== '' || filter !== 'all'
+  const clear = () => {
+    setQuery('')
+    setFilter('all')
+  }
+
+  const header = (
+    <View style={styles.header}>
+      <View style={styles.titleRow}>
+        <View style={styles.flex}>
+          <Txt variant="caption" bold color="muted">Manage your store</Txt>
+          <Txt variant="caption" color="muted">{`${counts.all} ${counts.all === 1 ? 'product' : 'products'}`}</Txt>
         </View>
-        <Button
-          label="Inventory"
-          variant="outline"
-          onPress={() => router.push('/catalog/inventory')}
-          fullWidth={false}
-          size="sm"
-        />
-        <Button
-          label="Add"
-          icon={<PackagePlus size={16} color={colors.primaryForeground} />}
-          onPress={() => router.push('/catalog/new')}
-          fullWidth={false}
-          size="sm"
-        />
+        <Btn label="Add" icon="plus" onPress={() => router.push('/catalog/new')} />
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterScroll}
-        contentContainerStyle={styles.filterRow}
-      >
-        {FILTERS.map((f) => {
-          const selected = filter === f.value
-          const n = counts[f.value]
-          return (
-            <Pressable
-              key={f.value}
-              onPress={() => setFilter(f.value)}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              style={[
-                styles.filterChip,
-                {
-                  backgroundColor: selected ? colors.primary : colors.card,
-                  borderColor: selected ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              {f.alert && n > 0 ? (
-                <AlertTriangle size={13} color={selected ? colors.primaryForeground : colors.destructive} />
-              ) : null}
-              <Text
-                style={[
-                  styles.filterText,
-                  { color: selected ? colors.primaryForeground : colors.foreground },
-                ]}
-              >
-                {f.label} {n}
-              </Text>
-            </Pressable>
-          )
-        })}
-      </ScrollView>
+      <Btn
+        label="Manage inventory"
+        variant="secondary"
+        icon="box"
+        iconRight="right"
+        onPress={() => router.push('/catalog/inventory')}
+      />
+      <SearchBar value={query} onChangeText={setQuery} placeholder="Search products" />
+      <FilterPills options={options} value={filter} onChange={setFilter} />
 
-      {hidden > 0 ? (
-        <Text style={[styles.hiddenNote, { color: colors.mutedForeground }]}>
-          {hidden} {hidden === 1 ? 'product is' : 'products are'} hidden from customers.
-        </Text>
+      {!online ? <Notice tone="warn" icon="offline">You are offline. Changes will not save until you reconnect.</Notice> : null}
+      {counts.rejected > 0 && !dismissedReject && filter !== 'rejected' ? (
+        <View style={[styles.reject, { backgroundColor: t.warnbg }]}>
+          <Icon name="info" size={20} color={t.warn} />
+          <View style={styles.flex}>
+            <Txt bold style={{ color: t.warn }}>
+              {counts.rejected === 1 ? '1 product needs a correction' : `${counts.rejected} products need a correction`}
+            </Txt>
+            <Txt variant="small" style={{ color: t.warn }}>Open a rejected product to see AVDAN&apos;s reason.</Txt>
+            <Btn label="Review products" variant="secondary" small onPress={() => setFilter('rejected')} style={{ alignSelf: 'flex-start', marginTop: 8 }} />
+          </View>
+          <SmallClose onPress={() => setDismissedReject(true)} />
+        </View>
       ) : null}
-
-      {isLoading ? (
-        <View style={styles.list}>
-          {[0, 1, 2].map((i) => (
-            <Card key={i} style={styles.row}>
-              <Skeleton height={64} />
-            </Card>
-          ))}
-        </View>
-      ) : isError ? (
-        <View style={styles.listEmpty}>
-          <EmptyState
-            icon={<AlertTriangle size={30} color={colors.subtleForeground} />}
-            title="Couldn't load your catalog"
-            description="Something went wrong. Please try again."
-            action={<Button label="Retry" onPress={() => refetch()} fullWidth={false} />}
-          />
-        </View>
-      ) : (
-        <FlatList
-          data={products}
-          keyExtractor={(p) => p.id}
-          contentContainerStyle={products.length ? styles.list : styles.listEmpty}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.primary} />
-          }
-          renderItem={({ item }) => (
-            <ProductRow product={item} onPress={() => router.push(`/catalog/${item.id}`)} />
-          )}
-          ListEmptyComponent={
-            <EmptyState
-              icon={<PackagePlus size={30} color={colors.subtleForeground} />}
-              title={query || filter !== 'all' ? 'No matches' : 'No products yet'}
-              description={
-                query || filter !== 'all'
-                  ? 'Nothing here with this search or filter.'
-                  : 'Add your first product so customers can start ordering.'
-              }
-              action={
-                query || filter !== 'all' ? undefined : (
-                  <Button
-                    label="Add a product"
-                    onPress={() => router.push('/catalog/new')}
-                    fullWidth={false}
-                  />
-                )
-              }
-            />
-          }
-        />
-      )}
     </View>
+  )
+
+  if (isLoading) {
+    return (
+      <View style={styles.list}>
+        {header}
+        {[0, 1, 2].map((i) => (
+          <Box key={i} style={styles.card}>
+            <ShimmerBlock height={58} />
+            <ShimmerBlock height={34} />
+          </Box>
+        ))}
+      </View>
+    )
+  }
+
+  if (isError && !profile) {
+    return (
+      <View style={styles.list}>
+        {header}
+        <EmptyBlock
+          icon={online ? 'info' : 'offline'}
+          tone="danger"
+          title={online ? "Couldn't load your catalog" : "You're offline"}
+          text={online ? 'Something went wrong. Please try again.' : 'Check your connection, then try again.'}
+          action="Try again"
+          onAction={() => void refetch()}
+        />
+      </View>
+    )
+  }
+
+  return (
+    <FlatList
+      data={products.slice(0, visible)}
+      keyExtractor={(p) => p.id}
+      contentContainerStyle={styles.list}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      onEndReachedThreshold={0.4}
+      onEndReached={() => setVisible((n) => (n < products.length ? n + PAGE : n))}
+      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={t.primary} />}
+      ListHeaderComponent={header}
+      renderItem={({ item }) => <ProductRow product={item} onPress={() => router.push(`/catalog/${item.id}`)} />}
+      ListEmptyComponent={
+        filtering ? (
+          <EmptyBlock
+            icon="search"
+            title="No matching products"
+            text="Nothing here with this search or filter."
+            action="Clear filters"
+            onAction={clear}
+          />
+        ) : (
+          <EmptyBlock
+            icon="box"
+            title="No products yet"
+            text="Add your first product so customers can start ordering."
+            action="Add a product"
+            onAction={() => router.push('/catalog/new')}
+          />
+        )
+      }
+      ListFooterComponent={
+        <View>
+          {visible < products.length ? (
+            <Txt variant="caption" color="muted" style={{ textAlign: 'center' }}>Loading more…</Txt>
+          ) : null}
+        </View>
+      }
+    />
+  )
+}
+
+function SmallClose({ onPress }: { onPress: () => void }) {
+  const { t } = useDesign()
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" onPress={onPress} hitSlop={10} style={styles.close}>
+      <Icon name="x" size={18} color={t.warn} />
+    </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  filterScroll: { flexGrow: 0, marginBottom: spacing.md },
-  filterRow: { gap: spacing.sm, paddingHorizontal: spacing.lg },
-  filterChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-  },
-  filterText: { fontFamily: fonts.sansMedium, fontSize: 13 },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  searchWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    minHeight: 40,
-  },
-  searchInput: { flex: 1, fontFamily: fonts.sans, fontSize: 14 },
-  hiddenNote: {
-    fontFamily: fonts.sans,
-    fontSize: 12.5,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-  },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md },
-  listEmpty: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: spacing.lg },
-  row: { padding: 0, overflow: 'hidden' },
-  rowMain: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
-  thumb: { width: 56, height: 56, borderRadius: radius.sm },
-  thumbEmpty: { alignItems: 'center', justifyContent: 'center' },
-  rowBody: { flex: 1, gap: 2 },
-  name: { fontFamily: fonts.sansSemiBold, fontSize: 15 },
-  price: { fontFamily: fonts.display, fontSize: 16 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2 },
-  stock: { fontFamily: fonts.sans, fontSize: 12 },
-  availabilityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  availabilityLabel: { fontFamily: fonts.sans, fontSize: 12.5 },
+  flex: { flex: 1 },
+  list: { paddingHorizontal: 18, paddingBottom: 40, gap: 12 },
+  header: { gap: 12, paddingTop: 14 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  card: { gap: 12 },
+  linkInner: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58 },
+  values: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  switchWrap: { alignItems: 'flex-end', gap: 2 },
+  reject: { flexDirection: 'row', gap: 10, padding: 13, borderRadius: 14 },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: -10, marginRight: -10 },
 })

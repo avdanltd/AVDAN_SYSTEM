@@ -1,13 +1,18 @@
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
+import * as Linking from 'expo-linking'
 import * as Location from 'expo-location'
 import { z } from 'zod'
+import { ActionBar, Btn, Field, Icon, Notice, Txt, useDesign } from '@avdan/mobile'
+import { NIGERIA_COUNTRY, NIGERIA_STATES, addressFromApi, addressProblem, lgasForState, type AddressValue } from '@avdan/types'
 
+import { useOnline } from '../hooks/use-account'
 import { useUpdateStorefront, useVendorProfile } from '../hooks/use-vendor'
-import { AddressFields, Button, Card, LocationPrompt, Skeleton, fonts, radius, spacing, toast, useTheme } from '@avdan/mobile'
+import { useDiscardGuard } from './discard-guard'
 import { LogoPicker } from './logo-picker'
-import { addressFromApi, addressProblem, type AddressValue } from '@avdan/types'
+import { PickupMap } from './pickup-map'
+import { ErrorBlock, LoadingBlocks, Panel, PickerModal, ProfileFrame } from './profile-kit'
 
 // Mirrors UpdateVendorProfileRequest: name 1-255, description free text. The address is validated
 // separately (see addressProblem) because it is a set of boxes, not one string.
@@ -16,62 +21,113 @@ const storefrontSchema = z.object({
   description: z.string().trim().max(2000, 'Description is too long'),
 })
 
+/** How long to wait for a GPS fix before telling the vendor it timed out. */
+const FIX_TIMEOUT_MS = 20_000
+
+type PinState = 'idle' | 'locating' | 'unsupported' | 'denied' | 'timeout' | 'error'
+
+function SelectBox({ label, value, placeholder, disabled, onPress, error }: { label: string; value: string; placeholder: string; disabled?: boolean; onPress: () => void; error?: boolean }) {
+  const { t } = useDesign()
+  return (
+    <View style={{ gap: 7 }}>
+      <Txt bold style={{ fontSize: 14 }}>{label}</Txt>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${value || placeholder}`}
+        disabled={disabled}
+        onPress={onPress}
+        style={[styles.select, { borderColor: error ? t.red : t.line, backgroundColor: t.bg, opacity: disabled ? 0.5 : 1 }]}
+      >
+        <Txt color={value ? 'ink' : 'muted'} style={{ flex: 1 }} numberOfLines={1}>{value || placeholder}</Txt>
+        <Icon name="down" size={18} color={t.muted} />
+      </Pressable>
+    </View>
+  )
+}
+
 export function StorefrontEdit() {
   const router = useRouter()
-  const { colors } = useTheme()
-  const { data: vendor, isLoading } = useVendorProfile()
-  const { mutate: save, isPending } = useUpdateStorefront(() => router.back())
-  // The pickup point is saved on its own the moment it is captured (no router.back, form untouched).
+  const { t } = useDesign()
+  const online = useOnline()
+  const vendorQ = useVendorProfile()
+  const vendor = vendorQ.data
+  const { mutate: save, isPending } = useUpdateStorefront(() => leave())
+  // The pickup pin is saved on its own the moment it is captured (form untouched).
   const { mutate: saveLocation, isPending: savingLocation } = useUpdateStorefront()
 
-  const [name, setName] = useState(vendor?.name ?? '')
-  const [description, setDescription] = useState(vendor?.description ?? '')
-  const [address, setAddress] = useState<AddressValue>(addressFromApi(vendor))
-  const [focused, setFocused] = useState<string | null>(null)
+  const [name, setName] = useState<string | null>(null)
+  const [description, setDescription] = useState<string | null>(null)
+  const [addr, setAddr] = useState<AddressValue | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [deviceCoords, setDeviceCoords] = useState<{ lat: number; lng: number } | null>(null)
-  const [locating, setLocating] = useState(false)
+  const [picker, setPicker] = useState<'state' | 'lga' | null>(null)
+  const [pin, setPin] = useState<PinState>('idle')
+  const [canAskAgain, setCanAskAgain] = useState(true)
+
+  const baseAddress = addressFromApi(vendor)
+  const nameValue = name ?? vendor?.name ?? ''
+  const descValue = description ?? vendor?.description ?? ''
+  const address = addr ?? baseAddress
+
+  const dirty =
+    nameValue !== (vendor?.name ?? '') ||
+    descValue !== (vendor?.description ?? '') ||
+    JSON.stringify(address) !== JSON.stringify(baseAddress)
+  const { sheet, leave } = useDiscardGuard(dirty, 'your storefront changes')
+
+  const hasPin = vendor?.lat != null && vendor?.lng != null
+  const legacy = !!vendor?.address && !vendor.street
 
   const pinCurrentLocation = async () => {
-    setLocating(true)
+    setPin('locating')
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync()
-      if (status !== 'granted') {
-        toast.error('Location permission needed', 'Allow location access, or enter a more specific address.')
+      if (!(await Location.hasServicesEnabledAsync())) {
+        setPin('unsupported')
         return
       }
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
-      const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude }
-      setDeviceCoords(coords)
-      saveLocation(coords, { onSuccess: () => setDeviceCoords(null) })
+      const perm = await Location.requestForegroundPermissionsAsync()
+      if (perm.status !== 'granted') {
+        setCanAskAgain(perm.canAskAgain)
+        setPin('denied')
+        return
+      }
+      const fix = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), FIX_TIMEOUT_MS)),
+      ])
+      if (!fix) {
+        setPin('timeout')
+        return
+      }
+      saveLocation(
+        { lat: fix.coords.latitude, lng: fix.coords.longitude },
+        { onSuccess: () => setPin('idle'), onError: () => setPin('error') },
+      )
     } catch {
-      toast.error('Could not get your location', 'Check that location is switched on and try again.')
-    } finally {
-      setLocating(false)
+      setPin('error')
     }
   }
 
-  if (isLoading) {
+  if (vendorQ.isLoading) {
     return (
-      <ScrollView contentContainerStyle={styles.container}>
-        <Card style={styles.card}>
-          <Skeleton height={20} width="40%" />
-          <Skeleton height={48} />
-          <Skeleton height={96} />
-        </Card>
-      </ScrollView>
+      <ProfileFrame title="Storefront">
+        <LoadingBlocks rows={[110, 56, 120, 200]} />
+      </ProfileFrame>
+    )
+  }
+  if (vendorQ.isError && !vendor) {
+    return (
+      <ProfileFrame title="Storefront">
+        <ErrorBlock title="Couldn’t load your storefront" onRetry={() => void vendorQ.refetch()} />
+      </ProfileFrame>
     )
   }
 
-  const dirty =
-    name !== (vendor?.name ?? '') ||
-    description !== (vendor?.description ?? '') ||
-    JSON.stringify(address) !== JSON.stringify(addressFromApi(vendor)) ||
-    deviceCoords !== null
-
   const handleSave = () => {
-    const result = storefrontSchema.safeParse({ name, description })
-    const addressIssue = addressProblem(address, { requireAll: false })
+    const result = storefrontSchema.safeParse({ name: nameValue, description: descValue })
+    const stateInvalid = address.state !== '' && !NIGERIA_STATES.includes(address.state)
+    const addressIssue = stateInvalid
+      ? 'Choose your state from the list.'
+      : addressProblem(address, { requireAll: false })
     if (!result.success || addressIssue) {
       const next: Record<string, string> = {}
       if (!result.success) {
@@ -97,138 +153,189 @@ export function StorefrontEdit() {
             landmark: address.landmark.trim() || undefined,
           }
         : {}),
-      ...(deviceCoords ?? {}),
     })
   }
 
-  const fieldStyle = (key: string) => [
-    styles.inputWrap,
-    {
-      backgroundColor: colors.card,
-      borderColor: errors[key] ? colors.destructive : focused === key ? colors.primary : colors.border,
-      borderWidth: focused === key || errors[key] ? 1.6 : 1,
-    },
-  ]
+  const setAddress = (patch: Partial<AddressValue>) => setAddr({ ...address, ...patch })
+
+  const pinNotice = (() => {
+    switch (pin) {
+      case 'locating':
+        return <Notice tone="info" icon="locate">Finding your location. Stand at the spot riders will collect from.</Notice>
+      case 'unsupported':
+        return <Notice tone="warn" icon="info">Location is switched off or not available on this phone. Turn it on in Settings, then try again.</Notice>
+      case 'denied':
+        return (
+          <View style={{ gap: 8 }}>
+            <Notice tone="danger" icon="info">
+              Location access was denied. {canAskAgain ? 'Allow it when asked to pin your pickup point.' : 'Allow it for AVDAN in Settings to pin your pickup point.'}
+            </Notice>
+            {!canAskAgain ? <Btn small variant="secondary" label="Open Settings" onPress={() => void Linking.openSettings()} /> : null}
+          </View>
+        )
+      case 'timeout':
+        return <Notice tone="warn" icon="clock">We could not get a location fix in time. Move somewhere with a clearer sky signal and try again.</Notice>
+      case 'error':
+        return <Notice tone="danger" icon="info">We could not save your pickup location. Please try again.</Notice>
+      default:
+        return hasPin ? (
+          <Notice tone="ok" icon="verified">
+            Pickup pin saved ({Number(vendor?.lat).toFixed(5)}, {Number(vendor?.lng).toFixed(5)}).
+          </Notice>
+        ) : (
+          <Notice tone="warn" icon="info">
+            Pickup pin is missing. Without it customers are charged only the flat delivery fee. Share your location at the actual pickup point.
+          </Notice>
+        )
+    }
+  })()
+
+  const locating = pin === 'locating' || savingLocation
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={90}
-    >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Card style={styles.card}>
-          <LogoPicker logoUrl={vendor?.logo_url} />
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Store name</Text>
-            <View style={fieldStyle('name')}>
-              <TextInput
-                style={[styles.input, { color: colors.foreground }]}
-                value={name}
-                onChangeText={setName}
-                onFocus={() => setFocused('name')}
-                onBlur={() => setFocused(null)}
-                placeholder="e.g. TechHub Electronics"
-                placeholderTextColor={colors.subtleForeground}
-              />
-            </View>
-            {errors.name ? (
-              <Text style={[styles.error, { color: colors.destructive }]}>{errors.name}</Text>
-            ) : null}
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>About your store</Text>
-            <View style={[...fieldStyle('description'), styles.textareaWrap]}>
-              <TextInput
-                style={[styles.input, styles.textarea, { color: colors.foreground }]}
-                value={description}
-                onChangeText={setDescription}
-                onFocus={() => setFocused('description')}
-                onBlur={() => setFocused(null)}
-                placeholder="Tell customers what you sell and what makes you different."
-                placeholderTextColor={colors.subtleForeground}
-                multiline
-                textAlignVertical="top"
-              />
-            </View>
-            {errors.description ? (
-              <Text style={[styles.error, { color: colors.destructive }]}>{errors.description}</Text>
-            ) : null}
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Pickup address</Text>
-            <Text style={[styles.hint, { color: colors.subtleForeground }]}>
-              This is where riders will come to collect your goods, and it decides the delivery fee your
-              customers pay, so it must be the place the goods are actually picked up from. It is also
-              shown to customers as your town and state so they can choose vendors close to them.
-            </Text>
-            {vendor?.address && !vendor.street ? (
-              <Text style={[styles.hint, { color: colors.subtleForeground }]}>
-                Saved address: {vendor.address}. Please re-enter it in the boxes below.
-              </Text>
-            ) : null}
-            <AddressFields value={address} onChange={setAddress} error={errors.address} />
-            <LocationPrompt
-              instruction="Tap here to share your pick up location for riders to locate you"
-              captured={vendor?.lat != null && vendor?.lng != null}
-              capturedText={
-                vendor?.lat != null && vendor?.lng != null
-                  ? `Pickup location saved (${Number(vendor.lat).toFixed(5)}, ${Number(vendor.lng).toFixed(5)})`
-                  : undefined
-              }
-              loading={locating || savingLocation}
-              onPress={pinCurrentLocation}
+    <ProfileFrame
+      title="Storefront"
+      footer={
+        <ActionBar>
+          <View style={styles.pair}>
+            <Btn variant="secondary" label="Cancel" onPress={() => router.back()} style={{ flex: 1 }} />
+            <Btn
+              label="Save storefront"
+              busy={isPending}
+              busyLabel="Saving"
+              disabled={!dirty || !online}
+              onPress={handleSave}
+              style={{ flex: 1.4 }}
             />
-            {vendor?.lat == null || vendor?.lng == null ? (
-              <Text style={[styles.error, { color: colors.warning }]}>
-                Your pickup location isn&apos;t pinned, so customers are charged only the flat delivery fee.
-                Stand at the exact spot riders will collect from and tap &quot;Use my current location&quot;,
-                or enter a more specific street address.
-              </Text>
-            ) : null}
           </View>
-
-          <View style={styles.readonly}>
-            <Text style={[styles.readonlyLabel, { color: colors.mutedForeground }]}>Store link</Text>
-            <Text style={[styles.readonlyValue, { color: colors.mutedForeground }]}>
-              avdanstore.com/vendors/{vendor?.slug ?? '—'}
-            </Text>
-          </View>
-          <Text style={[styles.hint, { color: colors.subtleForeground }]}>
-            Your store link is generated from the name you first registered with and cannot be
-            changed here.
-          </Text>
-        </Card>
-
-        <Button
-          label={isPending ? 'Saving…' : 'Save storefront'}
-          onPress={handleSave}
-          loading={isPending}
-          disabled={!dirty}
-          size="lg"
+        </ActionBar>
+      }
+    >
+      <Panel title="Store identity">
+        <LogoPicker logoUrl={vendor?.logo_url} />
+        <Field
+          label="Store name"
+          value={nameValue}
+          onChangeText={(v) => { setName(v); setErrors({}) }}
+          placeholder="e.g. TechHub Electronics"
+          error={errors.name}
         />
-        <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <Field
+          label="About your store"
+          value={descValue}
+          onChangeText={(v) => { setDescription(v); setErrors({}) }}
+          placeholder="Tell customers what you sell and what makes you different."
+          multiline
+          textAlignVertical="top"
+          style={{ minHeight: 84 }}
+          error={errors.description}
+        />
+      </Panel>
+
+      <Panel title="Pickup address">
+        <Txt variant="small" color="muted">
+          This is where riders collect your goods and it sets the delivery fee, so it must be the place goods are actually picked up from. Customers see only your town and state.
+        </Txt>
+        {legacy ? (
+          <Notice tone="warn" icon="info">
+            Your saved address is “{vendor?.address}”. Please re-enter it in the boxes below.
+          </Notice>
+        ) : null}
+        <Field
+          label="Street number and name"
+          value={address.street}
+          onChangeText={(v) => { setAddress({ street: v }); setErrors({}) }}
+          placeholder="e.g. 12 Adeola Odeku Street"
+          maxLength={200}
+        />
+        <Field
+          label="Town / City"
+          value={address.city}
+          onChangeText={(v) => { setAddress({ city: v }); setErrors({}) }}
+          placeholder="e.g. Sango-Ota"
+          maxLength={100}
+        />
+        <View style={{ gap: 7 }}>
+          <Txt bold style={{ fontSize: 14 }}>Country</Txt>
+          <View style={[styles.select, { borderColor: t.line, backgroundColor: t.soft }]}>
+            <Txt style={{ flex: 1 }}>{NIGERIA_COUNTRY}</Txt>
+          </View>
+        </View>
+        <SelectBox
+          label="State"
+          value={address.state}
+          placeholder="Select state"
+          error={!!errors.address && !address.state}
+          onPress={() => setPicker('state')}
+        />
+        <SelectBox
+          label="Local government"
+          value={address.lga}
+          placeholder={address.state ? 'Select local government' : 'Select a state first'}
+          disabled={!address.state}
+          onPress={() => setPicker('lga')}
+        />
+        <Field
+          label="Landmark (optional)"
+          value={address.landmark}
+          onChangeText={(v) => { setAddress({ landmark: v }); setErrors({}) }}
+          placeholder="e.g. Opposite the market"
+          maxLength={200}
+        />
+        {errors.address ? <Txt color="red" variant="small" accessibilityLiveRegion="polite">{errors.address}</Txt> : null}
+      </Panel>
+
+      <Panel title="Pickup location">
+        {pinNotice}
+        <PickupMap lat={vendor?.lat != null ? Number(vendor.lat) : null} lng={vendor?.lng != null ? Number(vendor.lng) : null} />
+        <Btn
+          variant="secondary"
+          icon="locate"
+          label={hasPin ? 'Update my location' : 'Use my current location'}
+          busy={locating}
+          busyLabel="Locating"
+          disabled={!online}
+          onPress={() => void pinCurrentLocation()}
+        />
+      </Panel>
+
+      <Panel title="Store link">
+        <Txt variant="small" selectable>avdanstore.com/vendors/{vendor?.slug ?? '—'}</Txt>
+        <Txt variant="caption" color="muted">The link was generated when you registered and cannot be changed here.</Txt>
+      </Panel>
+
+      <PickerModal
+        visible={picker === 'state'}
+        title="Select state"
+        options={NIGERIA_STATES.map((s) => ({ key: s, label: s }))}
+        selected={address.state}
+        searchPlaceholder="Search states"
+        onClose={() => setPicker(null)}
+        onSelect={(s) => {
+          setAddress(s === address.state ? {} : { state: s, lga: '' })
+          setErrors({})
+          setPicker(null)
+        }}
+      />
+      <PickerModal
+        visible={picker === 'lga'}
+        title="Select local government"
+        options={lgasForState(address.state).map((s) => ({ key: s, label: s }))}
+        selected={address.lga}
+        searchPlaceholder="Search local governments"
+        onClose={() => setPicker(null)}
+        onSelect={(l) => {
+          setAddress({ lga: l })
+          setErrors({})
+          setPicker(null)
+        }}
+      />
+      {sheet}
+    </ProfileFrame>
   )
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  container: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxxl },
-  card: { gap: spacing.lg },
-  field: { gap: spacing.sm },
-  label: { fontFamily: fonts.sansSemiBold, fontSize: 13, letterSpacing: 0.2 },
-  inputWrap: { borderRadius: radius.md, paddingHorizontal: spacing.lg, minHeight: 52, justifyContent: 'center' },
-  textareaWrap: { minHeight: 110, paddingVertical: spacing.sm },
-  input: { fontSize: 15, fontFamily: fonts.sans, paddingVertical: spacing.md },
-  textarea: { minHeight: 94 },
-  error: { fontSize: 12.5, fontFamily: fonts.sansMedium },
-  readonly: { gap: 4 },
-  readonlyLabel: { fontFamily: fonts.sansSemiBold, fontSize: 13 },
-  readonlyValue: { fontFamily: fonts.sans, fontSize: 15 },
-  hint: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 18 },
+  select: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, minHeight: 48, paddingHorizontal: 13 },
+  pair: { flexDirection: 'row', gap: 10 },
 })

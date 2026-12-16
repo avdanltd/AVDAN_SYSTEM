@@ -68,6 +68,11 @@ def _total_for(o: object, vendor_view: bool) -> int:
     return order.total_kobo
 
 
+def _first_name(name: str | None) -> str | None:
+    parts = (name or "").split()
+    return parts[0] if parts else None
+
+
 def _order_resp(
     order: object,
     vendor_name: str | None = None,
@@ -78,11 +83,11 @@ def _order_resp(
     o: Order = order  # type: ignore[assignment]
     return OrderResponse(
         id=str(o.id),
-        # A vendor sees the customer's name and the order ID, nothing else about them: no address,
+        # A vendor sees the customer's first name and the order ID, nothing else about them: no address,
         # phone, email, or even the customer's id. Otherwise vendors start dealing with customers
         # directly and bypass AVDAN. Riders collect from the vendor, so the vendor needs none of it.
         customer_id="" if vendor_view else str(o.customer_id),
-        customer_name=customer_name if vendor_view else None,
+        customer_name=_first_name(customer_name) if vendor_view else None,
         vendor_id=str(o.vendor_id),
         vendor_name=vendor_name,
         status=o.status,
@@ -108,7 +113,7 @@ def _order_detail_resp(
     return OrderDetailResponse(
         id=str(o.id),
         customer_id="" if vendor_view else str(o.customer_id),
-        customer_name=customer_name if vendor_view else None,
+        customer_name=_first_name(customer_name) if vendor_view else None,
         vendor_id=str(o.vendor_id),
         vendor_name=vendor_name,
         status=o.status,
@@ -152,7 +157,7 @@ async def _vendor_names(db: AsyncSession, order_list: list) -> dict:
 # ── Customer endpoints ────────────────────────────────────────────────────────
 
 async def _customer_names(db: AsyncSession, order_list: list) -> dict:
-    """{customer_id: name} for the vendor's order screens. Name only, by design (see _order_resp)."""
+    """{customer_id: name} for the vendor's order screens; _order_resp trims it to the first name."""
     from sqlalchemy import select
 
     from services.auth.models import User

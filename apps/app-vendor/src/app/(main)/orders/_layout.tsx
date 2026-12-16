@@ -14,7 +14,8 @@ export default function OrdersLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="[id]/index" options={{ title: 'Order Detail' }} />
+      {/* The detail screen draws its own toolbar (back, title) from the shared design system. */}
+      <Stack.Screen name="[id]/index" options={{ headerShown: false }} />
     </Stack>
   )
 }

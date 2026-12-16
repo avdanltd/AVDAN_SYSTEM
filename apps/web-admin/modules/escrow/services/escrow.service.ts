@@ -4,7 +4,7 @@ import type { EscrowOrder } from '../types'
 
 export const escrowService = {
   getPendingRelease: (params?: Record<string, string>) =>
-    apiClient.get<PaginatedResponse<EscrowOrder>>('/admin/orders', {
+    apiClient.get<PaginatedResponse<EscrowOrder> & { total_value_kobo: number }>('/admin/orders', {
       status: 'PAYMENT_RELEASE_PENDING',
       ...params,
     }),

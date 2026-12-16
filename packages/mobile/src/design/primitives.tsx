@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -190,7 +191,8 @@ export function Field({ label, icon, error, right, style, ...input }: FieldProps
           {...input}
           style={[{ flex: 1, minHeight: 28, padding: 0, color: t.ink, fontFamily: designFont.regular, fontSize: 15 }, style]}
         />
-        {right}
+        {/* A 44-48pt button must not make this field taller than its neighbours. */}
+        {right ? <View style={{ marginVertical: -10, marginRight: -10 }}>{right}</View> : null}
       </Pressable>
       {error ? <Txt color="red" variant="small" accessibilityLiveRegion="polite">{error}</Txt> : null}
     </View>
@@ -295,7 +297,7 @@ export function ShimmerBlock({ height, width = '100%', radius = 9 }: { height: n
 
 /* ── Sheet ───────────────────────────────────────────────────────────────── */
 
-export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ visible, title, onClose, children, keyboardAware }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; /** Lift the sheet above the keyboard (for sheets with inputs). */ keyboardAware?: boolean }) {
   const { t } = useDesign()
   const insets = useSafeAreaInsets()
   const fade = useRef(new Animated.Value(0)).current
@@ -314,7 +316,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,9,30,0.45)', opacity: fade }]}>
         <Pressable accessibilityLabel="Close" accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
-      <View pointerEvents="box-none" style={styles.sheetWrap}>
+      <KeyboardAvoidingView pointerEvents="box-none" behavior="padding" enabled={!!keyboardAware} style={styles.sheetWrap}>
         <Animated.View
           accessibilityViewIsModal
           style={[styles.sheet, { backgroundColor: t.bg, paddingBottom: 13 + insets.bottom, maxHeight: '88%', transform: [{ translateY: slide }] }]}
@@ -326,7 +328,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16 }}>{children}</ScrollView>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }

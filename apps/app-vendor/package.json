@@ -9,6 +9,7 @@
     "@expo-google-fonts/playfair-display": "^0.4.2",
     "@expo/dom-webview": "~58.0.2",
     "@expo/metro-runtime": "~58.0.19",
+    "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-community/netinfo": "12.0.1",
     "@tanstack/react-query": "^5.64.1",
     "expo": "~58.1.3",

@@ -154,11 +154,10 @@ async def _hub_map(db: AsyncSession, orders: list) -> dict:
     return {h.id: h for h in res.scalars().all()}
 
 
-# Statuses in which the rider is still moving the order TO the hub (or it's sitting there
-# awaiting/undergoing QA) — the rider only ever needs the hub's address during this stretch, not
-# the customer's. The customer's delivery address is revealed only once the rider has actually
-# received the package back from the hub (the `confirm-pickup` action, QA_PASSED -> OUT_FOR_DELIVERY),
-# not a moment earlier.
+# The customer's address and phone belong to the delivery leg only. They are sent once the parcel
+# has actually left the hub for the customer (OUT_FOR_DELIVERY, now or in the order's history), so
+# an order cancelled, refunded or disputed before that never reveals them. The statuses below are
+# before the handoff and stay hidden even with such an event (an admin moved the order back).
 _PRE_HUB_HANDOFF_STATUSES = {
     "PENDING", "PAID", "VENDOR_ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "PICKED_UP",
     "IN_TRANSIT_TO_HUB", "ARRIVED_AT_HUB", "AT_HUB", "QA_IN_PROGRESS", "QA_PASSED",
@@ -168,7 +167,7 @@ _PRE_HUB_HANDOFF_STATUSES = {
 
 async def _customer_names(db: AsyncSession, orders: list) -> dict:
     """Batch-fetch {customer_id: name} so a rider can tell their orders apart. Name only — the
-    address and phone stay withheld until the hub handoff (see _PRE_HUB_HANDOFF_STATUSES)."""
+    address and phone stay withheld until the hub handoff (see _reveals_customer)."""
     from sqlalchemy import select
 
     from services.auth.models import User
@@ -180,12 +179,41 @@ async def _customer_names(db: AsyncSession, orders: list) -> dict:
     return {row[0]: row[1] for row in res.all()}
 
 
-def _order_resp(o: object, hub: object | None = None, customer_name: str | None = None) -> OrderResponse:
+async def _handed_over(db: AsyncSession, orders: list) -> set:
+    """Ids of the orders that have ever gone out for delivery."""
+    from sqlalchemy import select
+
+    from services.orders.models import OrderEvent
+    from services.orders.state_machine import OrderStatus
+
+    ids = [o.id for o in orders]
+    if not ids:
+        return set()
+    res = await db.execute(
+        select(OrderEvent.order_id).where(
+            OrderEvent.order_id.in_(ids), OrderEvent.to_state == OrderStatus.OUT_FOR_DELIVERY
+        )
+    )
+    return set(res.scalars().all())
+
+
+def _reveals_customer(status: str, handed_over: bool) -> bool:
+    if status == "OUT_FOR_DELIVERY":
+        return True
+    return handed_over and status not in _PRE_HUB_HANDOFF_STATUSES
+
+
+def _order_resp(
+    o: object,
+    hub: object | None = None,
+    customer_name: str | None = None,
+    handed_over: bool = False,
+) -> OrderResponse:
     from services.orders.models import Order
     from services.qa.models import AgentHub
     order: Order = o  # type: ignore[assignment]
     h: AgentHub | None = hub  # type: ignore[assignment]
-    reveal_delivery_address = order.status not in _PRE_HUB_HANDOFF_STATUSES
+    reveal_delivery_address = _reveals_customer(order.status, handed_over)
     return OrderResponse(
         id=str(order.id),
         customer_id=str(order.customer_id),
@@ -224,7 +252,11 @@ async def get_my_orders(
     orders = await svc.get_rider_orders(current_user.user_id)
     hubs = await _hub_map(db, orders)
     names = await _customer_names(db, orders)
-    return [_order_resp(o, hubs.get(o.hub_id), names.get(o.customer_id)) for o in orders]
+    handed_over = await _handed_over(db, orders)
+    return [
+        _order_resp(o, hubs.get(o.hub_id), names.get(o.customer_id), o.id in handed_over)
+        for o in orders
+    ]
 
 
 # NOTE: this route MUST stay declared above /me/orders/{order_id}, otherwise FastAPI
@@ -242,7 +274,11 @@ async def get_my_order_history(
     orders = await svc.get_rider_order_history(current_user.user_id, limit=limit, offset=offset)
     hubs = await _hub_map(db, orders)
     names = await _customer_names(db, orders)
-    return [_order_resp(o, hubs.get(o.hub_id), names.get(o.customer_id)) for o in orders]
+    handed_over = await _handed_over(db, orders)
+    return [
+        _order_resp(o, hubs.get(o.hub_id), names.get(o.customer_id), o.id in handed_over)
+        for o in orders
+    ]
 
 
 @router.get("/me/orders/{order_id}", response_model=OrderResponse)
@@ -258,7 +294,8 @@ async def get_my_order(
     order = await svc.get_rider_order(current_user.user_id, order_id)
     hub = (await _hub_map(db, [order])).get(order.hub_id)
     names = await _customer_names(db, [order])
-    return _order_resp(order, hub, names.get(order.customer_id))
+    handed_over = await _handed_over(db, [order])
+    return _order_resp(order, hub, names.get(order.customer_id), order.id in handed_over)
 
 
 @router.post("/me/orders/{order_id}/pickup", response_model=dict)

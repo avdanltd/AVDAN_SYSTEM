@@ -1,9 +1,13 @@
-import { Redirect } from 'expo-router'
-import { ForgotPasswordScreen, useSession } from '@avdan/mobile'
+import { Redirect, useRouter } from 'expo-router'
+import { useSession } from '@avdan/mobile'
+
+import { ForgotFlow } from '@/modules/auth/components/forgot-flow'
 
 export default function ForgotPasswordRoute() {
-  // A signed-in user has no use for password recovery: send them into the app.
+  const router = useRouter()
   const { isAuthenticated } = useSession()
+  // A signed-in user has no use for password recovery: send them into the app.
   if (isAuthenticated) return <Redirect href="/" />
-  return <ForgotPasswordScreen />
+  const toSignIn = () => (router.canGoBack() ? router.back() : router.replace('/login'))
+  return <ForgotFlow onBack={toSignIn} onSignIn={() => router.replace('/login')} />
 }

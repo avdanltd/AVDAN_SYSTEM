@@ -59,3 +59,11 @@ export function initials(name: string | null | undefined, fallback = 'R'): strin
   const parts = name.trim().split(/\s+/).slice(0, 2)
   return parts.map((p) => p[0]?.toUpperCase() ?? '').join('') || fallback
 }
+
+/** Naira text to integer kobo without touching floats. Null when it is not a valid amount. */
+export function nairaToKobo(text: string): number | null {
+  const clean = text.replace(/[,\s₦]/g, '')
+  const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(clean)
+  if (!m) return null
+  return Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || '0')
+}

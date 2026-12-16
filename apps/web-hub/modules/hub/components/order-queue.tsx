@@ -1,10 +1,11 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Clock, Package, ArrowRight, RefreshCw } from 'lucide-react'
 
-import { Button, OrderStatusBadge, Skeleton, EmptyState, cn } from '@avdan/ui'
+import { Button, OrderStatusBadge, Skeleton, EmptyState, Pagination, cn } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { formatRelativeTime, formatKobo } from '@/lib/format'
 import { useInboundOrders } from '../hooks/use-inbound-orders'
@@ -131,14 +132,18 @@ interface OrderQueueProps {
 }
 
 export function OrderQueue({ heading = 'Inbound Queue', statusFilter, fullEmpty }: OrderQueueProps) {
+  const [page, setPage] = useState(1)
   const params: Record<string, string> = {}
   if (statusFilter) params.status = statusFilter
+  if (page > 1) params.page = String(page)
 
-  const { data, isLoading, error } = useInboundOrders(params)
+  const { data, isLoading, error, isPlaceholderData } = useInboundOrders(params)
 
-  const orders = (data?.items ?? []).slice().sort(
-    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  )
+  // The API sends the longest-waiting orders first.
+  const orders = data?.items ?? []
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1
+  // Receiving the last order on a page leaves it empty: step back.
+  if (data && !isPlaceholderData && page > totalPages) setPage(totalPages)
 
   return (
     <div>
@@ -157,7 +162,7 @@ export function OrderQueue({ heading = 'Inbound Queue', statusFilter, fullEmpty 
             <OrderCardSkeleton key={i} />
           ))}
         </div>
-      ) : error ? (
+      ) : error && !data ? (
         <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
           {isHubNotAssigned(error) ? HUB_NOT_ASSIGNED_MESSAGE : 'Failed to load orders. Retrying…'}
         </div>
@@ -172,6 +177,17 @@ export function OrderQueue({ heading = 'Inbound Queue', statusFilter, fullEmpty 
           {orders.map((order) => (
             <OrderCard key={order.id} order={order} />
           ))}
+          {data && totalPages > 1 && (
+            <Pagination
+              variant="bar"
+              page={page}
+              totalPages={totalPages}
+              total={data.total}
+              pageSize={data.page_size}
+              noun="orders"
+              onPageChange={setPage}
+            />
+          )}
         </div>
       )}
     </div>

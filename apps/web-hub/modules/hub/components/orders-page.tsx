@@ -13,6 +13,7 @@ import {
   OrderStatusBadge,
   type Column,
   DataTable,
+  Pagination,
 } from '@avdan/ui'
 import { ArrowRight, Package } from 'lucide-react'
 import { ROUTES } from '@/config/routes'
@@ -20,6 +21,7 @@ import { formatKobo, formatDate, formatRelativeTime } from '@/lib/format'
 import { useInboundOrders } from '../hooks/use-inbound-orders'
 import { useReceiveOrder } from '../hooks/use-receive-order'
 import type { HubOrder } from '../types'
+import { HUB_NOT_ASSIGNED_MESSAGE, isHubNotAssigned } from '../lib/hub-errors'
 
 type TabValue = 'inbound' | 'qa' | 'dispatched' | 'all'
 
@@ -33,7 +35,9 @@ type TabValue = 'inbound' | 'qa' | 'dispatched' | 'all'
 const TAB_STATUS_MAP: Record<TabValue, string | undefined> = {
   inbound: 'ARRIVED_AT_HUB',
   qa: 'QA_IN_PROGRESS',
-  dispatched: 'OUT_FOR_DELIVERY,DELIVERED,COMPLETED',
+  // Everything that has left the hub, including while the vendor's payment is waiting for release.
+  dispatched:
+    'OUT_FOR_DELIVERY,FAILED_DELIVERY,DELIVERED,PAYMENT_RELEASE_PENDING,PAYMENT_RELEASED,COMPLETED,DISPUTED,DISPUTE_RESOLVED,REFUND_INITIATED',
   all: undefined,
 }
 
@@ -41,13 +45,17 @@ function OrdersTable({ tab }: { tab: TabValue }) {
   const router = useRouter()
   const { mutate: receiveOrder, isPending: isReceiving } = useReceiveOrder()
   const statusParam = TAB_STATUS_MAP[tab]
+  const [page, setPage] = useState(1)
   const params: Record<string, string> = {}
   if (statusParam) params.status = statusParam
+  if (page > 1) params.page = String(page)
+  // Work queues show the longest-waiting first; the history of what left shows the latest first.
+  if (tab === 'dispatched') params.sort = 'desc'
 
-  const { data, isLoading } = useInboundOrders(params)
-  const orders = (data?.items ?? []).slice().sort(
-    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-  )
+  const { data, isLoading, error, refetch, isPlaceholderData } = useInboundOrders(params)
+  const orders = data?.items ?? []
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1
+  if (data && !isPlaceholderData && page > totalPages) setPage(totalPages)
 
   const columns: Column<HubOrder>[] = [
     {
@@ -146,8 +154,22 @@ function OrdersTable({ tab }: { tab: TabValue }) {
         loading={isLoading}
         skeletonRows={6}
         emptyMessage="No orders in this view."
+        error={Boolean(error) && !data}
+        errorMessage={isHubNotAssigned(error) ? HUB_NOT_ASSIGNED_MESSAGE : "Couldn't load orders."}
+        onRetry={() => void refetch()}
         onRowClick={(row) => router.push(ROUTES.order(row.id))}
       />
+      {data && totalPages > 1 && (
+        <Pagination
+          variant="bar"
+          page={page}
+          totalPages={totalPages}
+          total={data.total}
+          pageSize={data.page_size}
+          noun="orders"
+          onPageChange={setPage}
+        />
+      )}
     </div>
   )
 }

@@ -344,6 +344,11 @@ class DispatchService:
                     OrderStatus.IN_TRANSIT_TO_HUB,
                     OrderStatus.ARRIVED_AT_HUB,
                     OrderStatus.AT_HUB,
+                    # Inspection states: nothing for the rider to do, but the job is still theirs
+                    # and comes back to them for delivery once QA passes.
+                    OrderStatus.QA_IN_PROGRESS,
+                    OrderStatus.QA_FAILED,
+                    OrderStatus.VENDOR_REMEDIATION,
                     OrderStatus.QA_PASSED,
                     OrderStatus.OUT_FOR_DELIVERY,
                 ]),

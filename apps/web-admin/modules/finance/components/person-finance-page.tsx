@@ -62,7 +62,7 @@ export function PersonFinancePage({ kind, userId }: { kind: FinanceKind; userId:
         <ArrowLeft className="h-4 w-4" /> Financial Tracker
       </Link>
       <div>
-        <h1 className="font-display text-2xl font-semibold text-foreground">{data?.name ?? 'Loading…'}</h1>
+        <h1 className="font-display text-2xl font-semibold text-foreground">{data?.name ?? (isLoading ? 'Loading…' : 'Financial record')}</h1>
         <p className="text-sm capitalize text-muted-foreground">{kind}{data?.email ? ` · ${data.email}` : ''} · {label}</p>
       </div>
 

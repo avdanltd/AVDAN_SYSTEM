@@ -50,6 +50,31 @@ export function guessImageMime(uri: string, provided?: string | null): string {
   return EXT_TO_MIME[ext] ?? 'image/jpeg'
 }
 
+
+function readLocalBlob(uri: string): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.onload = () => resolve(xhr.response as Blob)
+    xhr.onerror = () => reject(new Error('Could not read the selected photo.'))
+    xhr.responseType = 'blob'
+    xhr.open('GET', uri)
+    xhr.send()
+  })
+}
+
+function putBlob(url: string, contentType: string, body: Blob): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.onload = () => resolve(xhr.status)
+    xhr.onerror = () => reject(new Error('Network request failed while uploading the photo.'))
+    xhr.ontimeout = () => reject(new Error('Network request timed out while uploading the photo.'))
+    xhr.open('PUT', url)
+    // Content-Type must match what was signed, or R2 rejects the signature.
+    xhr.setRequestHeader('Content-Type', contentType)
+    xhr.send(body)
+  })
+}
+
 /**
  * Upload one local image and return its key plus (for public prefixes) its CDN URL.
  *
@@ -66,30 +91,29 @@ export async function uploadImage(params: {
 }): Promise<UploadResult> {
   const contentType = guessImageMime(params.uri, params.mimeType)
 
+  // Read the local file, then PUT it. Both go through XMLHttpRequest on purpose: on Expo SDK 53+
+  // the global fetch is Expo's WinterTC fetch, which cannot read file:// URIs (the read comes
+  // back as an empty 404 and the PUT then carries a 14-byte body that R2 rejects with 403).
+  // React Native's XHR still reads local files into a Blob and sends a Blob body natively.
+  const blob = await readLocalBlob(params.uri)
+  // The picker may re-encode the photo (quality < 1), so the picked asset's reported size is not
+  // the size of the bytes we hold. The signature pins the exact length, so sign what we send.
+  const contentLength = blob.size > 0 ? blob.size : params.fileSize
+
   const presigned = await apiClient.post<PresignResponse>('/uploads/presign', {
     prefix: params.prefix,
     content_type: contentType,
-    content_length: params.fileSize,
+    content_length: contentLength,
     order_id: params.orderId,
   })
 
-  // React Native's fetch streams a file:// URI when given a Blob from it. Reading via fetch()
-  // keeps this working on both platforms without pulling in expo-file-system.
-  const fileResponse = await fetch(params.uri)
-  const blob = await fileResponse.blob()
+  const status = await putBlob(presigned.upload_url, presigned.content_type, blob)
 
-  const put = await fetch(presigned.upload_url, {
-    method: 'PUT',
-    // Content-Type must match what was signed, or R2 rejects the signature.
-    headers: { 'Content-Type': presigned.content_type },
-    body: blob,
-  })
-
-  if (!put.ok) {
+  if (status < 200 || status > 299) {
     throw new Error(
-      put.status === 403
+      status === 403
         ? 'Upload link expired or was rejected. Try again.'
-        : `Upload failed (${put.status}).`,
+        : `Upload failed (${status}).`,
     )
   }
 
