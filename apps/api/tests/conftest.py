@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -18,7 +19,10 @@ from core.redis import get_redis
 from main import create_app
 from models.base import Base
 
-TEST_DATABASE_URL = "postgresql+asyncpg://avdan:avdan_dev@localhost:5432/avdan_test"
+# Override to keep concurrent runs (other worktrees) off each other's tables.
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+asyncpg://avdan:avdan_dev@localhost:5432/avdan_test"
+)
 TEST_REDIS_URL = "redis://localhost:6379/15"
 
 

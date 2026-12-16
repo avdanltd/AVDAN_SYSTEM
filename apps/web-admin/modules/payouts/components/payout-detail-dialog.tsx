@@ -1,23 +1,23 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
+import { payoutStamp, type PayoutEvent, type PayoutRequest } from '@avdan/types'
 
 import {
-  Badge,
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
+  InlineError,
   Input,
   Label,
-  Separator,
+  Notice,
+  ResponsiveDialog,
   Skeleton,
+  StatusPill,
   Textarea,
+  formatDateTime,
+  formatNaira,
+  koboToNairaText,
+  nairaTextToKobo,
 } from '@avdan/ui'
-import { payoutStamp } from '@avdan/types'
-import { formatDate, formatKobo } from '@/lib/format'
 import {
   useApprovePayout,
   usePayout,
@@ -26,336 +26,380 @@ import {
   useRejectPayout,
   useSetPayoutPin,
 } from '../hooks/use-payouts'
-import { STATUS_LABEL, STATUS_VARIANT } from './status'
+import { STATUS_LABEL, STATUS_TONE, payoutRef } from './status'
 
 const EVENT_LABEL: Record<string, string> = {
   REQUESTED: 'Requested by owner',
   APPROVED: 'Approved by admin',
   REJECTED: 'Rejected by admin',
   TRANSFER_SUCCESS: 'Bank transfer confirmed',
-  TRANSFER_FAILED: 'Bank transfer failed — funds returned',
+  TRANSFER_FAILED: 'Bank transfer failed, funds returned',
 }
 
+type Step = 'review' | 'reject' | 'confirm'
+
+const onlyPin = (value: string) => value.replace(/\D/g, '').slice(0, 4)
+
+function destinationOf(request: PayoutRequest) {
+  const d = request.destination
+  return {
+    name: String(d?.account_name ?? '—'),
+    bank: String(d?.bank_name ?? '—'),
+    account: String(d?.account_number_masked ?? '—'),
+  }
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 border-t border-border py-2 text-sm first:border-t-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="tnum min-w-0 text-right font-bold [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  )
+}
+
+/** One request: review it, then reject it or approve an amount and confirm with the payout PIN.
+ *  Mount with `key={id}` so nothing typed carries over to another request. */
 export function PayoutDetailDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
-  const { data: request, isLoading, isError } = usePayout(id)
+  const formId = useId()
+  const { data: request, isLoading, isError, refetch } = usePayout(id)
   const approve = useApprovePayout()
   const reject = useRejectPayout()
   const refresh = useRefreshPayout()
-
-  // Reset the form per request by keying it on the id (see render below).
-  return (
-    <Dialog open={id !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Withdrawal request</DialogTitle>
-          <DialogDescription>
-            Review the amount and destination, then approve or reject. Every decision is recorded.
-          </DialogDescription>
-        </DialogHeader>
-
-        {isLoading && <Skeleton className="h-48 w-full" />}
-        {isError && <p className="text-sm text-destructive">Couldn&apos;t load this request.</p>}
-
-        {request && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <p className="text-muted-foreground">{request.owner_type === 'vendor' ? 'Vendor' : 'Rider'}</p>
-                <p className="font-medium text-foreground">{request.owner_name ?? '—'}</p>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Status</p>
-                <Badge variant={STATUS_VARIANT[request.status] ?? 'outline'}>
-                  {STATUS_LABEL[request.status] ?? request.status}
-                </Badge>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Requested</p>
-                <p className="text-lg font-semibold tabular-nums">{formatKobo(request.requested_kobo)}</p>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Approved</p>
-                <p className="text-lg font-semibold tabular-nums">
-                  {request.approved_kobo != null ? formatKobo(request.approved_kobo) : '—'}
-                </p>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Still available in wallet</p>
-                <p className="font-medium tabular-nums">
-                  {request.owner_available_kobo != null ? formatKobo(request.owner_available_kobo) : '—'}
-                </p>
-              </div>
-              <div>
-                <p className="text-muted-foreground">Lifetime earned</p>
-                <p className="font-medium tabular-nums">
-                  {request.owner_lifetime_earned_kobo != null
-                    ? formatKobo(request.owner_lifetime_earned_kobo)
-                    : '—'}
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-md border border-border bg-secondary/50 p-3 text-sm">
-              <p className="text-muted-foreground">Pays to</p>
-              <p className="font-medium text-foreground">
-                {String(request.destination?.account_name ?? '—')} ·{' '}
-                {String(request.destination?.bank_name ?? '—')}
-              </p>
-              <p className="font-mono text-xs text-muted-foreground">
-                {String(request.destination?.account_number_masked ?? '')}
-              </p>
-            </div>
-
-            {request.decided_by_name && (
-              <p className="text-sm text-muted-foreground">
-                {request.status === 'REJECTED' ? 'Rejected' : 'Approved'} by{' '}
-                <span className="font-medium text-foreground">{request.decided_by_name}</span>
-                {request.decided_at ? ` · ${formatDate(request.decided_at)}` : ''}
-              </p>
-            )}
-
-            {(request.status === 'PAID' || request.status === 'PROCESSING') && payoutStamp(request) && (
-              <p className="text-sm text-muted-foreground">
-                {request.status === 'PAID' ? 'Paid to bank' : 'Sending to bank since'}{' '}
-                <span className="font-medium text-foreground">{formatDate(payoutStamp(request)!.at)}</span>
-              </p>
-            )}
-
-            {request.status === 'PROCESSING' && (
-              <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3 text-sm">
-                <p className="text-muted-foreground">
-                  Sent to Paystack and waiting for the bank. If the money has already arrived, check
-                  with Paystack to update this.
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={refresh.isPending}
-                  onClick={() => refresh.mutate(request.id)}
-                >
-                  {refresh.isPending ? 'Checking…' : 'Check status'}
-                </Button>
-              </div>
-            )}
-
-            {request.status === 'REQUESTED' && (
-              <DecisionForm
-                key={request.id}
-                requestedKobo={request.requested_kobo}
-                recipient={`${String(request.destination?.account_name ?? '—')} · ${String(request.destination?.bank_name ?? '—')} ${String(request.destination?.account_number_masked ?? '')}`}
-                ownerName={request.owner_name ?? '—'}
-                busy={approve.isPending || reject.isPending}
-                onApprove={(approvedKobo, note, pin, onFail) =>
-                  approve.mutate(
-                    { id: request.id, approvedKobo, note, pin },
-                    { onSuccess: onClose, onError: onFail },
-                  )
-                }
-                onReject={(note) => reject.mutate({ id: request.id, note }, { onSuccess: onClose })}
-              />
-            )}
-
-            {request.decision_note && (
-              <p className="text-sm text-muted-foreground">
-                Admin note: <span className="text-foreground">{request.decision_note}</span>
-              </p>
-            )}
-
-            <Separator />
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-foreground">Audit trail</h3>
-              <ol className="space-y-2">
-                {(request.events ?? []).map((e) => (
-                  <li key={e.id} className="flex items-start justify-between gap-3 text-sm">
-                    <div>
-                      <p className="font-medium text-foreground">{EVENT_LABEL[e.event] ?? e.event}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {e.actor_role}
-                        {e.actor_id ? ` · ${e.actor_id.slice(0, 8)}` : ''}
-                        {e.note ? ` — ${e.note}` : ''}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      {e.amount_kobo != null && (
-                        <p className="tabular-nums">{formatKobo(e.amount_kobo)}</p>
-                      )}
-                      <p className="text-xs text-muted-foreground">{formatDate(e.created_at)}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function DecisionForm({
-  requestedKobo,
-  recipient,
-  ownerName,
-  busy,
-  onApprove,
-  onReject,
-}: {
-  requestedKobo: number
-  recipient: string
-  ownerName: string
-  busy: boolean
-  onApprove: (approvedKobo: number, note: string | null, pin: string, onFail: () => void) => void
-  onReject: (note: string) => void
-}) {
-  const [amount, setAmount] = useState(String(requestedKobo / 100))
-  const [note, setNote] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState(false)
-  const [pin, setPin] = useState('')
   const pinStatus = usePayoutPinStatus()
+  const setPinMutation = useSetPayoutPin()
 
-  const approvedKobo = Math.round(Number(amount) * 100)
+  const [step, setStep] = useState<Step>('review')
+  const [amountText, setAmountText] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  const [pin, setPin] = useState('')
+  const [newPin, setNewPin] = useState('')
+  const [repeatPin, setRepeatPin] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  // Set synchronously, so a double click or Enter cannot send a second transfer before re-render.
+  const sending = useRef(false)
 
-  function startApprove() {
-    if (!Number.isFinite(approvedKobo) || approvedKobo <= 0) return setError('Enter an amount to approve.')
-    if (approvedKobo > requestedKobo) return setError('Cannot approve more than was requested.')
+  const busy = approve.isPending || reject.isPending || setPinMutation.isPending
+  const pending = request?.status === 'REQUESTED'
+  const current: Step = pending ? step : 'review'
+  const needsPin = pinStatus.data ? !pinStatus.data.is_set : false
+
+  const text = amountText ?? (request ? koboToNairaText(request.requested_kobo) : '')
+  const approvedKobo = nairaTextToKobo(text)
+  const amountError =
+    !request || approvedKobo === null || approvedKobo <= 0
+      ? 'Enter an amount above zero, with at most two decimals.'
+      : approvedKobo > request.requested_kobo
+        ? 'You cannot approve more than was requested.'
+        : null
+
+  function go(next: Step) {
+    setPin('')
+    setNewPin('')
+    setRepeatPin('')
+    setPassword('')
     setError(null)
-    setConfirming(true)
+    setStep(next)
   }
 
-  function confirmApprove() {
+  function sendApproval() {
+    if (!request || amountError || approvedKobo === null || sending.current) return
     if (!/^\d{4}$/.test(pin)) return setError('Enter your 4-digit payout PIN.')
     setError(null)
-    onApprove(approvedKobo, note.trim() || null, pin, () => setPin(''))
-  }
-
-  function rejectRequest() {
-    if (note.trim().length < 3) return setError('A reason is required to reject (shown to the requester).')
-    setError(null)
-    onReject(note.trim())
-  }
-
-  if (confirming) {
-    return (
-      <div className="space-y-3 rounded-md border border-border p-3">
-        <p className="text-sm font-semibold text-foreground">Confirm this payout</p>
-        <div className="rounded-md bg-secondary/50 p-3 text-sm">
-          <p className="text-2xl font-semibold tabular-nums text-foreground">{formatKobo(approvedKobo)}</p>
-          <p className="text-muted-foreground">
-            to <span className="font-medium text-foreground">{ownerName}</span>
-          </p>
-          <p className="text-muted-foreground">{recipient}</p>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          This sends real money to their bank and cannot be undone. Your name is recorded as the
-          approving admin.
-        </p>
-        {pinStatus.data && !pinStatus.data.is_set ? (
-          <PinSetup />
-        ) : (
-          <div className="space-y-1.5">
-            <Label htmlFor="payout-pin">Your payout PIN</Label>
-            <Input
-              id="payout-pin"
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={4}
-              placeholder="••••"
-              value={pin}
-              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-            />
-          </div>
-        )}
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => setConfirming(false)}>
-            Back
-          </Button>
-          <Button disabled={busy || !pinStatus.data?.is_set} onClick={confirmApprove}>
-            {busy ? 'Sending…' : `Send ${formatKobo(approvedKobo)}`}
-          </Button>
-        </div>
-      </div>
+    sending.current = true
+    approve.mutate(
+      { id: request.id, approvedKobo, note: note.trim() || null, pin },
+      {
+        onSuccess: onClose,
+        onError: (e) => {
+          setPin('')
+          setError(e.message)
+        },
+        onSettled: () => {
+          sending.current = false
+        },
+      },
     )
   }
 
-  return (
-    <div className="space-y-3 rounded-md border border-border p-3">
-      <div className="space-y-1.5">
-        <Label htmlFor="approve-amount">Amount to send (₦)</Label>
-        <Input
-          id="approve-amount"
-          type="number"
-          step="0.01"
-          min="0"
-          max={requestedKobo / 100}
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">
-          Requested {formatKobo(requestedKobo)}. Approving less returns the difference to their wallet.
-        </p>
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="decision-note">Note (required to reject)</Label>
-        <Textarea
-          id="decision-note"
-          rows={2}
-          maxLength={500}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <Button variant="destructive" disabled={busy} onClick={rejectRequest}>
+  function sendRejection() {
+    if (!request || note.trim().length < 3 || sending.current) return
+    setError(null)
+    sending.current = true
+    reject.mutate(
+      { id: request.id, note: note.trim() },
+      {
+        onSuccess: onClose,
+        onError: (e) => setError(e.message),
+        onSettled: () => {
+          sending.current = false
+        },
+      },
+    )
+  }
+
+  function savePin() {
+    if (!/^\d{4}$/.test(newPin) || !password) return setError('Enter a 4-digit PIN and your account password.')
+    if (newPin !== repeatPin) return setError('The two PINs do not match.')
+    setError(null)
+    setPinMutation.mutate(
+      { pin: newPin, currentPassword: password },
+      {
+        onSuccess: () => {
+          setNewPin('')
+          setRepeatPin('')
+          setPassword('')
+        },
+        onError: (e) => setError(e.message),
+      },
+    )
+  }
+
+  const closeButton = (
+    <Button variant="outline" className="min-h-11" onClick={onClose}>
+      Close
+    </Button>
+  )
+  const backButton = (
+    <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => go('review')}>
+      Back
+    </Button>
+  )
+
+  let footer: ReactNode = closeButton
+  if (request && current === 'reject') {
+    footer = (
+      <>
+        {backButton}
+        <Button type="submit" form={formId} variant="destructive" className="min-h-11" disabled={busy || note.trim().length < 3}>
+          {reject.isPending ? 'Rejecting…' : 'Reject request'}
+        </Button>
+      </>
+    )
+  } else if (request && current === 'confirm') {
+    footer = (
+      <>
+        {backButton}
+        {needsPin ? (
+          <Button type="submit" form={formId} className="min-h-11" disabled={busy}>
+            {setPinMutation.isPending ? 'Saving…' : 'Save PIN'}
+          </Button>
+        ) : (
+          <Button type="submit" form={formId} className="min-h-11" disabled={busy || !pinStatus.data || pin.length !== 4 || !!amountError}>
+            {approve.isPending ? 'Sending…' : `Send ${formatNaira(approvedKobo)}`}
+          </Button>
+        )}
+      </>
+    )
+  } else if (pending) {
+    footer = (
+      <>
+        {closeButton}
+        <Button
+          variant="outline"
+          className="min-h-11 text-destructive"
+          onClick={() => (note.trim().length < 3 ? setError('A reason is required to reject. The requester sees it.') : go('reject'))}
+        >
           Reject
         </Button>
-        <Button disabled={busy} onClick={startApprove}>
-          Review & approve
+        <Button className="min-h-11" onClick={() => (amountError ? setError(amountError) : go('confirm'))}>
+          Review approval
         </Button>
-      </div>
-    </div>
-  )
-}
+      </>
+    )
+  } else if (request?.status === 'PROCESSING') {
+    footer = (
+      <>
+        {closeButton}
+        <Button className="min-h-11" disabled={refresh.isPending} onClick={() => refresh.mutate(request.id)}>
+          {refresh.isPending ? 'Checking…' : 'Check status'}
+        </Button>
+      </>
+    )
+  }
 
-function PinSetup() {
-  const setPinMutation = useSetPayoutPin()
-  const [pin, setPin] = useState('')
-  const [password, setPassword] = useState('')
-  const valid = /^\d{4}$/.test(pin) && password.length > 0
+  const title =
+    current === 'confirm' ? (needsPin ? 'Set up your payout PIN' : 'Confirm payout') : current === 'reject' ? 'Reject request' : `Payout request ${id ? payoutRef(id) : ''}`
+  const destination = request ? destinationOf(request) : null
+  // The generated types predate `actor_name`, which the admin endpoint does send.
+  const events: (PayoutEvent & { actor_name?: string | null })[] = request?.events ?? []
+  const stamp = request ? payoutStamp(request) : null
 
   return (
-    <div className="space-y-2 rounded-md border border-dashed border-border p-3">
-      <p className="text-sm text-foreground">
-        Set a 4-digit payout PIN first. You&apos;ll enter it every time you approve a payout.
-      </p>
-      <Input
-        type="password"
-        inputMode="numeric"
-        autoComplete="off"
-        maxLength={4}
-        placeholder="New 4-digit PIN"
-        aria-label="New payout PIN"
-        value={pin}
-        onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-      />
-      <Input
-        type="password"
-        autoComplete="current-password"
-        placeholder="Your account password"
-        aria-label="Your account password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-      />
-      <Button
-        size="sm"
-        disabled={!valid || setPinMutation.isPending}
-        onClick={() => setPinMutation.mutate({ pin, currentPassword: password })}
-      >
-        {setPinMutation.isPending ? 'Saving…' : 'Save PIN'}
-      </Button>
-    </div>
+    <ResponsiveDialog
+      open={id !== null}
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose()
+      }}
+      title={title}
+      description={current === 'review' ? 'Check the amount and destination. Every decision is recorded.' : undefined}
+      footer={footer}
+    >
+      {isLoading && <Skeleton className="h-64 w-full" />}
+      {isError && !request && <InlineError message="Could not load this request." onRetry={() => void refetch()} />}
+
+      {request && destination && current === 'review' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-bold">{request.owner_name ?? '—'}</p>
+              <p className="text-xs capitalize text-muted-foreground">{request.owner_type}</p>
+            </div>
+            <StatusPill tone={STATUS_TONE[request.status]} dot>
+              {STATUS_LABEL[request.status] ?? request.status}
+            </StatusPill>
+          </div>
+          <dl>
+            <Fact label="Requested">{formatNaira(request.requested_kobo)}</Fact>
+            <Fact label="Approved">{formatNaira(request.approved_kobo)}</Fact>
+            <Fact label="Still available in wallet">{formatNaira(request.owner_available_kobo)}</Fact>
+            <Fact label="Lifetime earned">{formatNaira(request.owner_lifetime_earned_kobo)}</Fact>
+            <Fact label="Account name">{destination.name}</Fact>
+            <Fact label="Bank">{destination.bank}</Fact>
+            <Fact label="Account number">{destination.account}</Fact>
+            {request.decided_by_name && (
+              <Fact label={request.status === 'REJECTED' ? 'Rejected by' : 'Approved by'}>
+                {request.decided_by_name}
+                {request.decided_at ? ` · ${formatDateTime(request.decided_at)}` : ''}
+              </Fact>
+            )}
+            {stamp && (request.status === 'PAID' || request.status === 'PROCESSING') && (
+              <Fact label={request.status === 'PAID' ? 'Paid to bank' : 'Sending since'}>{formatDateTime(stamp.at)}</Fact>
+            )}
+            {request.decision_note && <Fact label="Admin note">{request.decision_note}</Fact>}
+          </dl>
+
+          {request.status === 'PROCESSING' && (
+            <Notice tone="blue">
+              Sent to Paystack and waiting for the bank. If the money has already arrived, use Check status. It does not send again.
+            </Notice>
+          )}
+          {request.status === 'FAILED' && <Notice tone="red">The transfer failed and the money went back to the wallet.</Notice>}
+
+          {pending && (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="approve-amount">Amount to send (₦)</Label>
+                <Input
+                  id="approve-amount"
+                  className="h-11"
+                  inputMode="decimal"
+                  value={text}
+                  aria-invalid={!!amountError}
+                  onChange={(e) => {
+                    setAmountText(e.target.value)
+                    setError(null)
+                  }}
+                />
+                <p className={amountError ? 'text-xs font-bold text-destructive' : 'text-xs text-muted-foreground'}>
+                  {amountError ?? 'Approving less than requested returns the difference to their wallet.'}
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="decision-note">Note (required to reject)</Label>
+                <Textarea id="decision-note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+              </div>
+              {error && (
+                <p role="alert" className="text-sm font-bold text-destructive">
+                  {error}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div>
+            <h3 className="mb-1 text-sm font-bold">Audit trail</h3>
+            <ol>
+              {events.map((e) => (
+                <li key={e.id} className="flex justify-between gap-3 border-t border-border py-2 text-sm first:border-t-0">
+                  <div className="min-w-0">
+                    <p className="font-bold">{EVENT_LABEL[e.event] ?? e.event}</p>
+                    <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                      {e.actor_name ?? <span className="capitalize">{e.actor_role}</span>}
+                      {e.note ? ` · ${e.note}` : ''}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {e.amount_kobo != null && <p className="tnum">{formatNaira(e.amount_kobo)}</p>}
+                    <p className="text-xs text-muted-foreground">{formatDateTime(e.created_at)}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
+
+      {request && destination && current !== 'review' && (
+        <form
+          id={formId}
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (current === 'reject') sendRejection()
+            else if (needsPin) savePin()
+            else sendApproval()
+          }}
+        >
+          {current === 'reject' ? (
+            <>
+              <Notice tone="gold">
+                The {formatNaira(request.requested_kobo)} returns to {request.owner_name ?? 'the requester'}'s wallet. They see your reason.
+              </Notice>
+              <dl>
+                <Fact label="Requester">{request.owner_name ?? '—'}</Fact>
+                <Fact label="Reason">{note.trim()}</Fact>
+              </dl>
+            </>
+          ) : (
+            <>
+              <dl>
+                <Fact label="Amount">
+                  <span className="text-xl">{formatNaira(approvedKobo)}</span>
+                </Fact>
+                <Fact label="Recipient">{request.owner_name ?? '—'}</Fact>
+                <Fact label="Account name">{destination.name}</Fact>
+                <Fact label="Bank">{destination.bank}</Fact>
+                <Fact label="Account number">{destination.account}</Fact>
+              </dl>
+              <Notice tone="gold">
+                This sends real money and cannot be undone. The account shown was saved when the request was made; the transfer
+                goes to the owner's currently saved account.
+              </Notice>
+              {pinStatus.isError && !pinStatus.data ? (
+                <InlineError message="Could not check your payout PIN." onRetry={() => void pinStatus.refetch()} />
+              ) : needsPin ? (
+                <div className="space-y-3">
+                  <p className="text-sm">Set a 4-digit payout PIN first. You enter it every time you approve a payout.</p>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="new-pin">New 4-digit PIN</Label>
+                    <Input id="new-pin" className="h-11" type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={newPin} onChange={(e) => setNewPin(onlyPin(e.target.value))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="repeat-pin">Repeat the PIN</Label>
+                    <Input id="repeat-pin" className="h-11" type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={repeatPin} onChange={(e) => setRepeatPin(onlyPin(e.target.value))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="pin-password">Your account password</Label>
+                    <Input id="pin-password" className="h-11" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <Label htmlFor="payout-pin">Your payout PIN</Label>
+                  <Input id="payout-pin" className="h-11" type="password" inputMode="numeric" autoComplete="off" maxLength={4} placeholder="••••" value={pin} onChange={(e) => setPin(onlyPin(e.target.value))} />
+                </div>
+              )}
+            </>
+          )}
+          {error && (
+            <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-sm font-bold text-destructive">
+              {error}
+            </p>
+          )}
+        </form>
+      )}
+    </ResponsiveDialog>
   )
 }

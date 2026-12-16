@@ -26,6 +26,8 @@ export function AnalyticsPage() {
   }
 
   const passRate = stats?.qa_pass_rate_pct ?? 0
+  // With no finished inspection there is no rate: neither 0% nor "needs improvement".
+  const rated = stats !== undefined && stats.qa_pass_count + stats.qa_fail_count > 0
 
   return (
     <div className="space-y-8">
@@ -64,12 +66,12 @@ export function AnalyticsPage() {
         />
         <StatsCard
           title="QA Pass Rate"
-          value={stats ? `${passRate.toFixed(0)}%` : '—'}
+          value={rated ? `${passRate.toFixed(0)}%` : '—'}
           icon={<TrendingUp className="h-5 w-5" />}
           loading={isLoading}
-          subtitle="All inspections this period"
+          subtitle="Finished inspections this period"
           valueClassName={
-            stats && passRate >= 90 ? 'text-success' : stats && passRate < 70 ? 'text-destructive' : undefined
+            rated && passRate >= 90 ? 'text-success' : rated && passRate < 70 ? 'text-destructive' : undefined
           }
         />
       </div>
@@ -89,7 +91,9 @@ export function AnalyticsPage() {
             <div className="space-y-3">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Overall pass rate</span>
-                <span className="font-semibold text-foreground">{passRate.toFixed(1)}%</span>
+                <span className="font-semibold text-foreground">
+                  {rated ? `${passRate.toFixed(1)}%` : '—'}
+                </span>
               </div>
               <Progress value={passRate} className="h-3" />
               <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -103,7 +107,13 @@ export function AnalyticsPage() {
                         : 'text-warning font-medium'
                   }
                 >
-                  {passRate >= 90 ? 'Excellent' : passRate >= 70 ? 'Good' : 'Needs improvement'}
+                  {!rated
+                    ? 'No finished inspections'
+                    : passRate >= 90
+                      ? 'Excellent'
+                      : passRate >= 70
+                        ? 'Good'
+                        : 'Needs improvement'}
                 </span>
                 <span>100%</span>
               </div>

@@ -6,6 +6,8 @@ export function useReviewProduct() {
   const queryClient = useQueryClient()
   const onSettled = () => {
     void queryClient.invalidateQueries({ queryKey: ['admin-attention'] })
+    void queryClient.invalidateQueries({ queryKey: ['admin-product-counts'] })
+    void queryClient.invalidateQueries({ queryKey: ['admin-product-vendors'] })
     return queryClient.invalidateQueries({ queryKey: ['admin-products'] })
   }
 

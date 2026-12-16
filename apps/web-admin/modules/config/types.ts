@@ -34,6 +34,8 @@ export interface PlatformConfig {
 export interface AuditLogEntry {
   id: string
   admin_id: string
+  /** Name, else email, of whoever did it. */
+  actor_name: string | null
   action: string
   resource: string
   resource_id: string | null

@@ -1,35 +1,55 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { Lock, Mail, Shield } from 'lucide-react'
 
 import {
-  Button, CodeSignIn, Card, CardHeader, CardContent, CardTitle, CardDescription,
-  Form, FormField, FormItem, FormLabel, FormControl, FormMessage, Input, PasswordInput, Logo,
+  Button, CodeSignIn, Form, FormField, FormItem, FormLabel, FormControl, FormMessage, Input, Notice, PasswordField,
 } from '@avdan/ui'
 
+import { ROUTES } from '@/config/routes'
 import { loginSchema, type LoginInput } from '../schemas/auth.schemas'
 import { authService } from '../services/auth.service'
 import { useCodeLogin, useLogin } from '../hooks/use-login'
+import { AuthFrame } from './auth-frame'
 
-export function LoginForm() {
-  const { mutate: login, isPending } = useLogin()
+/** Why the visitor was sent here, from `?error=`. */
+function ArrivalNotice() {
+  const reason = useSearchParams().get('error')
+  if (reason === 'unauthorized') {
+    return (
+      <Notice tone="red" urgent icon={<Shield className="h-4 w-4" />}>
+        <strong>Staff access only.</strong> That account cannot open the admin workspace. Sign in with an invited staff account.
+      </Notice>
+    )
+  }
+  if (reason === 'expired') {
+    return (
+      <Notice tone="gold" urgent icon={<Lock className="h-4 w-4" />}>
+        <strong>Your session expired.</strong> Sign in again to continue.
+      </Notice>
+    )
+  }
+  return null
+}
+
+function SignIn() {
+  const { mutate: login, isPending, error, reset } = useLogin()
   const { mutateAsync: verifyLoginCode } = useCodeLogin()
   const [withCode, setWithCode] = useState(false)
   const form = useForm<LoginInput>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } })
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-secondary p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <Logo href="/" size="lg" className="mb-2" />
-          <CardTitle>Sign in</CardTitle>
-          <CardDescription>Welcome back! Please enter your details</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {withCode ? (
+    <AuthFrame
+      title={withCode ? 'Sign in with a code' : 'Sign in to AVDAN'}
+      subtitle={withCode ? undefined : 'Use your staff email and password to access the admin workspace.'}
+    >
+      <ArrivalNotice />
+      {withCode ? (
         <CodeSignIn
           requestCode={async (email) => {
             await authService.requestCode(email, 'login')
@@ -41,15 +61,27 @@ export function LoginForm() {
         />
       ) : (
         <>
+          {error && (
+            <Notice tone="red" urgent>
+              {error.message}
+            </Notice>
+          )}
           <Form {...form}>
-            <form onSubmit={form.handleSubmit((data) => login(data))} className="space-y-4">
+            <form
+              onSubmit={form.handleSubmit((data) => login(data))}
+              onChange={() => error && reset()}
+              className="space-y-4"
+              noValidate
+            >
               <FormField
                 control={form.control}
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Email address</FormLabel>
-                    <FormControl><Input placeholder="you@example.com" type="email" {...field} /></FormControl>
+                    <FormLabel>Staff email</FormLabel>
+                    <FormControl>
+                      <Input type="email" autoComplete="email" placeholder="name@avdanstore.com" {...field} />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -60,35 +92,39 @@ export function LoginForm() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Password</FormLabel>
-                    <FormControl><PasswordInput placeholder="••••••••" {...field} /></FormControl>
+                    <FormControl>
+                      <PasswordField autoComplete="current-password" placeholder="Enter password" {...field} />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
               <div className="text-right">
-                <Link href="/forgot-password" className="text-sm text-primary hover:underline">
+                <Link href={ROUTES.forgotPassword} className="inline-flex min-h-11 items-center text-sm font-bold text-info hover:underline">
                   Forgot password?
                 </Link>
               </div>
               <Button type="submit" className="w-full" disabled={isPending}>
-                {isPending ? 'Signing in...' : 'Sign in'}
+                {isPending ? 'Signing in…' : 'Sign in'}
               </Button>
-              <p className="text-center text-sm text-muted-foreground">
-                Contact your administrator to create an account.
-              </p>
             </form>
           </Form>
-          <button
-            type="button"
-            onClick={() => setWithCode(true)}
-            className="mt-4 block w-full text-center text-sm font-medium text-primary hover:underline"
-          >
-            Sign in with an email code instead
-          </button>
+          <Button type="button" variant="outline" className="min-h-12 w-full gap-2 font-bold" onClick={() => setWithCode(true)}>
+            <Mail aria-hidden />
+            Sign in with email code
+          </Button>
         </>
       )}
-        </CardContent>
-      </Card>
-    </div>
+      <p className="text-xs text-muted-foreground">Authorised AVDAN staff only. Contact your administrator for an invitation.</p>
+    </AuthFrame>
+  )
+}
+
+export function LoginForm() {
+  // Reading the query string needs a Suspense boundary.
+  return (
+    <Suspense>
+      <SignIn />
+    </Suspense>
   )
 }

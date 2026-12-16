@@ -89,8 +89,10 @@ class PayoutRequest(BaseModel):
     status: Mapped[str] = mapped_column(
         String(20), default=PayoutStatus.REQUESTED, nullable=False, index=True
     )
-    # Bank account snapshot — taken at request time, retaken at approval (what was actually paid).
+    # Bank account snapshot taken at request time; approval only pays if it is still the owner's.
     destination: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Paystack recipient the money was requested for. Approval is refused if the owner's has changed.
+    recipient_code: Mapped[str | None] = mapped_column(String(100), nullable=True)
     decided_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )

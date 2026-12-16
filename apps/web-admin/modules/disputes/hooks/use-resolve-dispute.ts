@@ -15,6 +15,8 @@ export function useResolveDispute(disputeId: string) {
       toast.success('Dispute resolved successfully.')
     },
     onError: (err: Error) => {
+      // The request may have got through before failing: show what the server now says.
+      void queryClient.invalidateQueries({ queryKey: ['admin-dispute', disputeId] })
       toast.error(err.message ?? 'Failed to resolve dispute.')
     },
   })

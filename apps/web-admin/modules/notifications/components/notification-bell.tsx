@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { Bell } from 'lucide-react'
 
-import { Button, cn } from '@avdan/ui'
+import { badgeCount, cn } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useUnreadCount } from '../hooks/use-notifications'
 
@@ -11,22 +11,19 @@ import { useUnreadCount } from '../hooks/use-notifications'
  * (new users joining, and anything else addressed to the admin). */
 export function NotificationBell() {
   const { data } = useUnreadCount()
-  const unread = data ?? 0
+  const badge = badgeCount(data)
   return (
-    <Link href={ROUTES.notifications}>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="relative"
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-      >
-        <Bell className={cn('h-5 w-5', unread > 0 && 'avdan-animate-bell-ring text-primary')} />
-        {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground">
-            {unread > 99 ? '99+' : unread}
-          </span>
-        )}
-      </Button>
+    <Link
+      href={ROUTES.notifications}
+      aria-label={badge ? `Notifications, ${badge} unread` : 'Notifications'}
+      className="relative grid h-11 w-11 shrink-0 place-items-center rounded-[11px] text-muted-foreground hover:bg-secondary hover:text-foreground"
+    >
+      <Bell className={cn('h-5 w-5', badge && 'avdan-animate-bell-ring text-info')} aria-hidden />
+      {badge && (
+        <span className="absolute right-0.5 top-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full border-2 border-card bg-destructive px-0.5 text-[10px] font-bold leading-none text-destructive-foreground">
+          {badge}
+        </span>
+      )}
     </Link>
   )
 }

@@ -1,122 +1,157 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowLeft, MapPin } from 'lucide-react'
+import { ArrowLeft, MapPin, RefreshCw } from 'lucide-react'
 
-import { Badge, Card, CardContent, CardHeader, CardTitle, Skeleton, OrderStatusBadge } from '@avdan/ui'
-import type { OrderStatus } from '@avdan/types'
+import {
+  Button,
+  InlineError,
+  Notice,
+  OrderStatusPill,
+  PageHeader,
+  Panel,
+  RecordStatusPill,
+  Skeleton,
+  StatCard,
+  StateView,
+} from '@avdan/ui'
+import { PageWrapper } from '@/components/layout/page-wrapper'
+import { ApiClientError } from '@/lib/api-client'
 import { formatDate, formatRelativeTime } from '@/lib/format'
 import { ROUTES } from '@/config/routes'
 import { useRiderLive } from '../hooks/use-drilldowns'
 import { describeLeg, mapsLink } from './format-distance'
 import type { Party } from '../types'
 
+function MapsLink({ href, children }: { href: string; children: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-info hover:underline">
+      <MapPin className="h-4 w-4" aria-hidden /> {children}
+    </a>
+  )
+}
+
 function Place({ label, party, distance }: { label: string; party: Party; distance: string }) {
   const map = mapsLink(party.lat, party.lng)
   return (
-    <div className="rounded-md border border-border p-3">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-sm font-medium">{party.name ?? '—'}</p>
+    <div className="min-w-0 rounded-xl border border-border p-3.5 text-sm">
+      <p className="text-xs font-bold text-muted-foreground">{label}</p>
+      <p className="mt-1 font-bold">{party.name ?? '—'}</p>
       {party.phone && (
-        <a href={`tel:${party.phone}`} className="text-xs text-primary hover:underline">
+        <a href={`tel:${party.phone}`} className="inline-flex min-h-6 items-center text-info hover:underline max-lg:min-h-11">
           {party.phone}
         </a>
       )}
-      <p className="mt-1 text-sm text-muted-foreground">{party.address ?? 'Address not recorded'}</p>
-      <p className="mt-2 text-sm">
-        <span className="text-muted-foreground">Rider is </span>
-        <span className="font-medium">{distance}</span>
-        <span className="text-muted-foreground"> from here</span>
+      <p className="text-muted-foreground [overflow-wrap:anywhere]">{party.address ?? 'Address not recorded'}</p>
+      <p className="mt-2">
+        <span className="text-muted-foreground">Distance from rider: </span>
+        <span className="font-bold">{distance}</span>
       </p>
-      {map && (
-        <a href={map} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
-          <MapPin className="h-3 w-3" /> Open in Maps
-        </a>
-      )}
+      {map && <MapsLink href={map}>Open in Maps</MapsLink>}
     </div>
   )
 }
 
 export function RiderLivePage({ id }: { id: string }) {
-  const { data, isLoading, isError } = useRiderLive(id)
+  const { data, isLoading, error, refetch, isFetching } = useRiderLive(id)
+
+  const back = (
+    <Link href={ROUTES.onlineRiders} className="-mb-2 inline-flex min-h-11 w-fit items-center gap-1 text-sm font-bold text-info hover:underline">
+      <ArrowLeft className="h-4 w-4" aria-hidden /> Riders online
+    </Link>
+  )
+
+  if (isLoading) {
+    return (
+      <PageWrapper>
+        {back}
+        <div aria-busy="true" aria-label="Loading rider" className="flex flex-col gap-4">
+          <Skeleton className="h-10 w-56" />
+          <Skeleton className="h-32 w-full rounded-2xl" />
+          <Skeleton className="h-48 w-full rounded-2xl" />
+        </div>
+      </PageWrapper>
+    )
+  }
+
+  if (!data) {
+    const notFound = error instanceof ApiClientError && error.status === 404
+    return (
+      <PageWrapper>
+        {back}
+        <StateView
+          art={notFound ? 'search' : 'error'}
+          title={notFound ? 'Rider not found' : "Couldn't load this rider"}
+          message={notFound ? 'This rider does not exist or has been removed.' : 'Check your connection and try again.'}
+          action={notFound ? undefined : { label: 'Retry', onClick: () => void refetch() }}
+        />
+      </PageWrapper>
+    )
+  }
+
+  const { rider } = data
+  const position = mapsLink(rider.lat, rider.lng)
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div>
-        <Link href={ROUTES.onlineRiders} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" /> Riders online
-        </Link>
-        {isLoading ? (
-          <Skeleton className="h-8 w-48" />
-        ) : isError || !data ? (
-          <p className="text-sm text-destructive">Couldn&apos;t load this rider.</p>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-display text-2xl font-semibold text-foreground">{data.rider.name ?? 'Unnamed rider'}</h1>
-              <Badge variant={data.online ? 'default' : 'secondary'}>{data.online ? 'Online' : 'Offline'}</Badge>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {data.rider.phone && (
-                <a href={`tel:${data.rider.phone}`} className="text-primary hover:underline">
-                  {data.rider.phone}
-                </a>
-              )}
-              {data.rider.vehicle_type && <span className="capitalize"> · {data.rider.vehicle_type}</span>}
-              <span> · position updated {formatRelativeTime(data.rider.last_seen)}</span>
-              {mapsLink(data.rider.lat, data.rider.lng) && (
-                <>
-                  {' · '}
-                  <a href={mapsLink(data.rider.lat, data.rider.lng) ?? '#'} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                    Where they are now
-                  </a>
-                </>
-              )}
-            </p>
-          </>
-        )}
-      </div>
+    <PageWrapper>
+      {back}
+      <PageHeader
+        title={rider.name ?? 'Unnamed rider'}
+        description="Rider live view"
+        actions={
+          <Button variant="outline" className="min-h-11" disabled={isFetching} onClick={() => void refetch()}>
+            <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden /> Refresh
+          </Button>
+        }
+      />
+      {error && <InlineError message="Couldn't refresh this rider. Showing the last loaded position." onRetry={() => void refetch()} />}
 
-      {data && (
-        <>
-          <Card className="shadow-card">
-            <CardContent className="p-4">
-              <p className="text-sm">
-                {data.assignment_count === 0 ? (
-                  <span className="font-medium">No current assignment.</span>
-                ) : (
-                  <>
-                    <span className="font-medium">
-                      {data.assignment_count} current assignment{data.assignment_count === 1 ? '' : 's'}.
-                    </span>
-                  </>
-                )}
-                {data.rider.lat == null && (
-                  <span className="text-muted-foreground"> This rider hasn&apos;t shared a location yet, so distances can&apos;t be shown.</span>
-                )}
-              </p>
-            </CardContent>
-          </Card>
+      <Panel>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <RecordStatusPill status={data.online ? (data.assignment_count ? 'on_delivery' : 'available') : 'offline'} />
+          {rider.phone && (
+            <a href={`tel:${rider.phone}`} className="inline-flex min-h-11 items-center text-info hover:underline">
+              {rider.phone}
+            </a>
+          )}
+          {rider.vehicle_type && <span className="capitalize text-muted-foreground">{rider.vehicle_type}</span>}
+          {position && <MapsLink href={position}>Where they are now</MapsLink>}
+        </div>
+        <div className="mt-3 grid gap-3.5 sm:grid-cols-2">
+          <StatCard label="Current assignments" value={data.assignment_count} />
+          <StatCard
+            label="Position updated"
+            value={rider.lat == null ? 'Not shared' : formatRelativeTime(rider.last_seen)}
+            hint={rider.lat == null ? undefined : `${formatDate(rider.last_seen)} WAT`}
+          />
+        </div>
+      </Panel>
 
-          {data.assignments.map((a) => (
-            <Card key={a.order_id} className="shadow-card">
-              <CardHeader className="pb-3">
-                <CardTitle className="flex flex-wrap items-center gap-3 font-display text-base">
-                  <Link href={ROUTES.order(a.order_id)} className="font-mono text-sm text-primary hover:underline">
-                    Order {a.order_id.slice(0, 12)}…
-                  </Link>
-                  <OrderStatusBadge status={a.status as OrderStatus} />
-                  <span className="text-xs font-normal text-muted-foreground">placed {formatDate(a.created_at)}</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-3 md:grid-cols-2">
-                <Place label="Pickup (vendor)" party={a.vendor} distance={describeLeg(a.to_vendor)} />
-                <Place label="Delivery (customer)" party={a.customer} distance={describeLeg(a.to_customer)} />
-              </CardContent>
-            </Card>
-          ))}
-        </>
+      {rider.lat == null && (
+        <Notice tone="gold" icon={<MapPin className="h-4 w-4" />}>
+          This rider hasn&apos;t shared a location yet, so distances can&apos;t be shown.
+        </Notice>
       )}
-    </div>
+
+      {data.assignments.length === 0 ? (
+        <StateView title="No current assignment" message="Assignments appear here when this rider takes an order." />
+      ) : (
+        data.assignments.map((a) => (
+          <Panel key={a.order_id} className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href={ROUTES.order(a.order_id)} className="inline-flex min-h-11 items-center font-mono text-sm font-bold text-info hover:underline">
+                Order #{a.order_id.slice(0, 8).toUpperCase()}
+              </Link>
+              <OrderStatusPill status={a.status} />
+              <span className="text-xs text-muted-foreground">Placed {formatDate(a.created_at)}</span>
+            </div>
+            <div className="mt-2 grid gap-3 md:grid-cols-2">
+              <Place label="Pickup (vendor)" party={a.vendor} distance={describeLeg(a.to_vendor)} />
+              <Place label="Delivery (customer)" party={a.customer} distance={describeLeg(a.to_customer)} />
+            </div>
+          </Panel>
+        ))
+      )}
+    </PageWrapper>
   )
 }

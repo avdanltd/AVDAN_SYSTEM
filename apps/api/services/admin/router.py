@@ -69,7 +69,7 @@ from services.payment.schemas import EscrowStatusResponse, RefundRequest
 from services.qa.schemas import AssignHubRequest, CreateHubRequest, HubResponse, UpdateHubRequest
 from services.vendor.schemas import (
     AdminVendorResponse,
-    PaginatedVendorsResponse,
+    PaginatedAdminVendorsResponse,
     PostVendorMessageRequest,
     UpdateVendorStatusRequest,
     VendorMessageResponse,
@@ -95,10 +95,13 @@ def _user_response(user: object) -> UserResponse:
 
 @router.get("/attention", response_model=AttentionResponse)
 async def attention(
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_role("admin", "support")),
     db: AsyncSession = Depends(get_db),
 ) -> AttentionResponse:
-    return AttentionResponse(**await AdminService(db).attention_counts())
+    counts = await AdminService(db).attention_counts()
+    if current_user.role != "admin":
+        counts["payouts"] = 0  # payouts are admin only
+    return AttentionResponse(**counts)
 
 
 # ── Financial tracker ─────────────────────────────────────────────────────────
@@ -209,7 +212,7 @@ async def update_user_status(
     from core.session_guard import block_user, unblock_user
 
     svc = AdminService(db)
-    user, before = await svc.update_user_status(user_id, data.status)
+    user, before = await svc.update_user_status(user_id, data.status, actor_id=current_user.user_id)
     # Take effect now, not when the person's current 15-minute token runs out.
     await (unblock_user if user.status == "active" else block_user)(redis, user_id)
     record_audit(db, current_user.user_id, "user.status", "user", user_id, {"status": before}, {"status": user.status})
@@ -287,7 +290,7 @@ async def vendor_counts(
     return await AdminService(db).vendor_counts()
 
 
-@router.get("/vendors", response_model=PaginatedVendorsResponse)
+@router.get("/vendors", response_model=PaginatedAdminVendorsResponse)
 async def list_vendors(
     status: str | None = Query(default=None),
     incomplete: bool = Query(default=False, description="Only vendors that have not filled all requirements"),
@@ -295,7 +298,7 @@ async def list_vendors(
     page_size: int = Query(default=20, ge=1, le=100),
     _current_user: CurrentUser = Depends(require_role("admin", "support")),
     db: AsyncSession = Depends(get_db),
-) -> PaginatedVendorsResponse:
+) -> PaginatedAdminVendorsResponse:
     from sqlalchemy import select as _select
 
     from services.auth.models import User
@@ -312,7 +315,7 @@ async def list_vendors(
     for v in vendors:
         checklist = svc.vendor_checklist(v, owners.get(v.user_id))
         items.append(_admin_vendor_response(v, [c["label"] for c in checklist if c["required"] and not c["ok"]]))
-    return PaginatedVendorsResponse(items=items, total=total, page=page, page_size=page_size)
+    return PaginatedAdminVendorsResponse(items=items, total=total, page=page, page_size=page_size)
 
 
 # ── Branches: requests to join a business, and tidy-up tools ────────────────────
@@ -473,6 +476,15 @@ async def update_vendor_status(
 
 # ── Product approval ──────────────────────────────────────────────────────────
 
+def _listed_gain_kobo(product) -> int:  # type: ignore[no-untyped-def]
+    """The platform's gain per unit at the listed price. Sizes priced by hand can have the lowest
+    customer price and the lowest vendor price on different sizes, so both come from one size."""
+    if product.size_prices:
+        cheapest = min(product.size_prices.values(), key=lambda o: (o["price"], o["vendor"]))
+        return cheapest["price"] - cheapest["vendor"]
+    return product.price_kobo - product.vendor_price_kobo
+
+
 def _admin_product_response(p: object) -> AdminProductResponse:
     from services.vendor.models import Product
     product: Product = p  # type: ignore[assignment]
@@ -499,7 +511,7 @@ def _admin_product_response(p: object) -> AdminProductResponse:
         compare_at_price_kobo=product.compare_at_price_kobo,
         discount_type=product.discount_type,
         discount_value=product.discount_value,
-        markup_kobo=product.price_kobo - product.vendor_price_kobo,
+        markup_kobo=_listed_gain_kobo(product),
         pricing_model=product.pricing_model,
         commission_percent=product.commission_percent,
         special_delivery_fee_kobo=product.special_delivery_fee_kobo,
@@ -608,6 +620,7 @@ def _item_resp(item: object) -> OrderItemResponse:
         quantity=i.quantity,
         subtotal_kobo=i.subtotal_kobo,
         size=i.size,
+        color=i.color,
     )
 
 
@@ -1066,17 +1079,20 @@ async def update_platform_config(
 async def get_audit_log(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_role("admin", "support")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedAuditLogResponse:
     from services.analytics.schemas import AuditLogEntryResponse
     from services.analytics.service import AnalyticsService
-    entries, total = await AnalyticsService(db).list_audit_log(page, page_size)
+    entries, total, names = await AnalyticsService(db).list_audit_log(
+        page, page_size, admin_only_entries=current_user.role == "admin"
+    )
     return PaginatedAuditLogResponse(
         items=[
             AuditLogEntryResponse(
                 id=str(e.id),
                 admin_id=str(e.actor_id),
+                actor_name=names.get(e.actor_id),
                 action=e.action,
                 resource=e.target_type,
                 resource_id=e.target_id,

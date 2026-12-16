@@ -1,8 +1,21 @@
 import type { ReactNode } from 'react'
 
-import { Button, cn } from '@avdan/ui'
+import { Button } from '../ui/button'
+import { cn } from '../../lib/utils'
+import alert from '../../assets/art/alert.svg'
+import bell from '../../assets/art/bell.svg'
+import chat from '../../assets/art/chat.svg'
+import empty from '../../assets/art/empty.svg'
+import error from '../../assets/art/error.svg'
+import lock from '../../assets/art/lock.svg'
+import review from '../../assets/art/review.svg'
+import search from '../../assets/art/search.svg'
+import store from '../../assets/art/store.svg'
+import { assetUrl } from './asset-url'
 
-export type StateArt = 'empty' | 'error' | 'alert' | 'lock' | 'review' | 'store' | 'bell' | 'chat'
+const ART = { alert, bell, chat, empty, error, lock, review, search, store }
+
+export type StateArt = keyof typeof ART
 
 /**
  * Empty, error and gate screens. Pick the kind by situation, per the brief:
@@ -11,7 +24,7 @@ export type StateArt = 'empty' | 'error' | 'alert' | 'lock' | 'review' | 'store'
  *  - network error      -> action = retry (use <InlineError/> for the compact form)
  * Art is decorative (aria-hidden); the title and message carry the meaning.
  */
-export function EmptyState({
+export function StateView({
   art = 'empty',
   title,
   message,
@@ -41,7 +54,7 @@ export function EmptyState({
   return (
     <div className={cn('flex flex-col items-center rounded-2xl border border-border bg-card px-6 py-10 text-center', className)}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/art/${art}.svg`} alt="" aria-hidden width={96} height={96} className="mb-4 h-24 w-24" />
+      <img src={assetUrl(ART[art])} alt="" aria-hidden width={96} height={96} className="mb-4 h-24 w-24" />
       <h2 className="text-xl font-bold tracking-[-0.01em]">{title}</h2>
       {message && <p className="mt-2 max-w-md text-sm text-muted-foreground">{message}</p>}
       {children}

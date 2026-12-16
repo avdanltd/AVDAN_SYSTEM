@@ -2,15 +2,18 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import redis.asyncio as aioredis
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.database import in_thread_after_commit
 from core.exceptions import AppError, NotFoundException, ValidationException
 from services.dispatch.models import Rider, RiderLocation
 from services.orders.models import Order
@@ -19,6 +22,8 @@ from services.orders.state_machine import OrderStatus
 
 if TYPE_CHECKING:
     from services.qa.models import AgentHub
+
+logger = logging.getLogger(__name__)
 
 # Redis TTL for live rider location (seconds)
 _LOCATION_TTL = 60
@@ -209,15 +214,8 @@ class DispatchService:
         rider.lat = lat  # type: ignore[assignment]
         rider.lng = lng  # type: ignore[assignment]
 
-        # Write audit record to partitioned table
-        self.db.add(
-            RiderLocation(
-                rider_id=rider.id,
-                lat=lat,  # type: ignore[arg-type]
-                lng=lng,  # type: ignore[arg-type]
-            )
-        )
         await self.db.flush()
+        await self._record_location(rider.id, lat, lng)
 
         # Publish to any order channels this rider is active on
         await self._publish_rider_location(rider, lat, lng)
@@ -226,28 +224,53 @@ class DispatchService:
 
     # ── Admin/Dispatch-facing ─────────────────────────────────────────────────
 
-    async def assign_rider(self, order_id: str, rider_id: str | None = None) -> Rider:
-        order = await self._get_order(order_id)
+    async def assign_rider(
+        self, order_id: str, rider_id: str | None = None, reassign: bool = False
+    ) -> Rider:
+        from services.auth.models import User
+
+        # Locked, so two admins assigning at once can't silently overwrite each other.
+        order = (await self.db.execute(
+            select(Order).where(Order.id == uuid.UUID(order_id)).with_for_update()
+        )).scalar_one_or_none()
+        if not order:
+            raise NotFoundException("Order not found")
         if order.status != OrderStatus.READY_FOR_PICKUP:
             raise AppError(400, "INVALID_STATE", "Order must be READY_FOR_PICKUP to assign a rider")
+
+        previous_id = order.rider_id
+        if previous_id and not reassign:
+            current = await self.db.get(Rider, previous_id)
+            if current and rider_id and current.id == uuid.UUID(rider_id):
+                return current  # a repeated request: already done, don't notify again
+            raise AppError(
+                409, "RIDER_ALREADY_ASSIGNED",
+                "Someone has already assigned a rider to this order, so nothing was changed.",
+            )
 
         from services.vendor.models import Vendor
         vendor_result = await self.db.execute(select(Vendor).where(Vendor.id == order.vendor_id))
         vendor = vendor_result.scalar_one_or_none()
 
         if rider_id:
-            # Admin specified a rider explicitly — no online check required
+            # Admin specified a rider explicitly — no online check required: this is how an
+            # order is handed to someone reached by phone, or when nobody shows as online.
             result = await self.db.execute(select(Rider).where(Rider.id == uuid.UUID(rider_id)))
             nearest = result.scalar_one_or_none()
             if not nearest:
                 raise NotFoundException("Rider not found")
+            account = await self.db.get(User, nearest.user_id)
+            if not account or account.status != "active":
+                raise AppError(400, "RIDER_NOT_ELIGIBLE", "This rider's account is not active.")
         else:
             zone_id = vendor.zone_id if vendor else None
 
             # Find online riders in zone
-            query = select(Rider).where(Rider.online.is_(True))
+            query = self._online_active_riders()
             if zone_id:
                 query = query.where(Rider.zone_id == zone_id)
+            if previous_id:
+                query = query.where(Rider.id != previous_id)
 
             result = await self.db.execute(query)
             candidates = list(result.scalars().all())
@@ -281,16 +304,20 @@ class DispatchService:
         # Push a notification to the rider — see notify_rider_assigned's docstring for why this
         # can't reuse send_order_notification's state-transition trigger map.
         try:
-            import asyncio
+            from workers.tasks.notifications import notify_rider_assigned, notify_user_notice
 
-            from workers.tasks.notifications import notify_rider_assigned
-            loop = asyncio.get_running_loop()
-            loop.run_in_executor(
-                None,
-                lambda: notify_rider_assigned.apply_async(
-                    args=[order_id, str(nearest.user_id)], countdown=2,
-                ),
-            )
+            rider_user_id = str(nearest.user_id)
+            in_thread_after_commit(self.db, lambda: notify_rider_assigned.apply_async(
+                args=[order_id, rider_user_id], countdown=2,
+            ))
+            previous = await self.db.get(Rider, previous_id) if previous_id and previous_id != nearest.id else None
+            if previous:
+                previous_user_id = str(previous.user_id)
+                in_thread_after_commit(self.db, lambda: notify_user_notice.apply_async(
+                    args=[previous_user_id, "Delivery reassigned",
+                          "A delivery you were assigned has been given to another rider. Do not collect it."],
+                    countdown=2,
+                ))
         except Exception:
             pass  # notification failure must never break the assignment
 
@@ -471,8 +498,18 @@ class DispatchService:
             )
         await self.redis.delete(key)
 
+    @staticmethod
+    def _online_active_riders() -> Select:
+        from services.auth.models import User
+
+        return (
+            select(Rider)
+            .join(User, User.id == Rider.user_id)
+            .where(Rider.online.is_(True), User.status == "active")
+        )
+
     async def get_available_riders(self, zone_id: str | None) -> list[Rider]:
-        query = select(Rider).where(Rider.online.is_(True))
+        query = self._online_active_riders()
         if zone_id:
             query = query.where(Rider.zone_id == uuid.UUID(zone_id))
         result = await self.db.execute(query)
@@ -558,6 +595,36 @@ class DispatchService:
         if not order:
             raise NotFoundException("Order not found")
         return order
+
+    async def _record_location(self, rider_id: uuid.UUID, lat: float, lng: float) -> None:
+        """Audit row in rider_locations, which is partitioned by day. The daily cleanup job makes
+        the partitions ahead of time; if it hasn't run, make today's here. The history is never
+        worth failing the rider's update over."""
+        async def insert() -> None:
+            async with self.db.begin_nested():
+                self.db.add(RiderLocation(rider_id=rider_id, lat=lat, lng=lng))  # type: ignore[arg-type]
+
+        try:
+            await insert()
+            return
+        except DBAPIError as exc:
+            if "no partition" not in str(exc.orig):
+                logger.warning("Could not record rider location", exc_info=True)
+                return
+        try:
+            # The database's own date, so the bounds are read in the same time zone as now().
+            day = (await self.db.execute(text("SELECT CURRENT_DATE"))).scalar_one()
+            async with self.db.begin_nested():
+                await self.db.execute(text(
+                    f"CREATE TABLE IF NOT EXISTS rider_locations_{day:%Y%m%d} PARTITION OF rider_locations "
+                    f"FOR VALUES FROM ('{day}') TO ('{day + timedelta(days=1)}')"
+                ))
+        except DBAPIError:
+            logger.warning("Could not create today's rider_locations partition", exc_info=True)
+        try:  # even if creating failed: another request may have just made it
+            await insert()
+        except DBAPIError:
+            logger.warning("Could not record rider location", exc_info=True)
 
     async def _publish_rider_location(
         self, rider: Rider, lat: float, lng: float

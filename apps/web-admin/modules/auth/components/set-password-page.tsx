@@ -8,6 +8,7 @@ import { SetPasswordCard, buttonVariants } from '@avdan/ui'
 
 import { ROUTES } from '@/config/routes'
 import { authService } from '../services/auth.service'
+import { AuthFrame } from './auth-frame'
 
 export function SetPasswordPage() {
   const token = useSearchParams().get('token') ?? ''
@@ -30,6 +31,30 @@ export function SetPasswordPage() {
 
   return (
     <SetPasswordCard
+      frame={({ title, subtitle, children }) => (
+        <AuthFrame title={title} subtitle={subtitle}>
+          {invite.data && (
+            <dl className="divide-y divide-border rounded-xl border border-border px-4 text-sm">
+              {[
+                ['Name', invite.data.name ?? '—'],
+                ['Email', invite.data.email ?? '—'],
+                ['Role', invite.data.role.replace(/^\w/, (c) => c.toUpperCase())],
+              ].map(([term, value]) => (
+                <div key={term} className="flex justify-between gap-3 py-2.5">
+                  <dt className="text-muted-foreground">{term}</dt>
+                  <dd className="min-w-0 break-words text-right font-bold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {children}
+          {linkError && (
+            <Link href={ROUTES.login} className={buttonVariants({ variant: 'outline', className: 'min-h-12 w-full font-bold' })}>
+              Back to sign in
+            </Link>
+          )}
+        </AuthFrame>
+      )}
       invitee={invite.data ?? null}
       loading={Boolean(token) && invite.isPending}
       linkError={linkError}

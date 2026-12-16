@@ -33,6 +33,8 @@ export interface Order {
   updated_at: string
   items?: OrderItem[]
   events?: OrderEvent[]
+  // Money actually sent back (full or partial refund); only on the single-order response.
+  refunded_amount_kobo?: number | null
 }
 
 export interface PendingDeliveryCode {

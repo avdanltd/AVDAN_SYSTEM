@@ -10,7 +10,7 @@ export function nairaTextToKobo(text: string): number | null {
   return kobo
 }
 
-export { koboToNairaText, formatNaira } from '@/components/ui-vendor/money'
+export { koboToNairaText, formatNaira } from '@avdan/ui'
 
 /** A whole number of 0 or more (stock). Returns null for blanks, decimals, negatives, exponents. */
 export function parseWholeCount(text: string): number | null {

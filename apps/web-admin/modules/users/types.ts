@@ -25,6 +25,11 @@ export interface Hub {
   lat: number | null
   lng: number | null
   address?: string | null
+  street?: string | null
+  city?: string | null
+  lga?: string | null
+  state?: string | null
+  landmark?: string | null
   description?: string | null
 }
 

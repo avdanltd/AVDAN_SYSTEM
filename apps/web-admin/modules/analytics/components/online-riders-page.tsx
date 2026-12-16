@@ -1,83 +1,75 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 
-import { DataTable, Badge, type Column } from '@avdan/ui'
-import { formatRelativeTime } from '@/lib/format'
+import { Button, InlineError, PageHeader, RecordStatusPill, RecordTable, formatAgo, type RecordColumn } from '@avdan/ui'
+
+import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ROUTES } from '@/config/routes'
 import { useOnlineRiders } from '../hooks/use-drilldowns'
 import type { OnlineRider } from '../types'
+import { BackLink } from './back-link'
 
-const COLUMNS: Column<OnlineRider>[] = [
+const COLUMNS: RecordColumn<OnlineRider>[] = [
+  { key: 'name', header: 'Rider', cell: (r) => <span className="font-bold">{r.name ?? 'Unnamed rider'}</span> },
   {
-    key: 'name',
-    header: 'Rider',
-    cell: (r) => (
-      <div>
-        <p className="text-sm font-medium">{r.name ?? 'Unnamed rider'}</p>
-        {r.phone && (
-          <a href={`tel:${r.phone}`} onClick={(e) => e.stopPropagation()} className="text-xs text-primary hover:underline">
-            {r.phone}
-          </a>
-        )}
-      </div>
-    ),
+    key: 'phone',
+    header: 'Phone',
+    cell: (r) =>
+      r.phone ? (
+        <a href={`tel:${r.phone}`} className="inline-flex min-h-11 items-center font-bold text-info hover:underline">
+          {r.phone}
+        </a>
+      ) : (
+        '—'
+      ),
   },
-  { key: 'vehicle', header: 'Vehicle', cell: (r) => <span className="text-sm capitalize">{r.vehicle_type ?? '—'}</span> },
+  { key: 'vehicle', header: 'Vehicle', cell: (r) => <span className="capitalize">{r.vehicle_type ?? '—'}</span> },
   {
-    key: 'assignments',
-    header: 'Active deliveries',
+    key: 'availability',
+    header: 'Availability',
     cell: (r) =>
       r.active_assignments > 0 ? (
-        <Badge variant="secondary">{r.active_assignments}</Badge>
+        <RecordStatusPill status="on_delivery" label="On delivery" />
       ) : (
-        <span className="text-sm text-muted-foreground">Free</span>
+        <RecordStatusPill status="available" />
       ),
   },
-  {
-    key: 'location',
-    header: 'Location',
-    cell: (r) =>
-      r.lat != null && r.lng != null ? (
-        <span className="text-xs text-muted-foreground">Shared</span>
-      ) : (
-        <span className="text-xs text-muted-foreground">Not shared yet</span>
-      ),
-  },
-  { key: 'seen', header: 'Last update', cell: (r) => <span className="text-xs text-muted-foreground">{formatRelativeTime(r.last_seen)}</span> },
+  { key: 'assignments', header: 'Active deliveries', align: 'right', cell: (r) => r.active_assignments },
+  { key: 'location', header: 'Location', cell: (r) => (r.lat != null && r.lng != null ? 'Shared' : 'Not shared yet') },
+  { key: 'seen', header: 'Last update', cell: (r) => <span className="text-xs text-muted-foreground">{formatAgo(r.last_seen)}</span> },
 ]
 
 export function OnlineRidersPage() {
   const router = useRouter()
   const { data, isLoading, isError, refetch } = useOnlineRiders()
-  const riders = data ?? []
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div>
-        <Link href={ROUTES.home} className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-4 w-4" /> Dashboard
-        </Link>
-        <h1 className="font-display text-2xl font-semibold text-foreground">Riders online</h1>
-        <p className="text-sm text-muted-foreground">
-          {riders.length} online now. Select a rider to see where they are and their deliveries.
-        </p>
-      </div>
-      <div className="rounded-lg border border-border bg-background shadow-card">
-        <DataTable
-          columns={COLUMNS}
-          data={riders}
-          keyExtractor={(r) => r.id}
-          loading={isLoading}
-          error={isError}
-          errorMessage="Couldn't load online riders."
-          onRetry={() => refetch()}
-          emptyMessage="No riders are online right now."
-          onRowClick={(r) => router.push(ROUTES.rider(r.id))}
-        />
-      </div>
-    </div>
+    <PageWrapper>
+      <BackLink href={ROUTES.home} label="Dashboard" />
+      <PageHeader
+        title="Riders online"
+        description={`${data ? `${data.length} online now. ` : ''}Select a rider to see where they are and their deliveries.`}
+        actions={
+          <Button variant="outline" className="min-h-11" onClick={() => void refetch()}>
+            <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
+            Refresh
+          </Button>
+        }
+      />
+      {isError && data && <InlineError message="Could not refresh. Showing the last loaded list." onRetry={() => void refetch()} />}
+      <RecordTable
+        label="Online riders"
+        columns={COLUMNS}
+        rows={data ?? []}
+        rowKey={(r) => r.id}
+        loading={isLoading}
+        error={!data && isError}
+        onRetry={() => void refetch()}
+        empty={{ title: 'No riders online', message: 'Riders will appear when they go online.' }}
+        onRowClick={(r) => router.push(ROUTES.rider(r.id))}
+      />
+    </PageWrapper>
   )
 }

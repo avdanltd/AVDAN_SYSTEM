@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class WalletPeriodSummary(BaseModel):
@@ -54,6 +54,8 @@ class ApprovePayoutRequest(BaseModel):
 
 
 class RejectPayoutRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     note: str = Field(min_length=3, max_length=500)
 
 
@@ -70,6 +72,7 @@ class PayoutEventResponse(BaseModel):
     id: str
     event: str
     actor_id: str | None
+    actor_name: str | None = None  # admin portal only
     actor_role: str
     amount_kobo: int | None
     note: str | None

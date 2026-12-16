@@ -10,6 +10,7 @@ export function useUpdateConfig() {
     mutationFn: (payload: Partial<PlatformConfig>) => configService.updateConfig(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-platform-config'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-audit-log'] })
       toast.success('Configuration updated successfully.')
     },
     onError: (err: Error) => {

@@ -2,6 +2,8 @@ export interface PlatformOverview {
   active_orders: number
   riders_online: number
   revenue_today_kobo: number
+  /** AVDAN's earnings released today (Lagos day). */
+  released_revenue_today_kobo: number
   gmv_today_kobo: number
   gmv_total_kobo: number
   orders_today: number
@@ -15,10 +17,14 @@ export interface OrderVolumePoint {
   period: string
   order_count: number
   volume_kobo: number
+  /** AVDAN's earnings released in this bucket. */
+  released_revenue_kobo: number
 }
 
 export interface OrderVolumeResponse {
   data: OrderVolumePoint[]
+  /** Total released earnings over `data`. */
+  released_revenue_kobo: number
 }
 
 export interface OnlineRider {
@@ -78,6 +84,8 @@ export interface RevenueRow {
 
 export interface RevenueBreakdown {
   date: string
+  /** AVDAN's earnings released that day, by release event. */
+  released_revenue_kobo: number
   released_kobo: number
   pending_kobo: number
   released_count: number

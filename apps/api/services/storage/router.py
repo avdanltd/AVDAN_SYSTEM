@@ -35,6 +35,7 @@ PREFIX_WRITE_ROLES: dict[str, set[str]] = {
 async def presign_upload(
     data: PresignUploadRequest,
     current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ) -> PresignUploadResponse:
     allowed = PREFIX_WRITE_ROLES.get(data.prefix, set())
     if current_user.role not in allowed:
@@ -52,6 +53,10 @@ async def presign_upload(
             scope_id = str(uuid.UUID(data.order_id))
         except ValueError as exc:
             raise ValidationException("order_id must be a valid UUID") from exc
+        # Same rule as the multipart upload: this hub's order, while it is being inspected.
+        from services.qa.service import QAService
+
+        await QAService(db).assert_can_add_evidence(current_user.user_id, scope_id)
 
     svc = StorageService()
     result = await svc.create_upload_url(

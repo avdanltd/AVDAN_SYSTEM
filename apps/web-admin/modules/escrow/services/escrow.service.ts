@@ -10,7 +10,7 @@ export const escrowService = {
     }),
 
   getHeld: (params?: Record<string, string>) =>
-    apiClient.get<PaginatedResponse<EscrowOrder>>('/admin/orders', {
+    apiClient.get<PaginatedResponse<EscrowOrder> & { total_value_kobo: number }>('/admin/orders', {
       status: 'DELIVERED',
       ...params,
     }),

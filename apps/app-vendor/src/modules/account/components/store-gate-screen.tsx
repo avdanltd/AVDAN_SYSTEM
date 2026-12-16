@@ -104,6 +104,23 @@ export function SuspendedScreen({ onContinue }: { onContinue: () => void }) {
   )
 }
 
+/** A rider, customer or staff sign-in: there is no store to load, and retrying won't find one. */
+export function WrongAccountScreen() {
+  const [signOut, setSignOut] = useState(false)
+  return (
+    <Shell>
+      <EmptyBlock
+        icon="lock"
+        title="This isn’t a vendor account"
+        text="This app is for AVDAN stores. Sign out, then sign in with your store’s email, or use the AVDAN app made for this account."
+        tone="danger"
+      />
+      <Btn label="Sign out" onPress={() => setSignOut(true)} />
+      <SignOutSheet visible={signOut} onClose={() => setSignOut(false)} />
+    </Shell>
+  )
+}
+
 /** The store could not be loaded. Never assumes the store may sell. */
 export function StoreGateError({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
   const [signOut, setSignOut] = useState(false)

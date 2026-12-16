@@ -1,5 +1,5 @@
-/* Vendor web redesign tokens (Handoff, specs/design-tokens.json). Same semantic values as the
-   customer web redesign. Scoped to web-vendor only: other apps keep the shared tokens.css. */
+/* Web redesign tokens (design handoffs: design-tokens.json), shared by the redesigned web apps
+   (vendor, admin). Import after tokens.css. Apps not yet redesigned keep tokens.css alone. */
 :root {
   --background: 0 0% 100%;
   --foreground: 221 52% 13%;
@@ -177,3 +177,34 @@
 /* Page canvas behind cards: soft grey in light, the deepest navy in dark (design: --canvas). */
 :root { --canvas: 220 43% 97%; }
 :root[data-theme='dark'] { --canvas: 220 48% 10%; }
+
+@theme inline {
+  --color-canvas: hsl(var(--canvas));
+}
+
+/* Sonner toasts (the shared ToastProvider) restyled to the redesign tokens, both themes. Success,
+   warning and error each get a coloured edge; the text always says what happened. */
+[data-sonner-toaster] {
+  --width: min(420px, calc(100vw - 24px));
+  font-family: var(--font-sans);
+}
+[data-sonner-toast] {
+  border-radius: 16px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+  color: hsl(var(--card-foreground));
+  box-shadow: var(--shadow-modal);
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+}
+[data-sonner-toast][data-type='success'] { border-left: 4px solid hsl(var(--success)); }
+[data-sonner-toast][data-type='error'] { border-left: 4px solid hsl(var(--destructive)); }
+[data-sonner-toast][data-type='warning'] { border-left: 4px solid hsl(var(--warning)); }
+[data-sonner-toast][data-type='info'] { border-left: 4px solid hsl(var(--info)); }
+[data-sonner-toast] [data-description] { color: hsl(var(--muted-foreground)); font-weight: 400; }
+
+/* In dark the muted surface equals the card, which would hide loading skeletons on cards. */
+:root[data-theme='dark'] .animate-pulse.bg-muted {
+  background-color: hsl(var(--border));
+}

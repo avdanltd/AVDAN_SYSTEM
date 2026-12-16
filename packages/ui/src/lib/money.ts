@@ -1,26 +1,25 @@
 /**
- * Money and count formatting for the vendor app. Money is ALWAYS integer kobo in and out of the
+ * Money and count formatting for the AVDAN web apps. Money is ALWAYS integer kobo in and out of the
  * API; these helpers are the only place kobo becomes text or text becomes kobo.
  */
 
-const NAIRA = new Intl.NumberFormat('en-NG', {
-  style: 'currency',
-  currency: 'NGN',
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 2,
-})
+const WHOLE = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0, minimumFractionDigits: 0 })
+const EXACT = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 2, minimumFractionDigits: 2 })
+
+/** Whole amounts read ₦3,725; anything with kobo shows both decimals (₦3,724.40). */
+const naira = (kobo: number) => (kobo % 100 === 0 ? WHOLE : EXACT).format(kobo / 100)
 
 /** 250000 -> "₦2,500"; 250050 -> "₦2,500.50". Non-integer or non-finite input renders "—". */
 export function formatNaira(kobo: number | null | undefined): string {
   if (kobo === null || kobo === undefined || !Number.isFinite(kobo)) return '—'
-  return NAIRA.format(Math.round(kobo) / 100)
+  return naira(Math.round(kobo))
 }
 
 /** Signed variant for wallet entries: "+₦1,000" / "-₦1,000". */
 export function formatNairaSigned(kobo: number): string {
   if (!Number.isFinite(kobo)) return '—'
   const sign = kobo < 0 ? '-' : '+'
-  return `${sign}${NAIRA.format(Math.abs(Math.round(kobo)) / 100)}`
+  return `${sign}${naira(Math.abs(Math.round(kobo)))}`
 }
 
 /**

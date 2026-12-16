@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, ClipboardCheck, PackageCheck } from 'lucide-react'
 
@@ -13,11 +14,13 @@ import {
   Skeleton,
   Separator,
   Badge,
+  ConfirmDialog,
 } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { formatKobo, formatDate } from '@/lib/format'
 import { useHubOrder } from '../hooks/use-hub-order'
 import { useReceiveOrder } from '../hooks/use-receive-order'
+import { useRemediation, type RemediationStep } from '../hooks/use-remediation'
 
 interface OrderDetailPageProps {
   orderId: string
@@ -26,6 +29,8 @@ interface OrderDetailPageProps {
 export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   const { data: order, isLoading, error } = useHubOrder(orderId)
   const { mutate: receiveOrder, isPending: receiving } = useReceiveOrder()
+  const { mutate: remediate, isPending: remediating } = useRemediation()
+  const [confirmStep, setConfirmStep] = useState<RemediationStep | null>(null)
 
   if (isLoading) {
     return (
@@ -55,6 +60,12 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
   const shortId = order.id.slice(0, 8).toUpperCase()
   const canReceive = order.status === 'ARRIVED_AT_HUB'
   const canQa = order.status === 'QA_IN_PROGRESS'
+  const nextStep: RemediationStep | null =
+    order.status === 'QA_FAILED'
+      ? 'send-back'
+      : order.status === 'VENDOR_REMEDIATION'
+        ? 'replacement-received'
+        : null
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -81,6 +92,11 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
               >
                 <PackageCheck className="h-4 w-4" />
                 {receiving ? 'Receiving…' : 'Receive Order'}
+              </Button>
+            )}
+            {nextStep && (
+              <Button size="sm" disabled={remediating} onClick={() => setConfirmStep(nextStep)}>
+                {nextStep === 'send-back' ? 'Send back to vendor' : 'Replacement received'}
               </Button>
             )}
             {canQa && (
@@ -162,6 +178,26 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
           </CardContent>
         </Card>
       )}
+
+      <ConfirmDialog
+        open={confirmStep !== null}
+        onOpenChange={(open) => !open && setConfirmStep(null)}
+        title={confirmStep === 'send-back' ? 'Send back to vendor' : 'Replacement received'}
+        description={
+          confirmStep === 'send-back'
+            ? 'Confirm that the failed parcel has left the hub for the vendor.'
+            : "Confirm that the vendor's replacement is at the hub. A new inspection starts."
+        }
+        confirmLabel="Confirm"
+        loading={remediating}
+        onConfirm={() => {
+          if (!confirmStep) return
+          remediate(
+            { orderId: order.id, step: confirmStep },
+            { onSettled: () => setConfirmStep(null) },
+          )
+        }}
+      />
     </div>
   )
 }

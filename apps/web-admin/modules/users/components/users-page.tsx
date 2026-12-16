@@ -1,456 +1,361 @@
-"use client";
+'use client'
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { Building2, MoreHorizontal, Plus, Send, ShieldCheck, UserCheck, UserX, Wallet } from 'lucide-react'
 
+import { presetRange, type RangePreset } from '@avdan/types'
 import {
-  DataTable,
-  Column,
-  Badge,
-  UserStatusBadge,
+  ActionDialog,
   Button,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  DateRangeBar,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  ConfirmDialog,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@avdan/ui";
-import {
-  MoreHorizontal,
-  Plus,
-  Search,
-  UserX,
-  ShieldCheck,
-  UserCheck,
-  Building2,
-  Send,
-  Wallet,
-} from "lucide-react";
-import { ROUTES } from "@/config/routes";
-import { useIsAdmin } from "@/modules/auth/hooks/use-session";
-import { useUsers } from "../hooks/use-users";
-import { useUpdateUserStatus } from "../hooks/use-update-user-status";
-import { useResendInvite, useRevokeInvite } from "../hooks/use-invite-actions";
-import type { AdminUser } from "../types";
-import { formatDate } from "@/lib/format";
-import { Pagination } from "@/modules/shared/components/pagination";
-import { CreateAdminDialog } from "./create-admin-dialog";
-import { AssignHubDialog } from "./assign-hub-dialog";
+  FilterBar,
+  FilterSelect,
+  PageHeader,
+  RecordStatusPill,
+  RecordTable,
+  SearchInput,
+  StatCard,
+  StatusPill,
+  formatDay,
+  type RecordColumn,
+} from '@avdan/ui'
+import { ReadOnlyNotice } from '@/components/common/read-only-notice'
+import { PageWrapper } from '@/components/layout/page-wrapper'
+import { ROUTES } from '@/config/routes'
+import { useIsAdmin, useSession } from '@/modules/auth/hooks/use-session'
+import { useResendInvite, useRevokeInvite } from '../hooks/use-invite-actions'
+import { useNewUserStats } from '../hooks/use-new-user-stats'
+import { useUpdateUserStatus } from '../hooks/use-update-user-status'
+import { useUserCounts } from '../hooks/use-user-counts'
+import { useUsers } from '../hooks/use-users'
+import type { AdminUser } from '../types'
+import { AssignHubDialog } from './assign-hub-dialog'
+import { CreateAdminDialog } from './create-admin-dialog'
+import { NewUsersPanel } from './new-users-panel'
 
-import { NewUsersPanel } from "./new-users-panel";
-import { useUserCounts } from "../hooks/use-user-counts";
-import { DateRangeBar } from "@avdan/ui";
-import { presetRange, type RangePreset } from "@avdan/types";
+const PAGE_SIZE = 20
 
-const ROLE_OPTIONS = [
-  { value: "__all__", label: "All Roles" },
-  { value: "customer", label: "Customer" },
-  { value: "vendor", label: "Vendor" },
-  { value: "rider", label: "Rider" },
-  { value: "agent", label: "Hub" },
-  { value: "admin", label: "Admin" },
-  { value: "support", label: "Support" },
-];
-
-interface PendingAction {
-  user: AdminUser;
-  action: "activate" | "suspend" | "ban";
+const ROLE_LABELS: Record<string, string> = {
+  customer: 'Customer',
+  vendor: 'Vendor',
+  rider: 'Rider',
+  agent: 'Hub agent',
+  admin: 'Admin',
+  support: 'Support',
 }
 
+const STATUS_OPTIONS = [
+  { value: '', label: 'All statuses' },
+  { value: 'active', label: 'Active' },
+  { value: 'invited', label: 'Invited' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'suspended', label: 'Suspended' },
+  { value: 'banned', label: 'Banned' },
+]
+
+type ActionKind = 'activate' | 'suspend' | 'ban' | 'revoke'
+
+const ACTION_COPY: Record<ActionKind, { title: string; confirm: string; body: (who: string) => string }> = {
+  activate: { title: 'Activate user', confirm: 'Activate', body: (who) => `Activate ${who}? They will regain access to the platform.` },
+  suspend: { title: 'Suspend user', confirm: 'Suspend', body: (who) => `Suspend ${who}? They will lose access until reactivated.` },
+  ban: { title: 'Ban user', confirm: 'Ban user', body: (who) => `This will permanently ban ${who}. They will be unable to access the platform.` },
+  revoke: {
+    title: 'Revoke invitation',
+    confirm: 'Revoke',
+    body: (who) => `Revoke the invitation for ${who}? Their link stops working and the account is removed. You can invite them again later.`,
+  },
+}
+
+const hasMoney = (role: string) => role === 'vendor' || role === 'rider' || role === 'customer'
+
 export function UsersPage() {
-  const isAdmin = useIsAdmin();
-  const [page, setPage] = useState(1);
-  const [role, setRole] = useState("");
-  const [search, setSearch] = useState("");
-  const [preset, setPreset] = useState<RangePreset>("all");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
-  const [assignHubUser, setAssignHubUser] = useState<AdminUser | null>(null);
-  const [pendingAction, setPendingAction] = useState<PendingAction | null>(
-    null,
-  );
-  const [banConfirmText, setBanConfirmText] = useState("");
-  const [revokeUser, setRevokeUser] = useState<AdminUser | null>(null);
+  const isAdmin = useIsAdmin()
+  const myId = useSession().user?.id
+  const [page, setPage] = useState(1)
+  const [role, setRole] = useState('')
+  const [status, setStatus] = useState('')
+  const [search, setSearch] = useState('')
+  const [preset, setPreset] = useState<RangePreset>('all')
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [assigning, setAssigning] = useState<AdminUser | null>(null)
+  const [pending, setPending] = useState<{ user: AdminUser; kind: ActionKind } | null>(null)
 
   // Wait for a pause in typing before asking the server, so each keystroke isn't a request.
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   useEffect(() => {
-    const id = setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => clearTimeout(id);
-  }, [search]);
+    const id = setTimeout(() => setDebouncedSearch(search.trim()), 300)
+    return () => clearTimeout(id)
+  }, [search])
 
-  const params: Record<string, string> = { page: String(page), page_size: "20" };
-  if (role) params.role = role;
-  if (debouncedSearch) params.search = debouncedSearch;
   // Lagos-calendar dates from the preset, or the two pickers when "Pick dates" is chosen.
-  const range =
-    preset === "custom" ? { from: customFrom, to: customTo } : presetRange(preset);
-  if (range.from) params.date_from = range.from;
-  if (range.to) params.date_to = range.to;
+  const range = preset === 'custom' ? { from: customFrom, to: customTo } : presetRange(preset)
+  const period: Record<string, string> = {}
+  if (range.from) period.date_from = range.from
+  if (range.to) period.date_to = range.to
 
-  const statsParams: Record<string, string> = {};
-  if (role) statsParams.role = role;
-  if (range.from) statsParams.date_from = range.from;
-  if (range.to) statsParams.date_to = range.to;
+  const params: Record<string, string> = { page: String(page), page_size: String(PAGE_SIZE), ...period }
+  if (role) params.role = role
+  if (status) params.status = status
+  if (debouncedSearch) params.search = debouncedSearch
 
-  const { data: userCounts } = useUserCounts();
-  const { data, isLoading, isError, refetch } = useUsers(params);
-  const { mutate: updateStatus, isPending: updating } = useUpdateUserStatus();
-  const { mutate: resendInvite, isPending: resending } = useResendInvite();
-  const { mutate: revokeInvite, isPending: revoking } = useRevokeInvite();
+  const counts = useUserCounts()
+  const stats = useNewUserStats(period)
+  const { data, isLoading, isError, refetch } = useUsers(params)
+  const update = useUpdateUserStatus()
+  const resend = useResendInvite()
+  const revoke = useRevokeInvite()
 
-  const users = data?.items ?? [];
-  const total = data?.total ?? 0;
-  const pages = data ? Math.ceil(data.total / (data.page_size || 20)) : 1;
+  const total = data?.total ?? 0
+  const filtered = Boolean(role || status || debouncedSearch || range.from || range.to)
 
-  function handleAction(
-    user: AdminUser,
-    action: "activate" | "suspend" | "ban",
-  ) {
-    setPendingAction({ user, action });
-    setBanConfirmText("");
+  function changeRole(next: string) {
+    setRole(next)
+    setPage(1)
   }
 
-  function handleConfirm() {
-    if (!pendingAction) return;
-    const statusMap = {
-      activate: "active",
-      suspend: "suspended",
-      ban: "banned",
-    };
-    updateStatus(
-      { id: pendingAction.user.id, status: statusMap[pendingAction.action] },
-      { onSuccess: () => setPendingAction(null) },
-    );
+  function clearFilters() {
+    setRole('')
+    setStatus('')
+    setSearch('')
+    setDebouncedSearch('')
+    setPreset('all')
+    setPage(1)
   }
 
-  const columns: Column<AdminUser>[] = [
+  function closeAction() {
+    setPending(null)
+    update.reset()
+    revoke.reset()
+  }
+
+  function confirmAction() {
+    if (!pending) return
+    if (pending.kind === 'revoke') {
+      revoke.mutate(pending.user.id, { onSuccess: closeAction })
+      return
+    }
+    const next = { activate: 'active', suspend: 'suspended', ban: 'banned' }[pending.kind]
+    update.mutate({ id: pending.user.id, status: next }, { onSuccess: closeAction })
+  }
+
+  function actions(row: AdminUser) {
+    const invited = row.status === 'invited'
+    const money = !invited && hasMoney(row.role)
+    // The API refuses (CANNOT_CHANGE_OWN_STATUS), so these are never offered on your own account.
+    const own = row.id === myId
+    const canActivate = isAdmin && !invited && row.status !== 'active'
+    const canSuspend = isAdmin && !invited && !own && row.status === 'active'
+    const canBan = isAdmin && !invited && !own && row.status !== 'banned'
+    const canAssign = isAdmin && !invited && row.role === 'agent'
+    const canInvite = isAdmin && invited
+
+    if (!(money || canActivate || canSuspend || canBan || canAssign || canInvite)) {
+      return <span className="text-xs text-muted-foreground">{own ? 'Your account' : '—'}</span>
+    }
+
+    const open = (kind: ActionKind) => setPending({ user: row, kind })
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className="h-11 w-11 p-0" aria-label={`Actions for ${row.name ?? row.email ?? 'user'}`}>
+            <MoreHorizontal className="h-4 w-4" aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="[&_[role=menuitem]]:min-h-11">
+          {canInvite && (
+            <>
+              <DropdownMenuItem disabled={resend.isPending} onClick={() => resend.mutate(row.id)}>
+                <Send className="mr-2 h-4 w-4 text-info" aria-hidden /> Resend invite
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => open('revoke')}>
+                <UserX className="mr-2 h-4 w-4" aria-hidden /> Revoke invite
+              </DropdownMenuItem>
+            </>
+          )}
+          {canActivate && (
+            <DropdownMenuItem onClick={() => open('activate')}>
+              <UserCheck className="mr-2 h-4 w-4 text-success" aria-hidden /> Activate
+            </DropdownMenuItem>
+          )}
+          {canSuspend && (
+            <DropdownMenuItem onClick={() => open('suspend')}>
+              <ShieldCheck className="mr-2 h-4 w-4 text-warning" aria-hidden /> Suspend
+            </DropdownMenuItem>
+          )}
+          {money && (
+            <DropdownMenuItem asChild>
+              <Link href={`${ROUTES.finance}/${row.role}/${row.id}`}>
+                <Wallet className="mr-2 h-4 w-4 text-info" aria-hidden />
+                {row.role === 'customer' ? 'Spending' : 'Earnings'}
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {canAssign && (
+            <DropdownMenuItem onClick={() => setAssigning(row)}>
+              <Building2 className="mr-2 h-4 w-4 text-info" aria-hidden /> Assign hub
+            </DropdownMenuItem>
+          )}
+          {canBan && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => open('ban')}>
+                <UserX className="mr-2 h-4 w-4" aria-hidden /> Ban user
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+
+  const columns: RecordColumn<AdminUser>[] = [
     {
-      key: "name",
-      header: "Name",
+      key: 'name',
+      header: 'Name',
       cell: (row) => (
         <div>
-          <p className="font-medium text-foreground">{row.name ?? "—"}</p>
-          <p className="text-xs text-muted-foreground">{row.id.slice(0, 8)}…</p>
+          <p className="font-bold">
+            {row.name ?? '—'}
+            {row.id === myId && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(you)</span>}
+          </p>
+          <p className="font-mono text-xs text-muted-foreground">{row.id.slice(0, 8)}</p>
         </div>
       ),
     },
     {
-      key: "contact",
-      header: "Email / Phone",
+      key: 'contact',
+      header: 'Email / phone',
       cell: (row) => (
         <div>
-          <p className="text-sm">{row.email ?? "—"}</p>
-          <p className="text-xs text-muted-foreground">{row.phone ?? "—"}</p>
+          <p>{row.email ?? '—'}</p>
+          <p className="text-xs text-muted-foreground">{row.phone ?? '—'}</p>
         </div>
       ),
     },
-    {
-      key: "role",
-      header: "Role",
-      cell: (row) => (
-        <Badge variant="secondary" className="capitalize">
-          {row.role}
-        </Badge>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      cell: (row) => <UserStatusBadge status={row.status} />,
-    },
-    {
-      key: "created_at",
-      header: "Joined",
-      cell: (row) => (
-        <span className="text-sm text-muted-foreground">
-          {formatDate(row.created_at)}
-        </span>
-      ),
-    },
-    {
-      key: "actions",
-      header: "",
-      className: "w-12",
-      cell: (row) =>
-        !isAdmin && !["vendor", "rider", "customer"].includes(row.role) ? null : (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-            {row.status === "invited" && isAdmin ? (
-              <>
-                <DropdownMenuItem disabled={resending} onClick={() => resendInvite(row.id)}>
-                  <Send className="mr-2 h-4 w-4 text-info" />
-                  Resend invite
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onClick={() => setRevokeUser(row)}
-                >
-                  <UserX className="mr-2 h-4 w-4" />
-                  Revoke invite
-                </DropdownMenuItem>
-              </>
-            ) : (
-              <>
-            {isAdmin && row.status !== "active" && (
-              <DropdownMenuItem onClick={() => handleAction(row, "activate")}>
-                <UserCheck className="mr-2 h-4 w-4 text-success" />
-                Activate
-              </DropdownMenuItem>
-            )}
-            {isAdmin && row.status === "active" && (
-              <DropdownMenuItem onClick={() => handleAction(row, "suspend")}>
-                <ShieldCheck className="mr-2 h-4 w-4 text-warning" />
-                Suspend
-              </DropdownMenuItem>
-            )}
-            {(row.role === "vendor" || row.role === "rider" || row.role === "customer") && (
-              <>
-                <DropdownMenuItem asChild>
-                  <Link href={`${ROUTES.finance}/${row.role}/${row.id}`}>
-                    <Wallet className="mr-2 h-4 w-4 text-info" />
-                    {row.role === "customer" ? "Spending" : "Earnings"}
-                  </Link>
-                </DropdownMenuItem>
-                {isAdmin && <DropdownMenuSeparator />}
-              </>
-            )}
-            {isAdmin && row.role === "agent" && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => setAssignHubUser(row)}>
-                  <Building2 className="mr-2 h-4 w-4 text-info" />
-                  Assign Hub
-                </DropdownMenuItem>
-              </>
-            )}
-            {isAdmin && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onClick={() => handleAction(row, "ban")}
-                >
-                  <UserX className="mr-2 h-4 w-4" />
-                  Ban User
-                </DropdownMenuItem>
-              </>
-            )}
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
-    },
-  ];
+    { key: 'role', header: 'Role', cell: (row) => <StatusPill tone="blue">{ROLE_LABELS[row.role] ?? row.role}</StatusPill> },
+    { key: 'status', header: 'Status', cell: (row) => <RecordStatusPill status={row.status} /> },
+    { key: 'created_at', header: 'Joined', cell: (row) => <span className="whitespace-nowrap">{formatDay(row.created_at)}</span> },
+    { key: 'actions', header: 'Actions', actions: true, align: 'right', cell: actions },
+  ]
 
-  const isBanAction = pendingAction?.action === "ban";
+  const copy = pending ? ACTION_COPY[pending.kind] : null
+  const who = pending?.user.name ?? pending?.user.email ?? 'this user'
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-foreground">Users</h1>
-          <p className="text-sm text-muted-foreground">{total} {range.from || range.to || role ? "matching" : "total"} users</p>
-        </div>
-        {isAdmin && (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create Staff
-          </Button>
-        )}
-      </div>
+    <PageWrapper>
+      <PageHeader
+        title="Users"
+        description="Manage marketplace accounts, roles and staff invitations."
+        actions={
+          isAdmin && (
+            <Button className="min-h-11" onClick={() => setCreateOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden /> Create staff
+            </Button>
+          )
+        }
+      />
+      <ReadOnlyNotice>You can view accounts and their money history. Changing accounts and inviting staff needs an administrator.</ReadOnlyNotice>
 
-      {/* Who joined, and when */}
       <DateRangeBar
+        variant="soft"
         preset={preset}
         customFrom={customFrom}
         customTo={customTo}
         onPreset={(p) => {
-          setPreset(p);
-          setPage(1);
+          setPreset(p)
+          setPage(1)
         }}
         onCustomFrom={(v) => {
-          setCustomFrom(v);
-          setPage(1);
+          setCustomFrom(v)
+          setPage(1)
         }}
         onCustomTo={(v) => {
-          setCustomTo(v);
-          setPage(1);
+          setCustomTo(v)
+          setPage(1)
         }}
       />
 
-      <NewUsersPanel
-        params={statsParams}
-        role={role}
-        onRoleChange={(r) => {
-          setRole(r);
-          setPage(1);
-        }}
-      />
+      <div className="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
+        <StatCard label="New users" value={stats.data?.total ?? '—'} hint="Selected period" loading={stats.isLoading} />
+        <StatCard label="Active accounts" value={counts.data ? (counts.data.by_status.active ?? 0) : '—'} hint="All time" loading={counts.isLoading} />
+        <StatCard label="Staff invitations" value={counts.data ? (counts.data.by_status.invited ?? 0) : '—'} hint="Awaiting acceptance" loading={counts.isLoading} />
+      </div>
 
-      {/* Filters */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search by name, email or phone…"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            className="pl-9"
-          />
-        </div>
-        <Select
-          value={role || "__all__"}
-          onValueChange={(v) => {
-            setRole(v === "__all__" ? "" : v);
-            setPage(1);
+      <NewUsersPanel params={period} role={role} onRoleChange={changeRole} />
+
+      <FilterBar>
+        <SearchInput
+          value={search}
+          onChange={(v) => {
+            setSearch(v)
+            setPage(1)
           }}
-        >
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="All Roles" />
-          </SelectTrigger>
-          <SelectContent>
-            {ROLE_OPTIONS.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {userCounts ? `${opt.value === "__all__" ? userCounts.total : (userCounts.by_role[opt.value] ?? 0)} · ` : ""}
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="rounded-lg border border-border bg-background shadow-card">
-        <DataTable
-          columns={columns}
-          data={users}
-          keyExtractor={(row) => row.id}
-          loading={isLoading}
-          error={isError}
-          errorMessage="Couldn't load users."
-          onRetry={() => refetch()}
-          emptyMessage="No users found."
+          placeholder="Search name, email or phone"
         />
-        <Pagination
-          page={page}
-          pages={pages}
-          total={total}
-          onPageChange={setPage}
+        <FilterSelect
+          label="Role"
+          value={role}
+          onChange={changeRole}
+          options={[{ value: '', label: 'All roles' }, ...Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))].map((o) => ({
+            value: o.value,
+            label: counts.data ? `${o.label} (${o.value ? (counts.data.by_role[o.value] ?? 0) : counts.data.total})` : o.label,
+          }))}
         />
-      </div>
-
-      <CreateAdminDialog open={createOpen} onOpenChange={setCreateOpen} />
-      {assignHubUser && (
-        <AssignHubDialog
-          user={assignHubUser}
-          open
-          onOpenChange={(o) => !o && setAssignHubUser(null)}
+        <FilterSelect
+          label="Status"
+          value={status}
+          onChange={(v) => {
+            setStatus(v)
+            setPage(1)
+          }}
+          options={STATUS_OPTIONS}
         />
-      )}
+      </FilterBar>
 
-      {revokeUser && (
-        <ConfirmDialog
-          open
-          onOpenChange={(o) => !o && setRevokeUser(null)}
-          title="Revoke Invitation"
-          description={`Revoke the invitation for ${revokeUser.name ?? revokeUser.email}? Their link stops working and the account is removed. You can invite them again later.`}
-          confirmLabel="Revoke"
-          destructive
-          loading={revoking}
-          onConfirm={() =>
-            revokeInvite(revokeUser.id, { onSuccess: () => setRevokeUser(null) })
-          }
-        />
-      )}
+      <RecordTable
+        label="Users"
+        title={
+          <>
+            <h2 className="text-sm font-bold">User directory</h2>
+            {data && <span className="text-xs text-muted-foreground">{total} {filtered ? 'matching' : 'total'}</span>}
+          </>
+        }
+        columns={columns}
+        rows={data?.items ?? []}
+        rowKey={(row) => row.id}
+        loading={isLoading}
+        error={isError && !data ? 'Could not load users.' : false}
+        onRetry={() => void refetch()}
+        filtered={filtered}
+        onClearFilters={clearFilters}
+        empty={{ title: 'No users yet' }}
+        pagination={{ page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)), total, pageSize: PAGE_SIZE, noun: 'users', onPageChange: setPage }}
+      />
 
-      {/* Confirm Dialog for activate/suspend */}
-      {pendingAction && !isBanAction && (
-        <ConfirmDialog
-          open
-          onOpenChange={(o) => !o && setPendingAction(null)}
-          title={
-            pendingAction.action === "activate"
-              ? "Activate User"
-              : "Suspend User"
-          }
-          description={
-            pendingAction.action === "activate"
-              ? `Activate ${pendingAction.user.name ?? pendingAction.user.email}? They will regain access to the platform.`
-              : `Suspend ${pendingAction.user.name ?? pendingAction.user.email}? They will lose access until reactivated.`
-          }
-          confirmLabel={
-            pendingAction.action === "activate" ? "Activate" : "Suspend"
-          }
-          destructive={pendingAction.action === "suspend"}
-          loading={updating}
-          onConfirm={handleConfirm}
-        />
-      )}
+      {createOpen && <CreateAdminDialog onClose={() => setCreateOpen(false)} />}
+      {assigning && <AssignHubDialog user={assigning} onClose={() => setAssigning(null)} />}
 
-      {/* Typed confirmation for ban */}
-      {pendingAction && isBanAction && (
-        <Dialog open onOpenChange={(o) => !o && setPendingAction(null)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Ban User</DialogTitle>
-              <DialogDescription>
-                This will permanently ban{" "}
-                <strong>
-                  {pendingAction.user.name ?? pendingAction.user.email}
-                </strong>
-                . They will be unable to access the platform. Type{" "}
-                <strong className="text-destructive">CONFIRM</strong> to
-                proceed.
-              </DialogDescription>
-            </DialogHeader>
-            <Input
-              placeholder="Type CONFIRM"
-              value={banConfirmText}
-              onChange={(e) => setBanConfirmText(e.target.value)}
-            />
-            <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => setPendingAction(null)}
-                disabled={updating}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={banConfirmText !== "CONFIRM" || updating}
-                onClick={handleConfirm}
-              >
-                {updating ? "Banning…" : "Ban User"}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-    </div>
-  );
+      <ActionDialog
+        open={pending !== null}
+        onOpenChange={(open) => !open && closeAction()}
+        title={copy?.title ?? ''}
+        description={copy?.body(who)}
+        confirmLabel={copy?.confirm}
+        destructive={pending?.kind !== 'activate'}
+        requireText={pending?.kind === 'ban' ? 'CONFIRM' : undefined}
+        loading={update.isPending || revoke.isPending}
+        error={update.error?.message ?? revoke.error?.message}
+        onConfirm={confirmAction}
+      />
+    </PageWrapper>
+  )
 }

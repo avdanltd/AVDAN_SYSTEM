@@ -43,6 +43,9 @@ export interface AdminOrderItem {
   product_name: string
   price_kobo: number
   quantity: number
+  product_image_url?: string | null
+  size?: string | null
+  color?: string | null
 }
 
 export interface AdminOrderEvent {

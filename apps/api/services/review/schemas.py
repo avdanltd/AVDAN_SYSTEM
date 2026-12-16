@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ReviewInput(BaseModel):
@@ -106,6 +106,8 @@ class PaginatedAdminReviewsResponse(BaseModel):
 
 
 class HideReviewRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     reason: str = Field(min_length=3, max_length=500)
 
 

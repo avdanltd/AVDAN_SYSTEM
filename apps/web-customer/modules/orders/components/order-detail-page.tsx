@@ -47,8 +47,6 @@ function formatStepTime(iso: string): React.ReactNode {
   )
 }
 
-const REFUNDED = new Set(['REFUND_INITIATED'])
-
 /** One plain sentence per status, in the customer's words. */
 const STATUS_MESSAGE: Record<string, string> = {
   PENDING: 'Payment is needed before this store can prepare your order.',
@@ -239,7 +237,8 @@ export function OrderDetailPage({ id }: { id: string }) {
             <div className="space-y-2 pt-1">
               {line('Items', formatPrice(itemsKobo))}
               {line('Delivery', formatPrice(order.delivery_fee_kobo))}
-              {line(REFUNDED.has(order.status) ? 'Refunded' : 'Total', formatPrice(order.total_kobo + order.delivery_fee_kobo), true)}
+              {line('Total', formatPrice(order.total_kobo + order.delivery_fee_kobo), true)}
+              {order.refunded_amount_kobo ? line('Refunded', formatPrice(order.refunded_amount_kobo)) : null}
             </div>
           </section>
 

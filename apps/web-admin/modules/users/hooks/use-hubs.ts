@@ -18,7 +18,7 @@ export function useCreateHub() {
       qc.invalidateQueries({ queryKey: ['admin', 'hubs'] })
       toast.success('Hub created')
     },
-    onError: () => toast.error('Failed to create hub'),
+    onError: (err: Error) => toast.error(err.message || 'Failed to create hub'),
   })
 }
 
@@ -28,9 +28,9 @@ export function useAssignHub() {
     mutationFn: ({ userId, hubId }: { userId: string; hubId: string | null }) =>
       usersService.assignHub(userId, hubId),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['admin', 'users'] })
+      qc.invalidateQueries({ queryKey: ['admin-users'] })
       toast.success('Agent assigned to hub')
     },
-    onError: () => toast.error('Failed to assign hub'),
+    onError: (err: Error) => toast.error(err.message || 'Failed to assign hub'),
   })
 }

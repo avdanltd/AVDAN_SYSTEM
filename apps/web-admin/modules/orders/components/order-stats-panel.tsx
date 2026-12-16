@@ -1,24 +1,15 @@
 'use client'
 
-import { Card, CardContent, OrderStatsCharts, Skeleton, cn } from '@avdan/ui'
+import { FilterTabs, InlineError, OrderStatsCharts, Panel, Skeleton, StatCard } from '@avdan/ui'
 import { formatKobo } from '@/lib/format'
 import { useOrderStats } from '../hooks/use-order-stats'
 
-// One colour per status group, shared by the chips and the chart so they read as one system.
-const GROUP_COLORS: Record<string, string> = {
-  pending: 'hsl(var(--muted-foreground))',
-  in_progress: 'hsl(var(--info))',
-  delivered: 'hsl(190 70% 40%)',
-  release_pending: 'hsl(var(--warning))',
-  completed: 'hsl(var(--success))',
-  cancelled: 'hsl(var(--destructive))',
-  issues: 'hsl(280 60% 55%)',
-}
+/** The groups worth a headline card; the labels and counts come from the server. */
+const HEADLINE_GROUPS = ['in_progress', 'delivered', 'issues']
 
 /**
  * "Order numbers" for the period chosen on the Orders page: how many orders were placed, split by
- * where they stand (awaiting payment, in progress, delivered, release pending, completed, cancelled,
- * disputes), with a day / week / month chart. Tap a group to filter the list below.
+ * where they stand, with a day / week / month chart. Tap a group to filter the list below.
  */
 export function OrderStatsPanel({
   params,
@@ -29,59 +20,49 @@ export function OrderStatsPanel({
   group: string
   onGroupChange: (group: string, statuses: string) => void
 }) {
-  const { data, isLoading, isError } = useOrderStats(params)
+  const { data, isLoading, isError, refetch } = useOrderStats(params)
 
-  if (isError) {
-    return <p className="text-sm text-destructive">Couldn&apos;t load the order numbers.</p>
+  if (isError && !data) {
+    return <InlineError message="Couldn't load the order numbers." onRetry={() => void refetch()} />
   }
 
   const groups = data?.groups ?? []
+  const headline = groups.filter((g) => HEADLINE_GROUPS.includes(g.key))
 
   return (
-    <Card>
-      <CardContent className="space-y-4 p-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-sm text-muted-foreground">Orders placed in this period</p>
-            {isLoading ? (
-              <Skeleton className="mt-1 h-9 w-20" />
-            ) : (
-              <p className="font-display text-3xl font-semibold tabular-nums text-foreground">{data?.total ?? 0}</p>
-            )}
-            {data && (
-              <p className="text-xs text-muted-foreground">
-                {formatKobo(data.value_kobo)} in paid orders (goods + delivery)
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {groups.map((g) => {
-              const selected = group === g.key
-              return (
-                <button
-                  key={g.key}
-                  type="button"
-                  onClick={() => (selected ? onGroupChange('', '') : onGroupChange(g.key, g.statuses.join(',')))}
-                  aria-pressed={selected}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                    selected
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-background text-foreground hover:bg-secondary',
-                  )}
-                >
-                  <span
-                    aria-hidden
-                    className="h-2 w-2 rounded-full"
-                    style={{ background: GROUP_COLORS[g.key] ?? 'hsl(var(--muted-foreground))' }}
-                  />
-                  {g.label} <span className="tabular-nums">{g.count}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+    <>
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <StatCard
+          label="Orders placed"
+          value={data?.total ?? '—'}
+          hint={data ? `${formatKobo(data.value_kobo)} in paid orders (goods + delivery)` : undefined}
+          loading={isLoading}
+        />
+        {isLoading
+          ? HEADLINE_GROUPS.map((key) => <StatCard key={key} label="Loading" value="" loading />)
+          : headline.map((g) => <StatCard key={g.key} label={g.label} value={g.count} hint="Selected period" />)}
+      </div>
 
+      <Panel className="min-w-0 space-y-4">
+        <div>
+          <h2 className="text-base font-bold">Order activity</h2>
+          <p className="text-xs text-muted-foreground">Orders placed in this period. Pick a group to filter the list.</p>
+        </div>
+        {groups.length > 0 && (
+          <FilterTabs
+            label="Order group"
+            value={group}
+            onChange={(key) => {
+              const next = groups.find((g) => g.key === key)
+              if (!next || key === group) onGroupChange('', '')
+              else onGroupChange(next.key, next.statuses.join(','))
+            }}
+            options={[
+              { value: '', label: 'All', count: data?.total },
+              ...groups.map((g) => ({ value: g.key, label: g.label, count: g.count })),
+            ]}
+          />
+        )}
         {isLoading ? (
           <Skeleton className="h-60 w-full" />
         ) : !data || data.total === 0 ? (
@@ -89,7 +70,7 @@ export function OrderStatsPanel({
         ) : (
           <OrderStatsCharts data={data} formatMoney={formatKobo} valueLabel="paid orders" />
         )}
-      </CardContent>
-    </Card>
+      </Panel>
+    </>
   )
 }
