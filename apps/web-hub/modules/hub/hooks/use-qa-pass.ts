@@ -16,7 +16,7 @@ export function useQaPass() {
       void queryClient.invalidateQueries({ queryKey: ['hub-inbound'] })
       void queryClient.invalidateQueries({ queryKey: ['hub-stats'] })
       void queryClient.invalidateQueries({ queryKey: ['hub-order', orderId] })
-      toast.success('QA passed — order dispatched for delivery')
+      toast.success('QA passed, waiting for the rider to collect it')
     },
     onError: (err: Error) => {
       toast.error(err.message ?? 'Failed to submit QA pass')

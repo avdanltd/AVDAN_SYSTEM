@@ -1,4 +1,5 @@
 import { apiClient } from '../../lib/api-client'
+import { secureStorage } from '../../lib/secure-storage'
 
 export interface LoginPayload {
   email: string
@@ -53,7 +54,15 @@ export const authService = {
   resetPassword: (payload: { email: string; grant: string; password: string }) =>
     apiClient.post<{ message: string }>('/auth/password/reset', payload),
 
-  logout: () => apiClient.post<{ message: string }>('/auth/logout', {}),
+  // Mobile has no cookie, so the refresh token goes in the body; without it the server cannot
+  // revoke the session.
+  logout: async () => {
+    const { refreshToken } = await secureStorage.getTokens()
+    return apiClient.post<{ message: string }>(
+      '/auth/logout',
+      refreshToken ? { refresh_token: refreshToken } : {},
+    )
+  },
 
   getMe: () => apiClient.get<User>('/auth/me'),
 

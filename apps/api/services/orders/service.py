@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from core.database import after_commit, in_thread_after_commit, spawn
 from core.exceptions import AppError, ForbiddenException, NotFoundException, ValidationException
 from services.orders.models import Order, OrderEvent, OrderItem
 from services.orders.schemas import CreateOrderRequest, OrderItemRequest, RejectOrderRequest
@@ -40,6 +41,22 @@ def _line_name(name: str, size: str | None, color: str | None) -> str:
     if color:
         parts.append(color)
     return f"{name[:240]} ({', '.join(parts)})" if parts else name
+
+
+async def _publish_status(order_id: str, status: str) -> None:
+    """Push the new status to anyone with the live tracking WS open for this order
+    (services/tracking/router.py). Best-effort: a customer who missed the push still gets the
+    current status on their next reconnect or page load."""
+    try:
+        import json
+
+        import redis.asyncio as aioredis
+
+        from core.redis import redis_pool
+        redis = aioredis.Redis(connection_pool=redis_pool)
+        await redis.publish(f"order:{order_id}", json.dumps({"type": "status", "status": status}))
+    except Exception:
+        pass
 
 
 class OrderService:
@@ -589,39 +606,18 @@ class OrderService:
         )
         await self.db.flush()
 
-        # Celery's apply_async makes a synchronous broker connection — run it in a
-        # thread so it doesn't conflict with SQLAlchemy's async greenlet context.
+        # Both wait for the commit: the worker and the tracking page read the new status back.
+        order_id = str(order.id)
         try:
-            import asyncio
-
             from workers.tasks.notifications import send_order_notification
-            loop = asyncio.get_running_loop()
-            loop.run_in_executor(
-                None,
-                lambda: send_order_notification.apply_async(
-                    args=[str(order.id), from_state, to_state],
-                    countdown=2,
-                ),
-            )
+
+            in_thread_after_commit(self.db, lambda: send_order_notification.apply_async(
+                args=[order_id, from_state, to_state], countdown=2,
+            ))
         except Exception:
             pass  # notification failure must never break the order flow
 
-        # Push the new status to anyone with the live tracking WS open for this order
-        # (services/tracking/router.py). Best-effort — a customer who missed the push still
-        # gets the current status on their next reconnect/page load.
-        try:
-            import json
-
-            import redis.asyncio as aioredis
-
-            from core.redis import redis_pool
-            redis = aioredis.Redis(connection_pool=redis_pool)
-            await redis.publish(
-                f"order:{order.id}",
-                json.dumps({"type": "status", "status": to_state}),
-            )
-        except Exception:
-            pass
+        after_commit(self.db, lambda: spawn(_publish_status(order_id, to_state)))
 
     async def _get_vendor_for_user(self, user_id: str) -> object:
         from services.vendor.models import Vendor

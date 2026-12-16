@@ -121,6 +121,8 @@ class OrderResponse(BaseModel):
     items: list[OrderItemResponse] = []
     created_at: str
     updated_at: str
+    # When the rider last reported reaching the hub. Only the hub endpoints fill it in.
+    arrived_at: str | None = None
 
     model_config = {"from_attributes": True}
 

@@ -80,14 +80,20 @@ export function DashboardPage() {
         />
         <StatsCard
           title="QA Pass Rate"
-          value={statsError ? '—' : stats ? `${stats.qa_pass_rate_pct.toFixed(0)}%` : '—'}
+          value={
+            statsError || !stats || stats.qa_pass_count + stats.qa_fail_count === 0
+              ? '—'
+              : `${stats.qa_pass_rate_pct.toFixed(0)}%`
+          }
           icon={<BarChart2 className="h-5 w-5" />}
           loading={statsLoading}
           subtitle={errSubtitle(`Last ${stats?.period_days ?? 7} days`, statsError)}
           valueClassName={
-            stats && stats.qa_pass_rate_pct >= 90
+            !stats || stats.qa_pass_count + stats.qa_fail_count === 0
+              ? undefined
+              : stats.qa_pass_rate_pct >= 90
               ? 'text-success'
-              : stats && stats.qa_pass_rate_pct < 70
+              : stats.qa_pass_rate_pct < 70
                 ? 'text-destructive'
                 : undefined
           }

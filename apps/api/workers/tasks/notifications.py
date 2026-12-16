@@ -24,6 +24,9 @@ _TRIGGERS: dict[tuple[str | None, str], list[dict]] = {
     ("QA_IN_PROGRESS", "QA_FAILED"): [
         {"recipient": "vendor", "title": "QA Failed", "body": "Your order failed quality inspection at the hub and needs remediation"},
     ],
+    ("QA_FAILED", "VENDOR_REMEDIATION"): [
+        {"recipient": "vendor", "title": "Parcel sent back", "body": "The hub has sent your failed parcel back. Send a replacement to the hub"},
+    ],
     ("PENDING", "CANCELLED"): [
         {"recipient": "vendor", "title": "Order Cancelled", "body": "An order has been cancelled by the customer"},
     ],

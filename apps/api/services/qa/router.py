@@ -1,4 +1,6 @@
 
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +15,7 @@ from services.qa.schemas import (
     HubResponse,
     IncomingDeliveryResponse,
     QAFailRequest,
+    QAPassRequest,
     UpdateMyHubRequest,
 )
 from services.qa.service import QAService
@@ -21,7 +24,9 @@ router = APIRouter()
 
 
 
-def _order_resp(order: object, vendor_name: str | None = None) -> OrderResponse:
+def _order_resp(
+    order: object, vendor_name: str | None = None, arrived_at: datetime | None = None
+) -> OrderResponse:
     from services.orders.models import Order
     o: Order = order  # type: ignore[assignment]
     # A hub checks goods, not people: no customer id, name, phone or address. Riders get the address
@@ -49,7 +54,15 @@ def _order_resp(order: object, vendor_name: str | None = None) -> OrderResponse:
         ],
         created_at=o.created_at.isoformat(),
         updated_at=o.updated_at.isoformat(),
+        arrived_at=arrived_at.isoformat() if arrived_at else None,
     )
+
+
+async def _hub_order_resp(svc: QAService, order: object, vendor_name: str | None = None) -> OrderResponse:
+    from services.orders.models import Order
+    o: Order = order  # type: ignore[assignment]
+    arrived = await svc.arrival_times([o.id])
+    return _order_resp(o, vendor_name=vendor_name, arrived_at=arrived.get(o.id))
 
 
 @router.get("/incoming", response_model=list[IncomingDeliveryResponse])
@@ -95,8 +108,12 @@ async def list_inbound_orders(
     if vendor_ids:
         res = await db.execute(select(Vendor).where(Vendor.id.in_(vendor_ids)))
         vendors = {v.id: v.name for v in res.scalars().all()}
+    arrived = await svc.arrival_times([o.id for o in orders])
     return PaginatedOrdersResponse(
-        items=[_order_resp(o, vendor_name=vendors.get(o.vendor_id)) for o in orders],
+        items=[
+            _order_resp(o, vendor_name=vendors.get(o.vendor_id), arrived_at=arrived.get(o.id))
+            for o in orders
+        ],
         total=total,
         page=page,
         page_size=page_size,
@@ -116,7 +133,7 @@ async def get_hub_order(
     order = await svc.get_order_for_agent(current_user.user_id, order_id)
     vendor_result = await db.execute(select(Vendor).where(Vendor.id == order.vendor_id))
     vendor = vendor_result.scalar_one_or_none()
-    return _order_resp(order, vendor_name=vendor.name if vendor else None)
+    return await _hub_order_resp(svc, order, vendor_name=vendor.name if vendor else None)
 
 
 @router.post("/orders/{order_id}/receive", response_model=OrderResponse)
@@ -127,18 +144,19 @@ async def receive_order(
 ) -> OrderResponse:
     svc = QAService(db)
     order = await svc.receive_order(current_user.user_id, order_id)
-    return _order_resp(order)
+    return await _hub_order_resp(svc, order)
 
 
 @router.post("/orders/{order_id}/qa/pass", response_model=OrderResponse)
 async def qa_pass(
     order_id: str,
+    data: QAPassRequest | None = None,
     current_user: CurrentUser = Depends(require_role("agent")),
     db: AsyncSession = Depends(get_db),
 ) -> OrderResponse:
     svc = QAService(db)
-    order = await svc.qa_pass(current_user.user_id, order_id)
-    return _order_resp(order)
+    order = await svc.qa_pass(current_user.user_id, order_id, data.notes if data else None)
+    return await _hub_order_resp(svc, order)
 
 
 @router.post("/orders/{order_id}/qa/fail", response_model=OrderResponse)
@@ -150,7 +168,31 @@ async def qa_fail(
 ) -> OrderResponse:
     svc = QAService(db)
     order = await svc.qa_fail(current_user.user_id, order_id, data)
-    return _order_resp(order)
+    return await _hub_order_resp(svc, order)
+
+
+@router.post("/orders/{order_id}/qa/send-back", response_model=OrderResponse)
+async def send_back_to_vendor(
+    order_id: str,
+    current_user: CurrentUser = Depends(require_role("agent")),
+    db: AsyncSession = Depends(get_db),
+) -> OrderResponse:
+    """A failed parcel has gone back to the vendor."""
+    svc = QAService(db)
+    order = await svc.send_back_to_vendor(current_user.user_id, order_id)
+    return await _hub_order_resp(svc, order)
+
+
+@router.post("/orders/{order_id}/qa/replacement-received", response_model=OrderResponse)
+async def replacement_received(
+    order_id: str,
+    current_user: CurrentUser = Depends(require_role("agent")),
+    db: AsyncSession = Depends(get_db),
+) -> OrderResponse:
+    """The vendor's replacement is here: start a new inspection."""
+    svc = QAService(db)
+    order = await svc.replacement_received(current_user.user_id, order_id)
+    return await _hub_order_resp(svc, order)
 
 
 @router.post("/orders/{order_id}/qa/evidence", response_model=EvidenceUploadResponse)
@@ -187,6 +229,17 @@ async def upload_evidence(
     await svc.add_evidence_url(current_user.user_id, order_id, url)
 
     return EvidenceUploadResponse(url=url, filename=filename)
+
+
+# The filename is a query parameter: the web apps' proxy skips paths ending in an image extension.
+@router.delete("/orders/{order_id}/qa/evidence", status_code=204)
+async def remove_evidence(
+    order_id: str,
+    filename: str = Query(min_length=1),
+    current_user: CurrentUser = Depends(require_role("agent")),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    await QAService(db).remove_evidence(current_user.user_id, order_id, filename)
 
 
 @router.get("/analytics", response_model=HubAnalyticsResponse)
