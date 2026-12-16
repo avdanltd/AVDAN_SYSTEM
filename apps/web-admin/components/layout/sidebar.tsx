@@ -2,137 +2,101 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import {
-  LayoutDashboard,
-  Users,
-  ShoppingBag,
-  Store,
-  AlertTriangle,
-  DollarSign,
-  Banknote,
-  Truck,
-  BarChart2,
-  Settings,
-  Building2,
-  Tag,
-  Siren,
-  PackageCheck,
-  Wallet,
-  Star,
-} from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 
-import { Avatar, AvatarFallback, Separator, cn, Logo, Button } from '@avdan/ui'
+import { BrandMark, badgeCount, cn } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useSession } from '@/modules/auth/hooks/use-session'
 import { useAttention } from '@/modules/attention/hooks/use-attention'
-import type { Attention } from '@/modules/attention/services/attention.service'
+import { initials, roleLabel } from './account'
+import { locate, navGroups } from './nav-items'
 
-export const navItems: { label: string; href: string; icon: typeof Users; attention?: keyof Attention; adminOnly?: boolean }[] = [
-  { label: 'Dashboard', href: ROUTES.home, icon: LayoutDashboard },
-  { label: 'Users', href: ROUTES.users, icon: Users },
-  { label: 'Orders', href: ROUTES.orders, icon: ShoppingBag },
-  { label: 'Vendors', href: ROUTES.vendors, icon: Store, attention: 'vendors' },
-  { label: 'Products', href: ROUTES.products, icon: PackageCheck, attention: 'products' },
-  { label: 'Categories', href: ROUTES.categories, icon: Tag },
-  { label: 'Reviews', href: ROUTES.reviews, icon: Star, adminOnly: true },
-  { label: 'Disputes', href: ROUTES.disputes, icon: AlertTriangle, attention: 'disputes' },
-  { label: 'Escrow', href: ROUTES.escrow, icon: DollarSign },
-  { label: 'Payouts', href: ROUTES.payouts, icon: Banknote, attention: 'payouts', adminOnly: true },
-  { label: 'Financial Tracker', href: ROUTES.finance, icon: Wallet },
-  { label: 'Dispatch', href: ROUTES.dispatch, icon: Truck, attention: 'dispatch' },
-  { label: 'Hubs', href: ROUTES.hubs, icon: Building2 },
-  { label: 'Analytics', href: ROUTES.analytics, icon: BarChart2 },
-  { label: 'Config', href: ROUTES.config, icon: Settings },
-]
-
-function getUserInitials(name: string | null | undefined): string {
-  if (!name) return 'A'
-  return name
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
-}
-
+/** Menu used by the fixed sidebar and by the drawer on tablets and phones. */
 export function SidebarContent({ onNav }: { onNav?: () => void }) {
   const pathname = usePathname()
   const { data: attention } = useAttention()
   const { user } = useSession()
+  const isAdmin = user?.role === 'admin'
+  const current = locate(pathname).current?.href
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-20 flex-col justify-center gap-1 border-b border-border px-6">
-        <Logo href="/" size="sm" />
-        <span className="font-display text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-          Operations Hub
+    <div className="flex h-full min-h-0 flex-col">
+      <Link href={ROUTES.home} onClick={onNav} className="flex min-h-[88px] items-center gap-2.5 border-b border-border px-3">
+        <BrandMark />
+        <span className="min-w-0 leading-snug">
+          <span className="block text-[13px] font-bold">Admin</span>
+          <span className="block text-[11px] text-muted-foreground">Operations workspace</span>
         </span>
-      </div>
+      </Link>
 
-      <nav className="flex-1 px-3 py-4">
-        <ul className="flex flex-col gap-1">
-          {navItems.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => {
-            const Icon = item.icon
-            const waiting = item.attention ? (attention?.[item.attention] ?? 0) : 0
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  onClick={onNav}
-                  className={cn(
-                    'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                    pathname === item.href
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="flex-1">{item.label}</span>
-                  {waiting > 0 && (
-                    <span
-                      className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-semibold leading-none text-destructive-foreground"
-                      title={`${waiting} waiting for action`}
-                      aria-label={`${waiting} waiting for action`}
-                    >
-                      {waiting > 99 ? '99+' : waiting}
-                    </span>
-                  )}
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+      <nav aria-label="Primary" className="min-h-0 flex-1 overflow-y-auto px-2.5 py-3 [scrollbar-width:thin]">
+        {navGroups.map((group) => (
+          <div key={group.heading} className="mb-3">
+            <p className="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">{group.heading}</p>
+            <ul className="flex flex-col gap-0.5">
+              {group.items
+                .filter((item) => !item.adminOnly || isAdmin)
+                .map((item) => {
+                  const Icon = item.icon
+                  const active = current === item.href
+                  const count = item.attention ? (attention?.[item.attention] ?? 0) : 0
+                  const badge = badgeCount(count)
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={onNav}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                          'relative flex min-h-11 items-center gap-2.5 rounded-[9px] px-2.5 text-[13px] font-bold transition-colors focus-visible:-outline-offset-2',
+                          active
+                            ? 'bg-info-muted text-info before:absolute before:-left-1 before:h-6 before:w-[3px] before:rounded before:bg-primary'
+                            : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+                        )}
+                      >
+                        <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                        <span className="flex-1">{item.label}</span>
+                        {badge && (
+                          <span
+                            className={cn(
+                              'tnum rounded-full px-[7px] py-0.5 text-[11px] font-bold',
+                              isAdmin ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-muted-foreground',
+                            )}
+                            aria-label={isAdmin ? `${badge} waiting for action` : `${badge} in this queue`}
+                          >
+                            {badge}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  )
+                })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
-      <div className="px-3 pb-3">
-        <Button
-          asChild
-          className="w-full justify-start gap-2 bg-foreground text-background hover:bg-foreground/90"
-        >
-          <Link href={ROUTES.dispatch} onClick={onNav}>
-            <Siren className="h-4 w-4 shrink-0" />
-            Emergency Dispatch
-          </Link>
-        </Button>
-      </div>
-
-      <Separator />
-      <div className="flex items-center gap-3 px-4 py-4">
-        <Avatar className="h-8 w-8 shrink-0">
-          <AvatarFallback className="text-xs">{getUserInitials(user?.name)}</AvatarFallback>
-        </Avatar>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-foreground">{user?.name ?? '—'}</p>
-          <p className="truncate text-xs capitalize text-muted-foreground">{user?.role ?? ''}</p>
-        </div>
-      </div>
+      <Link
+        href={ROUTES.profile}
+        onClick={onNav}
+        className="flex min-h-[72px] items-center gap-2.5 border-t border-border px-3 hover:bg-secondary focus-visible:-outline-offset-2"
+      >
+        <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-info-muted text-xs font-bold text-info">
+          {initials(user?.name)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-bold">{user?.name ?? '—'}</span>
+          <span className="block text-xs text-muted-foreground">{roleLabel(user?.role)}</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+      </Link>
     </div>
   )
 }
 
 export function Sidebar() {
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-background lg:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[222px] border-r border-border bg-card lg:block">
       <SidebarContent />
     </aside>
   )

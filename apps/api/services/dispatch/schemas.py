@@ -36,6 +36,7 @@ class RiderResponse(BaseModel):
 
 class AssignRiderRequest(BaseModel):
     rider_id: str | None = None  # if None, auto-picks nearest online rider
+    reassign: bool = False  # must be set to replace a rider who is already on the order
 
 
 class AssignRiderResponse(BaseModel):

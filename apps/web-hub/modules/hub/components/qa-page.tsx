@@ -24,6 +24,7 @@ import { useHubOrder } from '../hooks/use-hub-order'
 import { useQaPass } from '../hooks/use-qa-pass'
 import { useQaFail } from '../hooks/use-qa-fail'
 import { useUploadEvidence } from '../hooks/use-upload-evidence'
+import { hubService } from '../services/hub.service'
 
 interface QaPageProps {
   orderId: string
@@ -44,6 +45,8 @@ export function QaPage({ orderId }: QaPageProps) {
   const [failDialogOpen, setFailDialogOpen] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // Previews removed while still uploading: detach them once the server has them.
+  const removedRef = useRef(new Set<string>())
 
   const isUploading = photos.some((p) => p.url === null)
   const isBusy = isPassing || isFailing || isUploading
@@ -59,6 +62,7 @@ export function QaPage({ orderId }: QaPageProps) {
       // mutateAsync, not mutate: with several uploads running, mutate's callbacks fire only for the last.
       uploadEvidence({ orderId, file })
         .then((data) => {
+          if (removedRef.current.has(preview)) return detach(data.url)
           setPhotos((prev) => prev.map((p) => (p.preview === preview ? { ...p, url: data.url } : p)))
         })
         .catch(() => {
@@ -72,7 +76,16 @@ export function QaPage({ orderId }: QaPageProps) {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
+  const detach = (url: string) => {
+    hubService.removeEvidence(orderId, url).catch(() => {
+      // Still attached on the server; a FAIL sends the list of photos kept here, which drops it.
+    })
+  }
+
   const removeEvidence = (preview: string) => {
+    const url = photos.find((p) => p.preview === preview)?.url
+    if (url) detach(url)
+    else removedRef.current.add(preview)
     URL.revokeObjectURL(preview)
     setPhotos((prev) => prev.filter((p) => p.preview !== preview))
   }
@@ -274,7 +287,7 @@ export function QaPage({ orderId }: QaPageProps) {
                       <button
                         type="button"
                         onClick={() => removeEvidence(src)}
-                        className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-white opacity-0 transition-opacity group-hover:opacity-100"
+                        className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-white"
                         aria-label="Remove photo"
                       >
                         <X className="h-3 w-3" />
@@ -333,7 +346,7 @@ export function QaPage({ orderId }: QaPageProps) {
         open={passDialogOpen}
         onOpenChange={setPassDialogOpen}
         title="Confirm QA Pass"
-        description="This will mark the order ready for dispatch and assign it to a rider. Continue?"
+        description="The parcel will wait at the hub for the rider to collect it for delivery. Continue?"
         confirmLabel="Confirm Pass"
         loading={isPassing}
         onConfirm={handleConfirmPass}
@@ -344,7 +357,7 @@ export function QaPage({ orderId }: QaPageProps) {
         open={failDialogOpen}
         onOpenChange={setFailDialogOpen}
         title="Confirm QA Failure"
-        description="This will send the order back to the vendor for remediation. The customer will be notified. Continue?"
+        description="The vendor will be notified. Keep the parcel aside until you send it back. Continue?"
         confirmLabel="Confirm Failure"
         destructive
         loading={isFailing}

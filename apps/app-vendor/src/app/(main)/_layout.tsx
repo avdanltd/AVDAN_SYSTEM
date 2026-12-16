@@ -5,7 +5,7 @@ import { DesignTabBar, useDesign, useSession, type DesignTab } from '@avdan/mobi
 
 import { useAccountGate } from '@/modules/account/hooks/use-account-gate'
 import { useGateStore } from '@/modules/account/store/gate.store'
-import { StoreGateError, StoreGateLoading, StoreGateScreen, SuspendedScreen } from '@/modules/account/components/store-gate-screen'
+import { StoreGateError, StoreGateLoading, StoreGateScreen, SuspendedScreen, WrongAccountScreen } from '@/modules/account/components/store-gate-screen'
 import { useAttention } from '@/modules/vendor/hooks/use-vendor'
 import { DailyCheck } from '@/modules/vendor/components/daily-check'
 import { PushPrompt } from '@/modules/account/components/push-prompt'
@@ -112,7 +112,9 @@ function AuthedLayout() {
 }
 
 export default function MainLayout() {
-  const { isAuthenticated } = useSession()
+  const { isAuthenticated, role } = useSession()
   if (!isAuthenticated) return <Redirect href="/login" />
+  // Checked before anything asks for a store: the API refuses these accounts.
+  if (role && role !== 'vendor') return <WrongAccountScreen />
   return <AuthedLayout />
 }

@@ -111,6 +111,23 @@ TERMINAL_STATES = {
 }
 
 
+# The admin status override moves no money, so it may neither put an order into a state that says
+# money was taken, released or refunded, nor move one out of a state where it already was.
+OVERRIDE_FORBIDDEN_TARGETS = {
+    OrderStatus.PAID,
+    OrderStatus.PAYMENT_RELEASE_PENDING,
+    OrderStatus.PAYMENT_RELEASED,
+    OrderStatus.COMPLETED,
+    OrderStatus.DISPUTE_RESOLVED,
+    OrderStatus.REFUND_INITIATED,
+}
+OVERRIDE_FORBIDDEN_SOURCES = {
+    OrderStatus.PAYMENT_RELEASED,
+    OrderStatus.COMPLETED,
+    OrderStatus.REFUND_INITIATED,
+}
+
+
 def validate_transition(from_state: str, to_state: str, actor_role: str) -> None:
     """Raises AppError if the transition is not allowed for the given role."""
     allowed_targets = TRANSITIONS.get(from_state)

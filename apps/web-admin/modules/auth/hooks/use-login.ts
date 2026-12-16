@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from 'next/navigation'
-import { toast } from '@avdan/ui'
+import { useRouter, useSearchParams } from 'next/navigation'
 
 import { authService, type LoginPayload } from '../services/auth.service'
 import { useAuthStore } from '../store/auth.store'
@@ -10,11 +9,18 @@ function useFinishLogin() {
   const queryClient = useQueryClient()
   const setUser = useAuthStore((s) => s.setUser)
   const router = useRouter()
+  const from = useSearchParams().get('from')
 
   return async () => {
-    const go = () => router.push('/')
+    // Back to the page that sent them here; only ever a path on this site.
+    const go = () => router.push(from && from.startsWith('/') && !from.startsWith('//') ? from : '/')
     try {
       const user = await authService.getMe()
+      if (user.role !== 'admin' && user.role !== 'support') {
+        // A full load lets the proxy clear the cookies and explain why.
+        window.location.assign('/')
+        return
+      }
       setUser(user)
       await queryClient.invalidateQueries()
       go()
@@ -30,9 +36,6 @@ export function useLogin() {
   return useMutation({
     mutationFn: (payload: LoginPayload) => authService.login(payload),
     onSuccess: finish,
-    onError: (error: Error) => {
-      toast.error(error.message)
-    },
   })
 }
 

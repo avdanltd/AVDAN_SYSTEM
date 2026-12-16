@@ -1,7 +1,7 @@
 # Admin-specific schemas. Shared response types are in services.auth.schemas.
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from services.vendor.schemas import LinkRequestInfo, MyBusiness
 
@@ -32,7 +32,7 @@ class AdminProductResponse(BaseModel):
     compare_at_price_kobo: int | None
     discount_type: str | None
     discount_value: int | None
-    # price_kobo - vendor_price_kobo: the platform's gain per unit sold.
+    # The platform's gain per unit sold at price_kobo (for sized products, on the size sold at it).
     markup_kobo: int
     pricing_model: str = "MARKUP"
     commission_percent: int | None = None  # commission products only
@@ -69,6 +69,8 @@ class ApproveProductRequest(BaseModel):
 
 
 class RejectProductRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     reason: str = Field(min_length=3, max_length=500)
 
 
@@ -205,6 +207,8 @@ class ApproveBranchRequest(BaseModel):
 
 
 class RejectBranchRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     reason: str = Field(min_length=3, max_length=500)
 
 

@@ -2,20 +2,21 @@
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
-import { Card, CardContent, Skeleton, cn } from '@avdan/ui'
+import { FilterTabs, InlineError, Panel, Skeleton } from '@avdan/ui'
 import { useNewUserStats } from '../hooks/use-new-user-stats'
 
-const ROLE_LABELS: Record<string, string> = {
-  customer: 'Customers',
-  vendor: 'Vendors',
-  rider: 'Riders',
-  agent: 'Hubs',
-  support: 'Support',
-  admin: 'Admins',
-}
-const ROLE_ORDER = ['customer', 'vendor', 'rider', 'agent', 'support', 'admin']
+const ROLE_TABS: { value: string; label: string }[] = [
+  { value: '', label: 'All' },
+  { value: 'customer', label: 'Customers' },
+  { value: 'vendor', label: 'Vendors' },
+  { value: 'rider', label: 'Riders' },
+  { value: 'agent', label: 'Hub agents' },
+  { value: 'support', label: 'Support' },
+  { value: 'admin', label: 'Admins' },
+]
 
-function label(bucket: string, unit: string): string {
+function bucketLabel(bucket: string, unit: string): string {
+  // Buckets are Lagos calendar days; reading them as UTC keeps the day from shifting.
   const d = new Date(`${bucket}T00:00:00Z`)
   if (unit === 'month') return d.toLocaleDateString('en-NG', { month: 'short', year: '2-digit', timeZone: 'UTC' })
   const base = d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -23,82 +24,67 @@ function label(bucket: string, unit: string): string {
 }
 
 /**
- * "New users" for the period chosen on the Users page: how many accounts joined, split by role
- * (tap a role to filter the list below), and a day / week / month chart. Counts every account
- * created, including customers who haven't verified their email yet.
+ * How many accounts joined in the chosen period, split by role (pick a role to filter the list
+ * below), with a day / week / month chart. Counts every account created, including customers who
+ * haven't verified their email yet.
  */
 export function NewUsersPanel({
   params,
   role,
   onRoleChange,
 }: {
+  /** Period only; the role split needs every role counted. */
   params: Record<string, string>
   role: string
   onRoleChange: (role: string) => void
 }) {
-  const { data, isLoading, isError } = useNewUserStats(params)
-
-  if (isError) {
-    return <p className="text-sm text-destructive">Couldn&apos;t load the new-user numbers.</p>
-  }
+  const all = useNewUserStats(params)
+  const chosen = useNewUserStats(role ? { ...params, role } : params)
+  const { data, isLoading, isError } = chosen
 
   const unit = data?.bucket ?? 'day'
-  const chart = (data?.series ?? []).map((p) => ({ name: label(p.bucket, unit), total: p.total, ...p.by_role }))
+  const chart = (data?.series ?? []).map((p) => ({ name: bucketLabel(p.bucket, unit), total: p.total }))
 
   return (
-    <Card>
-      <CardContent className="space-y-4 p-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-sm text-muted-foreground">New users in this period</p>
-            {isLoading ? (
-              <Skeleton className="mt-1 h-9 w-20" />
-            ) : (
-              <p className="font-display text-3xl font-semibold tabular-nums text-foreground">{data?.total ?? 0}</p>
-            )}
-            {data && (
-              <p className="text-xs text-muted-foreground">
-                {data.active} verified · {data.total - data.active} not yet verified
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {ROLE_ORDER.map((r) => {
-              const n = data?.by_role[r] ?? 0
-              const selected = role === r
-              return (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => onRoleChange(selected ? '' : r)}
-                  aria-pressed={selected}
-                  className={cn(
-                    'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                    selected
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-background text-foreground hover:bg-secondary',
-                  )}
-                >
-                  {ROLE_LABELS[r]} <span className="tabular-nums">{n}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+    <Panel className="space-y-4">
+      <div>
+        <h2 className="text-base font-bold">New account registrations</h2>
+        <p className="text-xs text-muted-foreground">
+          {data ? `${data.total} new · ${data.active} verified · ${data.total - data.active} not yet verified. ` : ''}
+          Select a role to filter the user list.
+        </p>
+      </div>
 
+      <FilterTabs
+        label="New users by role"
+        value={role}
+        onChange={onRoleChange}
+        options={ROLE_TABS.map((t) => ({
+          ...t,
+          count: all.data ? (t.value ? (all.data.by_role[t.value] ?? 0) : all.data.total) : undefined,
+        }))}
+      />
+
+      {isError ? (
+        <InlineError
+          message="Couldn't load the new-user numbers."
+          onRetry={() => {
+            void all.refetch()
+            void chosen.refetch()
+          }}
+        />
+      ) : (
         <div className="h-44 w-full">
           {isLoading ? (
             <Skeleton className="h-full w-full" />
-          ) : chart.length === 0 ? (
-            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              No sign-ups in this period.
-            </p>
+          ) : chart.every((p) => p.total === 0) ? (
+            <p className="flex h-full items-center justify-center text-sm text-muted-foreground">No sign-ups in this period.</p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chart} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} interval="preserveStartEnd" />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
                 <Tooltip
                   cursor={{ fill: 'hsl(var(--muted))' }}
                   contentStyle={{
@@ -108,12 +94,12 @@ export function NewUsersPanel({
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="total" name="New users" fill="hsl(var(--primary))" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="total" name="New users" fill="hsl(var(--info))" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </Panel>
   )
 }

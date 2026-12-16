@@ -1,4 +1,4 @@
-import { Input, Label } from '@avdan/ui'
+import { Input, formatNaira, koboToNairaText, nairaTextToKobo } from '@avdan/ui'
 import type { AdminProduct } from '../types'
 
 export interface OptionRow {
@@ -18,7 +18,8 @@ export interface DiscountDraft {
   value: number
 }
 
-const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`
+const CELL =
+  'px-3 py-2 max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 max-sm:before:text-xs max-sm:before:font-normal max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]'
 
 export function hasOptions(product: AdminProduct): boolean {
   return Object.keys(product.size_prices ?? {}).length > 0
@@ -35,7 +36,7 @@ export function priceOptions(
   const markup = baseShownKobo - product.vendor_price_kobo
   return Object.entries(product.size_prices ?? {}).map(([label, o]) => {
     const typed = overrides[label]?.trim()
-    const override = typed ? Math.round(Number(typed) * 100) : null
+    const override = typed ? (nairaTextToKobo(typed) ?? NaN) : null
     const shown = product.pricing_model === 'COMMISSION' ? o.shown : (override ?? o.vendor + markup)
     let final = shown
     if (discount.on && discount.value > 0) {
@@ -44,6 +45,23 @@ export function priceOptions(
     const valid = Number.isFinite(shown) && shown >= o.vendor && final >= o.vendor
     return { label, vendor: o.vendor, shown, final, maxDiscount: Math.max(shown - o.vendor, 0), valid }
   })
+}
+
+/** For a listed product priced per size: the size whose customer price is the product's own price
+ * (the one the API takes its platform gain from), so a list row's figures all belong together. */
+export function listedOption(product: AdminProduct): { label: string; vendor: number } | null {
+  const vendor = product.price_kobo - product.markup_kobo
+  const match = Object.entries(product.size_prices ?? {}).find(
+    ([, o]) => o.price === product.price_kobo && o.vendor === vendor,
+  )
+  return match ? { label: match[0], vendor } : null
+}
+
+/** The size whose figures the server saves as the product's own price: the lowest shown price,
+ * which is also the lowest after the (same) discount. Null while a shown price is unusable. */
+export function cheapestOption(rows: OptionRow[]): OptionRow | null {
+  if (rows.length === 0 || rows.some((r) => !Number.isFinite(r.shown) || r.shown < r.vendor)) return null
+  return rows.reduce((best, r) => (r.shown < best.shown || (r.shown === best.shown && r.vendor < best.vendor) ? r : best))
 }
 
 /** The shown price for each size that differs from the shared markup, as the server expects. */
@@ -58,7 +76,7 @@ export function overridePayload(
   for (const [label, o] of Object.entries(product.size_prices ?? {})) {
     const typed = overrides[label]?.trim()
     if (!typed) continue
-    const shown = Math.round(Number(typed) * 100)
+    const shown = nairaTextToKobo(typed) ?? NaN
     if (Number.isFinite(shown) && shown !== o.vendor + markup) out[label] = shown
   }
   return out
@@ -74,7 +92,7 @@ export function initialOverrides(product: AdminProduct): Record<string, string> 
   return Object.fromEntries(
     Object.entries(product.size_prices ?? {})
       .filter(([, o]) => o.shown !== o.vendor + markup)
-      .map(([label, o]) => [label, String(o.shown / 100)]),
+      .map(([label, o]) => [label, koboToNairaText(o.shown)]),
   )
 }
 
@@ -97,15 +115,15 @@ export function OptionPricingTable({
   const bad = rows.filter((r) => !r.valid)
   return (
     <div className="space-y-2">
-      <Label>Price for each size or unit</Label>
+      <h2 className="text-base font-bold">Price for each size or unit</h2>
       <p className="text-xs text-muted-foreground">
         {commission
           ? 'The vendor set each selling price. A discount comes out of AVDAN’s share.'
           : 'The markup above is added to every size. Type a price in “Shown price” to set a size by itself.'}
       </p>
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted text-left text-xs text-muted-foreground">
+      <div className="rounded-xl border border-border sm:overflow-x-auto">
+        <table className="tnum w-full text-sm max-sm:block">
+          <thead className="bg-secondary text-left text-xs text-muted-foreground max-sm:sr-only">
             <tr>
               <th className="px-3 py-2 font-medium">Size</th>
               <th className="px-3 py-2 font-medium">Vendor price</th>
@@ -113,14 +131,14 @@ export function OptionPricingTable({
               {discountOn && <th className="px-3 py-2 font-medium">Customers pay</th>}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:block">
             {rows.map((r) => (
-              <tr key={r.label} className="border-t border-border">
-                <td className="px-3 py-2 font-medium">{r.label}</td>
-                <td className="px-3 py-2">{naira(r.vendor)}</td>
-                <td className="px-3 py-2">
+              <tr key={r.label} className="border-t border-border max-sm:block max-sm:py-2 max-sm:first:border-t-0">
+                <td className={`${CELL} font-bold`}>{r.label}</td>
+                <td data-label="Vendor price" className={CELL}>{formatNaira(r.vendor)}</td>
+                <td data-label="Shown price" className={CELL}>
                   {commission ? (
-                    naira(r.shown)
+                    formatNaira(r.shown)
                   ) : (
                     <Input
                       type="number"
@@ -128,7 +146,8 @@ export function OptionPricingTable({
                       min={r.vendor / 100}
                       step="0.01"
                       aria-label={`Shown price for ${r.label}`}
-                      className={`h-8 w-32 ${r.valid ? '' : 'border-destructive'}`}
+                      className={`h-11 w-32 ${r.valid ? '' : 'border-destructive'}`}
+                      aria-invalid={!r.valid}
                       value={overrides[r.label] ?? ''}
                       placeholder={Number.isFinite(r.shown) ? String(r.shown / 100) : ''}
                       onChange={(e) => onOverride(r.label, e.target.value)}
@@ -136,8 +155,8 @@ export function OptionPricingTable({
                   )}
                 </td>
                 {discountOn && (
-                  <td className={`px-3 py-2 font-medium ${r.final < r.vendor ? 'text-destructive' : ''}`}>
-                    {naira(r.final)}
+                  <td data-label="Customers pay" className={`${CELL} font-medium ${r.final < r.vendor ? 'text-destructive' : ''}`}>
+                    {formatNaira(r.final)}
                   </td>
                 )}
               </tr>
@@ -147,8 +166,8 @@ export function OptionPricingTable({
       </div>
       {bad.map((r) => (
         <p key={r.label} className="text-sm text-destructive">
-          {r.label}: the vendor must still be paid {naira(r.vendor)}. The biggest discount for this size is{' '}
-          {naira(r.maxDiscount)}.
+          {r.label}: the vendor must still be paid {formatNaira(r.vendor)}. The biggest discount for this size is{' '}
+          {formatNaira(r.maxDiscount)}.
         </p>
       ))}
     </div>

@@ -6,7 +6,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./tokens/tokens.css": "./src/tokens/tokens.css"
+    "./tokens/tokens.css": "./src/tokens/tokens.css",
+    "./tokens/web.css": "./src/tokens/web.css"
   },
   "peerDependencies": {
     "react": "^19.0.0",

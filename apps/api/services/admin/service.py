@@ -8,10 +8,16 @@ from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from core.exceptions import NotFoundException, ValidationException
+from core.exceptions import AppError, NotFoundException, ValidationException
 from services.analytics.audit import record_audit
+from services.analytics.service import lagos_midnight_now
 from services.auth.models import User
 from services.orders.models import Order, OrderEvent
+from services.orders.state_machine import (
+    OVERRIDE_FORBIDDEN_SOURCES,
+    OVERRIDE_FORBIDDEN_TARGETS,
+    OrderStatus,
+)
 from services.vendor.models import Product, Vendor
 from services.vendor.pricing import COMMISSION, apply_commission, selling_price
 
@@ -106,8 +112,8 @@ class AdminService:
         )).scalar_one()
 
         first_seen = (await self.db.execute(select(func.min(local)).where(*conds))).scalar_one()
-        start = date_from or (first_seen.date() if first_seen else date.today())
-        end = date_to or date.today()
+        start = date_from or (first_seen.date() if first_seen else lagos_midnight_now().date())
+        end = date_to or lagos_midnight_now().date()
         span_days = max((end - start).days + 1, 1)
         unit = bucket if bucket in ("day", "week", "month") else (
             "day" if span_days <= 35 else "week" if span_days <= 120 else "month"
@@ -154,12 +160,17 @@ class AdminService:
             return (d.replace(day=28) + timedelta(days=4)).replace(day=1)
         return d + timedelta(days=1)
 
-    async def update_user_status(self, user_id: str, new_status: str) -> tuple[User, str]:
+    async def update_user_status(
+        self, user_id: str, new_status: str, actor_id: str | None = None
+    ) -> tuple[User, str]:
         """Returns (user, previous status) so the caller can write the audit entry."""
         result = await self.db.execute(select(User).where(User.id == user_id))  # type: ignore[arg-type]
         user = result.scalar_one_or_none()
         if not user:
             raise NotFoundException("User not found")
+
+        if actor_id and new_status != "active" and user.id == uuid.UUID(actor_id):
+            raise AppError(400, "CANNOT_CHANGE_OWN_STATUS", "You can't suspend or ban your own account.")
 
         if user.status == "invited":
             # Nobody has set a password yet: activating would create a login nobody can use.
@@ -472,7 +483,8 @@ class AdminService:
                 final = price_kobo - price_kobo * discount_value // 100
             else:
                 final = price_kobo - discount_value
-            if final < product.vendor_price_kobo:
+            # Products priced per size are checked size by size below, against their own prices.
+            if not product.size_prices and final < product.vendor_price_kobo:
                 raise ValidationException(
                     f"This discount takes the price to ₦{max(final, 0) / 100:,.2f}, below the vendor's price of "
                     f"₦{product.vendor_price_kobo / 100:,.2f}. The vendor must still be paid in full, so the "
@@ -659,8 +671,8 @@ class AdminService:
         )).scalar_one()
 
         first_seen = (await self.db.execute(select(func.min(local)).where(*conds))).scalar_one()
-        start = date_from or (first_seen.date() if first_seen else date.today())
-        end = date_to or date.today()
+        start = date_from or (first_seen.date() if first_seen else lagos_midnight_now().date())
+        end = date_to or lagos_midnight_now().date()
         span_days = max((end - start).days + 1, 1)
         unit = bucket if bucket in ("day", "week", "month") else (
             "day" if span_days <= 35 else "week" if span_days <= 120 else "month"
@@ -791,7 +803,6 @@ class AdminService:
 
     async def attention_counts(self) -> dict:
         from services.dispute.models import Dispute
-        from services.orders.state_machine import OrderStatus
         from services.vendor.models import Product, Vendor
         from services.wallet.models import PayoutRequest, PayoutStatus
 
@@ -844,13 +855,25 @@ class AdminService:
     async def delete_hub(self, hub_id: str) -> None:
         import uuid as _uuid
 
-        from services.qa.models import AgentHub
+        from services.qa.models import AgentHub, QAInspection
         result = await self.db.execute(
             select(AgentHub).where(AgentHub.id == _uuid.UUID(hub_id))
         )
         hub = result.scalar_one_or_none()
         if not hub:
             raise NotFoundException("Hub not found")
+        # A hub with parcels on the way or inside, or with inspection history, has to stay.
+        in_progress = next(statuses for key, _, statuses in self.ORDER_GROUPS if key == "in_progress")
+        busy = (await self.db.execute(
+            select(Order.id).where(Order.hub_id == hub.id, Order.status.in_(in_progress)).limit(1)
+        )).first()
+        if busy:
+            raise AppError(409, "HUB_IN_USE", "This hub still has orders in progress.")
+        inspected = (await self.db.execute(
+            select(QAInspection.id).where(QAInspection.hub_id == hub.id).limit(1)
+        )).first()
+        if inspected:
+            raise AppError(409, "HUB_IN_USE", "This hub has quality-check history and can't be deleted.")
         # Unassign any agents pointing to this hub
         agent_result = await self.db.execute(
             select(User).where(User.hub_id == hub.id)
@@ -866,6 +889,13 @@ class AdminService:
         user = result.scalar_one_or_none()
         if not user:
             raise NotFoundException("User not found")
+        if hub_id:
+            from services.qa.models import AgentHub
+
+            if user.role != "agent":
+                raise ValidationException("Only hub agents can be assigned to a hub.")
+            if not await self.db.get(AgentHub, _uuid.UUID(hub_id)):
+                raise NotFoundException("Hub not found")
         user.hub_id = _uuid.UUID(hub_id) if hub_id else None
         await self.db.flush()
         return user
@@ -873,12 +903,23 @@ class AdminService:
     async def override_order_status(
         self, order_id: str, new_status: str, reason: str, admin_id: str
     ) -> Order:
+        if new_status not in {v for k, v in vars(OrderStatus).items() if k.isupper()}:
+            raise ValidationException(f"Unknown order status: {new_status}")
+
         result = await self.db.execute(
             select(Order).where(Order.id == uuid.UUID(order_id))
         )
         order = result.scalar_one_or_none()
         if not order:
             raise NotFoundException("Order not found")
+        if new_status in OVERRIDE_FORBIDDEN_TARGETS or order.status in OVERRIDE_FORBIDDEN_SOURCES:
+            raise AppError(
+                409, "OVERRIDE_MOVES_MONEY",
+                f"An override can't change an order from {order.status.lower().replace('_', ' ')} to "
+                f"{new_status.lower().replace('_', ' ')}: that would record money as paid, released or "
+                "refunded without moving any. Use payment verification, dispute resolution or a refund "
+                "instead.",
+            )
 
         self.db.add(
             OrderEvent(

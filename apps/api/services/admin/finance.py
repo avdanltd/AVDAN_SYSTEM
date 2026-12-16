@@ -7,6 +7,8 @@ One money model for every order, so the columns always reconcile:
     rider         = what the rider is credited    (wallet ORDER_CREDIT, else the order snapshot)
     AVDAN         = customer_paid - vendor - rider   (product markup + AVDAN's delivery cut)
 
+On a dispute split the refunded part is taken off what the customer paid, so off AVDAN's share too.
+
 "Earned" means the payment was **released** (order reached PAYMENT_RELEASED), dated by that event.
 "Paid but not yet released" is money the customer has paid that is still held in escrow, dated by
 the PAID event. Customers' "spent" is everything they paid on orders that were not cancelled,
@@ -27,8 +29,15 @@ from services.auth.models import User
 from services.dispatch.models import Rider
 from services.orders.models import Order, OrderEvent
 from services.orders.state_machine import OrderStatus
+from services.payment.models import EscrowStatus, EscrowTransaction
 from services.vendor.models import Vendor
-from services.wallet.models import PayoutRequest, PayoutStatus, WalletEntry, WalletEntryKind, WalletOwner
+from services.wallet.models import (
+    PayoutRequest,
+    PayoutStatus,
+    WalletEntry,
+    WalletEntryKind,
+    WalletOwner,
+)
 
 RELEASED = {OrderStatus.PAYMENT_RELEASED, OrderStatus.COMPLETED}
 # Paid orders whose money went (or is going) back to the customer, or never reached anyone.
@@ -130,6 +139,17 @@ class FinanceService:
                 )
             )).scalars()
         }
+        # Refunds out of a released payment (dispute split). Fully or partly refunded orders are
+        # left out altogether (NOT_SPENT), and refunded duplicate payments are not the order's money.
+        refunds = dict((await self.db.execute(
+            select(EscrowTransaction.order_id, func.sum(EscrowTransaction.refunded_amount_kobo))
+            .where(
+                EscrowTransaction.order_id.in_(order_ids),
+                EscrowTransaction.status == EscrowStatus.RELEASED,
+                EscrowTransaction.refunded_amount_kobo.is_not(None),
+            )
+            .group_by(EscrowTransaction.order_id)
+        )).all())
         rate = float((await AnalyticsService(self.db).get_config())["commission_rate_percent"])
 
         lines: list[Line] = []
@@ -144,7 +164,9 @@ class FinanceService:
             rider = credits.get((WalletOwner.RIDER, o.id))
             if rider is None:
                 rider = o.delivery_fee_kobo if o.rider_fee_kobo is None else o.rider_fee_kobo
-            lines.append(Line(o, paid, released, o.total_kobo + o.delivery_fee_kobo, vendor, rider))
+            lines.append(Line(
+                o, paid, released, o.total_kobo + o.delivery_fee_kobo - int(refunds.get(o.id, 0)), vendor, rider
+            ))
         return lines
 
     async def _released(self, start: datetime, end: datetime) -> list[Line]:
@@ -176,6 +198,14 @@ class FinanceService:
                 PayoutRequest.paid_at < end,
             )
         )).scalars())
+
+    async def released_lines(self, start: datetime, end: datetime) -> list[Line]:
+        """Orders released in [start, end), newest first."""
+        return sorted(await self._released(start, end), key=lambda ln: ln.released_at or start, reverse=True)
+
+    async def released_revenue(self, start: datetime, end: datetime) -> list[tuple[datetime, int]]:
+        """(release time, AVDAN's earnings) for each order released in [start, end)."""
+        return [(line.released_at, line.avdan) for line in await self._released(start, end) if line.released_at]
 
     # ── Summary ───────────────────────────────────────────────────────────────
 

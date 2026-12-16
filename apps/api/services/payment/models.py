@@ -13,6 +13,7 @@ class EscrowStatus:
     PAYOUT_PENDING = "PAYOUT_PENDING"  # transfer queued at Paystack, awaiting transfer.success/failed
     RELEASED = "RELEASED"
     REFUNDED = "REFUNDED"
+    PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED"  # refunded less than was paid; AVDAN still has the rest
     FAILED = "FAILED"
     DUPLICATE = "DUPLICATE"  # a second or late payment for an order that no longer needs one: to be refunded
 
@@ -35,6 +36,8 @@ class EscrowTransaction(BaseModel):
     status: Mapped[str] = mapped_column(
         String(30), default=EscrowStatus.INITIATED, nullable=False
     )
+    # What has been sent back to the customer (full refund, partial refund or dispute split).
+    refunded_amount_kobo: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class RiderPayoutStatus:

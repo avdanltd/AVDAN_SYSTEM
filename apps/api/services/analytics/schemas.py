@@ -7,6 +7,7 @@ class OverviewResponse(BaseModel):
     active_orders: int
     riders_online: int
     revenue_today_kobo: int
+    released_revenue_today_kobo: int = 0  # by release event, Lagos day
     gmv_today_kobo: int
     gmv_total_kobo: int = 0
     orders_today: int
@@ -17,11 +18,13 @@ class OrderVolumePoint(BaseModel):
     period: str
     order_count: int
     volume_kobo: int
+    released_revenue_kobo: int = 0  # AVDAN earnings released in this bucket
 
 
 class OrderVolumeResponse(BaseModel):
     period_type: str
     data: list[OrderVolumePoint]
+    released_revenue_kobo: int = 0  # total over `data`
 
 
 class VendorAnalyticsResponse(BaseModel):
@@ -47,6 +50,7 @@ class UpdateConfigRequest(BaseModel):
 class AuditLogEntryResponse(BaseModel):
     id: str
     admin_id: str
+    actor_name: str | None = None  # name, else email, of whoever did it
     action: str
     resource: str
     resource_id: str | None

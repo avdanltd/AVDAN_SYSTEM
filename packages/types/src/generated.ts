@@ -72,6 +72,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/otp/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Otp
+         * @description Email a 6-digit code for a purpose (verify_email, login, reset_password). Always the same
+         *     answer, whether or not the address has an account that can use it.
+         */
+        post: operations["request_otp_auth_otp_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/otp/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Otp Code
+         * @description Check a code and act on its purpose: finish sign-up, sign the person in, or (for a
+         *     password reset) hand back a grant to present with the new password.
+         */
+        post: operations["verify_otp_code_auth_otp_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Password After Code
+         * @description The second step of a code-based reset: the email, the grant from verifying the code, and
+         *     the new password.
+         */
+        post: operations["reset_password_after_code_auth_password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -2096,6 +2159,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/orders/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Orders
+         * @description An order per store for one cart across stores. All or nothing: if any store can't take its
+         *     order (closed, out of stock, below the minimum) nothing is created.
+         */
+        post: operations["create_orders_orders_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/orders/delivery-quote": {
         parameters: {
             query?: never;
@@ -2289,6 +2373,26 @@ export interface paths {
         put?: never;
         /** Initiate Payment */
         post: operations["initiate_payment_payment_initiate__order_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payment/initiate-group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Initiate Group Payment
+         * @description One payment for the orders of one cart that spanned several stores.
+         */
+        post: operations["initiate_group_payment_payment_initiate_group_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2928,6 +3032,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/hub/orders/{order_id}/qa/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Back To Vendor
+         * @description A failed parcel has gone back to the vendor.
+         */
+        post: operations["send_back_to_vendor_hub_orders__order_id__qa_send_back_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hub/orders/{order_id}/qa/replacement-received": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replacement Received
+         * @description The vendor's replacement is here: start a new inspection.
+         */
+        post: operations["replacement_received_hub_orders__order_id__qa_replacement_received_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hub/orders/{order_id}/qa/evidence": {
         parameters: {
             query?: never;
@@ -2939,7 +3083,8 @@ export interface paths {
         put?: never;
         /** Upload Evidence */
         post: operations["upload_evidence_hub_orders__order_id__qa_evidence_post"];
-        delete?: never;
+        /** Remove Evidence */
+        delete: operations["remove_evidence_hub_orders__order_id__qa_evidence_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3392,6 +3537,11 @@ export interface components {
         AssignRiderRequest: {
             /** Rider Id */
             rider_id?: string | null;
+            /**
+             * Reassign
+             * @default false
+             */
+            reassign: boolean;
         };
         /** AssignRiderResponse */
         AssignRiderResponse: {
@@ -3437,6 +3587,8 @@ export interface components {
             id: string;
             /** Admin Id */
             admin_id: string;
+            /** Actor Name */
+            actor_name?: string | null;
             /** Action */
             action: string;
             /** Resource */
@@ -3596,6 +3748,8 @@ export interface components {
             description?: string | null;
             /** Icon */
             icon?: string | null;
+            /** Image Url */
+            image_url?: string | null;
             /** Parent Id */
             parent_id?: string | null;
             /**
@@ -3618,6 +3772,8 @@ export interface components {
             description: string | null;
             /** Icon */
             icon: string | null;
+            /** Image Url */
+            image_url?: string | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Sort Order */
@@ -3637,6 +3793,8 @@ export interface components {
             description?: string | null;
             /** Icon */
             icon?: string | null;
+            /** Image Url */
+            image_url?: string | null;
             /** Sort Order */
             sort_order?: number | null;
             /** Active */
@@ -3673,6 +3831,17 @@ export interface components {
             vendor_id: string;
             /** Items */
             items: components["schemas"]["OrderItemRequest"][];
+            delivery_address: components["schemas"]["DeliveryAddress"];
+            /** Customer Note */
+            customer_note?: string | null;
+        };
+        /**
+         * CreateOrdersRequest
+         * @description One cart that spans several stores: an order per store, delivered to the same address.
+         */
+        CreateOrdersRequest: {
+            /** Stores */
+            stores: components["schemas"]["StoreOrderRequest"][];
             delivery_address: components["schemas"]["DeliveryAddress"];
         };
         /** CreatePayoutRequest */
@@ -4003,6 +4172,20 @@ export interface components {
             /** Location Updated At */
             location_updated_at: string | null;
         };
+        /** InitiateGroupPaymentRequest */
+        InitiateGroupPaymentRequest: {
+            /** Order Ids */
+            order_ids: string[];
+        };
+        /** InitiateGroupPaymentResponse */
+        InitiateGroupPaymentResponse: {
+            /** Payment Url */
+            payment_url: string;
+            /** Reference */
+            reference: string;
+            /** Order Ids */
+            order_ids: string[];
+        };
         /** InitiatePaymentResponse */
         InitiatePaymentResponse: {
             /** Payment Url */
@@ -4224,6 +4407,8 @@ export interface components {
             delivery_address: {
                 [key: string]: unknown;
             };
+            /** Customer Note */
+            customer_note?: string | null;
             /** Delivery Code */
             delivery_code?: string | null;
             /**
@@ -4235,11 +4420,15 @@ export interface components {
             created_at: string;
             /** Updated At */
             updated_at: string;
+            /** Arrived At */
+            arrived_at?: string | null;
             /**
              * Events
              * @default []
              */
             events: components["schemas"]["OrderEventResponse"][];
+            /** Refunded Amount Kobo */
+            refunded_amount_kobo?: number | null;
         };
         /** OrderEventResponse */
         OrderEventResponse: {
@@ -4371,6 +4560,8 @@ export interface components {
             delivery_address: {
                 [key: string]: unknown;
             };
+            /** Customer Note */
+            customer_note?: string | null;
             /** Delivery Code */
             delivery_code?: string | null;
             /**
@@ -4382,6 +4573,8 @@ export interface components {
             created_at: string;
             /** Updated At */
             updated_at: string;
+            /** Arrived At */
+            arrived_at?: string | null;
         };
         /**
          * OrderReviewsResponse
@@ -4447,6 +4640,11 @@ export interface components {
             order_count: number;
             /** Volume Kobo */
             volume_kobo: number;
+            /**
+             * Released Revenue Kobo
+             * @default 0
+             */
+            released_revenue_kobo: number;
         };
         /** OrderVolumeResponse */
         OrderVolumeResponse: {
@@ -4454,6 +4652,39 @@ export interface components {
             period_type: string;
             /** Data */
             data: components["schemas"]["OrderVolumePoint"][];
+            /**
+             * Released Revenue Kobo
+             * @default 0
+             */
+            released_revenue_kobo: number;
+        };
+        /** OtpRequest */
+        OtpRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "verify_email" | "login" | "reset_password";
+        };
+        /** OtpVerifyRequest */
+        OtpVerifyRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "verify_email" | "login" | "reset_password";
+            /** Code */
+            code: string;
         };
         /** OverviewResponse */
         OverviewResponse: {
@@ -4463,6 +4694,11 @@ export interface components {
             riders_online: number;
             /** Revenue Today Kobo */
             revenue_today_kobo: number;
+            /**
+             * Released Revenue Today Kobo
+             * @default 0
+             */
+            released_revenue_today_kobo: number;
             /** Gmv Today Kobo */
             gmv_today_kobo: number;
             /**
@@ -4490,6 +4726,20 @@ export interface components {
         PaginatedAdminReviewsResponse: {
             /** Items */
             items: components["schemas"]["AdminReviewResponse"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /**
+         * PaginatedAdminVendorsResponse
+         * @description Admin list only. The public list keeps VendorResponse, which carries no owner details.
+         */
+        PaginatedAdminVendorsResponse: {
+            /** Items */
+            items: components["schemas"]["AdminVendorResponse"][];
             /** Total */
             total: number;
             /** Page */
@@ -4542,6 +4792,8 @@ export interface components {
             page: number;
             /** Page Size */
             page_size: number;
+            /** Total Value Kobo */
+            total_value_kobo?: number | null;
         };
         /** PaginatedPayoutRequestsResponse */
         PaginatedPayoutRequestsResponse: {
@@ -4657,6 +4909,8 @@ export interface components {
             event: string;
             /** Actor Id */
             actor_id: string | null;
+            /** Actor Name */
+            actor_name?: string | null;
             /** Actor Role */
             actor_role: string;
             /** Amount Kobo */
@@ -4992,6 +5246,11 @@ export interface components {
             /** Evidence Urls */
             evidence_urls?: string[];
         };
+        /** QAPassRequest */
+        QAPassRequest: {
+            /** Notes */
+            notes?: string | null;
+        };
         /** RaiseDisputeRequest */
         RaiseDisputeRequest: {
             /** Order Id */
@@ -5084,6 +5343,18 @@ export interface components {
             /** Details */
             details?: string | null;
         };
+        /** ResetPasswordRequest */
+        ResetPasswordRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Grant */
+            grant: string;
+            /** Password */
+            password: string;
+        };
         /** ResolveDisputeRequest */
         ResolveDisputeRequest: {
             /**
@@ -5104,6 +5375,11 @@ export interface components {
             date: string;
             /** Released Kobo */
             released_kobo: number;
+            /**
+             * Released Revenue Kobo
+             * @default 0
+             */
+            released_revenue_kobo: number;
             /** Pending Kobo */
             pending_kobo: number;
             /** Released Count */
@@ -5292,6 +5568,15 @@ export interface components {
             business_id?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /** StoreOrderRequest */
+        StoreOrderRequest: {
+            /** Vendor Id */
+            vendor_id: string;
+            /** Items */
+            items: components["schemas"]["OrderItemRequest"][];
+            /** Customer Note */
+            customer_note?: string | null;
         };
         /**
          * SubmitReviewsRequest
@@ -5725,6 +6010,11 @@ export interface components {
             /** Order Id */
             order_id: string;
             /**
+             * Order Ids
+             * @default []
+             */
+            order_ids: string[];
+            /**
              * Status
              * @description The order's status after verification
              */
@@ -5912,6 +6202,113 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VerifyOtpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_otp_auth_otp_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_otp_code_auth_otp_verify_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-client-platform"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OtpVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_after_code_auth_password_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
             };
         };
         responses: {
@@ -6943,7 +7340,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginatedVendorsResponse"];
+                    "application/json": components["schemas"]["PaginatedAdminVendorsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7976,6 +8373,7 @@ export interface operations {
         parameters: {
             query?: {
                 period?: string;
+                range?: string | null;
             };
             header?: {
                 authorization?: string | null;
@@ -9418,6 +9816,10 @@ export interface operations {
                 near_lat?: number | null;
                 near_lng?: number | null;
                 business_slug?: string | null;
+                /** @description Only products with a platform discount (Today's deals). */
+                deal?: boolean;
+                /** @description Comma-separated product ids (for the wishlist) */
+                ids?: string | null;
             };
             header?: never;
             path?: never;
@@ -9595,6 +9997,8 @@ export interface operations {
                 near_lng?: number | null;
                 /** @description Show each business once instead of every branch */
                 group?: boolean;
+                /** @description Comma-separated vendor ids (for followed stores) */
+                ids?: string | null;
                 page?: number;
                 page_size?: number;
             };
@@ -10616,6 +11020,43 @@ export interface operations {
             };
         };
     };
+    create_orders_orders_batch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOrdersRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delivery_quote_orders_delivery_quote_get: {
         parameters: {
             query: {
@@ -11000,6 +11441,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InitiatePaymentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    initiate_group_payment_payment_initiate_group_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-client-platform"?: string | null;
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InitiateGroupPaymentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitiateGroupPaymentResponse"];
                 };
             };
             /** @description Validation Error */
@@ -12123,6 +12602,8 @@ export interface operations {
                 status?: string | null;
                 page?: number;
                 page_size?: number;
+                /** @description By order creation time */
+                sort?: string;
             };
             header?: {
                 authorization?: string | null;
@@ -12237,7 +12718,11 @@ export interface operations {
                 avdan_token?: string | null;
             };
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["QAPassRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -12298,6 +12783,76 @@ export interface operations {
             };
         };
     };
+    send_back_to_vendor_hub_orders__order_id__qa_send_back_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replacement_received_hub_orders__order_id__qa_replacement_received_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     upload_evidence_hub_orders__order_id__qa_evidence_post: {
         parameters: {
             query?: never;
@@ -12325,6 +12880,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EvidenceUploadResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_evidence_hub_orders__order_id__qa_evidence_delete: {
+        parameters: {
+            query: {
+                filename: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: {
+                avdan_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

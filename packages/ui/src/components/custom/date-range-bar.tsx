@@ -14,6 +14,7 @@ export function DateRangeBar({
   onPreset,
   onCustomFrom,
   onCustomTo,
+  variant = 'solid',
 }: {
   preset: RangePreset
   customFrom: string
@@ -21,16 +22,32 @@ export function DateRangeBar({
   onPreset: (p: RangePreset) => void
   onCustomFrom: (v: string) => void
   onCustomTo: (v: string) => void
+  /** `soft` is the redesigned look: 44px targets, selected period tinted rather than filled. */
+  variant?: 'solid' | 'soft'
 }) {
+  const soft = variant === 'soft'
   return (
     <div className="flex flex-wrap items-center gap-2">
       {PRESETS.map((p) => (
-        <Button key={p.value} size="sm" variant={preset === p.value ? 'default' : 'outline'} onClick={() => onPreset(p.value)}>
+        <Button
+          key={p.value}
+          size="sm"
+          variant={!soft && preset === p.value ? 'default' : 'outline'}
+          aria-pressed={preset === p.value}
+          className={
+            soft
+              ? preset === p.value
+                ? 'min-h-11 rounded-[10px] border-info bg-info-muted font-bold text-info hover:bg-info-muted hover:text-info'
+                : 'min-h-11 rounded-[10px] bg-card font-bold text-muted-foreground'
+              : undefined
+          }
+          onClick={() => onPreset(p.value)}
+        >
           {p.label}
         </Button>
       ))}
       {preset === 'custom' && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Input
             type="date"
             aria-label="From date"

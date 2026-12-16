@@ -18,7 +18,7 @@ export function useQaFail() {
       void queryClient.invalidateQueries({ queryKey: ['hub-inbound'] })
       void queryClient.invalidateQueries({ queryKey: ['hub-stats'] })
       void queryClient.invalidateQueries({ queryKey: ['hub-order', orderId] })
-      toast.success('QA failure recorded — order returned to vendor')
+      toast.success('QA failure recorded, keep the parcel aside')
     },
     onError: (err: Error) => {
       toast.error(err.message ?? 'Failed to submit QA failure')

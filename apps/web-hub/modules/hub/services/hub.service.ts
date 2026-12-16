@@ -16,15 +16,22 @@ export const hubService = {
   // a `{ message }` envelope — typed as HubOrder so callers can actually use the fresh order.
   receiveOrder: (orderId: string) => apiClient.post<HubOrder>(`/hub/orders/${orderId}/receive`),
 
-  // NOTE: the backend's `qa_pass` endpoint takes no request body at all (see qa/router.py) — the
-  // `notes` a hub agent types before pressing PASS are only persisted on a FAIL. Kept as a no-op
-  // param here rather than silently dropping the caller's argument, but this is a real backend
-  // gap: PASS notes are never saved.
-  qaPass: (orderId: string, _notes: string) =>
-    apiClient.post<HubOrder>(`/hub/orders/${orderId}/qa/pass`),
+  qaPass: (orderId: string, notes: string) =>
+    apiClient.post<HubOrder>(`/hub/orders/${orderId}/qa/pass`, { notes: notes.trim() || null }),
 
   qaFail: (orderId: string, notes: string, evidence_urls: string[]) =>
     apiClient.post<HubOrder>(`/hub/orders/${orderId}/qa/fail`, { notes, evidence_urls }),
+
+  sendBackToVendor: (orderId: string) =>
+    apiClient.post<HubOrder>(`/hub/orders/${orderId}/qa/send-back`),
+
+  replacementReceived: (orderId: string) =>
+    apiClient.post<HubOrder>(`/hub/orders/${orderId}/qa/replacement-received`),
+
+  removeEvidence: (orderId: string, url: string) =>
+    apiClient.delete<void>(
+      `/hub/orders/${orderId}/qa/evidence?filename=${encodeURIComponent(url.split('/').pop() ?? '')}`,
+    ),
 
   uploadEvidence: (orderId: string, file: File) => {
     const formData = new FormData()

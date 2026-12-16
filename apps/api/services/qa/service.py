@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from core.exceptions import AppError, ForbiddenException, NotFoundException
+from core.exceptions import AppError, ForbiddenException, NotFoundException, ValidationException
 from services.orders.models import Order, OrderEvent
 from services.orders.service import OrderService
 from services.orders.state_machine import OrderStatus
@@ -159,7 +160,7 @@ class QAService:
         permits IN_TRANSIT_TO_HUB → AT_HUB directly, so `order_svc.transition` below raises
         INVALID_TRANSITION on its own if the rider hasn't confirmed arrival yet."""
         hub = await self.get_hub_for_agent(agent_user_id)
-        order = await self._get_order(order_id)
+        order = await self._get_order(order_id, lock=True)
 
         # Dispatch pre-assigns hub_id when the rider is assigned (see DispatchService.pick_hub).
         # Reject the receive if this order was routed to a different hub — without this check any
@@ -176,36 +177,38 @@ class QAService:
 
         await order_svc.transition(order_id, OrderStatus.QA_IN_PROGRESS, agent_user_id, "agent")
 
-        # Create pending QA inspection record
-        self.db.add(QAInspection(
-            order_id=uuid.UUID(order_id),
-            agent_id=uuid.UUID(agent_user_id),
-            hub_id=hub.id,
-            result="pending",
-        ))
-        await self.db.flush()
+        await self._open_inspection(order_id, agent_user_id, hub.id)
         return await self._reload(order_id)
 
-    async def qa_pass(self, agent_user_id: str, order_id: str) -> Order:
+    async def qa_pass(self, agent_user_id: str, order_id: str, notes: str | None = None) -> Order:
         """QA_IN_PROGRESS → QA_PASSED. Stops here — the rider must independently confirm
         they've picked the parcel back up (QA_PASSED → OUT_FOR_DELIVERY, actor "rider", already
         permitted by the state machine) before it's actually out for delivery. Previously this
         auto-chained straight to OUT_FOR_DELIVERY, which meant the system recorded a delivery
         leg starting before any rider had actually taken the parcel back from the hub."""
         hub = await self.get_hub_for_agent(agent_user_id)
-        await self._assert_agent_hub_owns_order(hub, order_id)
+        await self._assert_agent_hub_owns_order(hub, order_id, lock=True)
 
         order_svc = OrderService(self.db)
         await order_svc.transition(order_id, OrderStatus.QA_PASSED, agent_user_id, "agent")
 
-        await self._update_inspection(order_id, agent_user_id, hub.id, "pass")
+        inspection = await self._open_inspection(order_id, agent_user_id, hub.id)
+        inspection.result = "pass"
+        inspection.notes = (notes or "").strip() or None
+        inspection.evidence_urls = []  # photos are for failures; a pass keeps none
+        await self.db.flush()
         return await self._reload(order_id)
 
     async def qa_fail(
         self, agent_user_id: str, order_id: str, data: QAFailRequest
     ) -> Order:
         hub = await self.get_hub_for_agent(agent_user_id)
-        await self._assert_agent_hub_owns_order(hub, order_id)
+        await self._assert_agent_hub_owns_order(hub, order_id, lock=True)
+
+        # Only this order's own photos may be recorded as its evidence.
+        own = (f"/uploads/qa-evidence/{order_id}/", f"qa-evidence/{order_id}/")
+        if any(not u.startswith(own) or ".." in u for u in data.evidence_urls):
+            raise ValidationException("Evidence must be photos uploaded for this order")
 
         order_svc = OrderService(self.db)
         await order_svc.transition(
@@ -215,11 +218,39 @@ class QAService:
             "agent",
             metadata={"notes": data.notes},
         )
-        await self._update_inspection(
-            order_id, agent_user_id, hub.id, "fail",
-            notes=data.notes,
-            evidence_urls=data.evidence_urls,
+        inspection = await self._open_inspection(order_id, agent_user_id, hub.id)
+        inspection.result = "fail"
+        inspection.notes = data.notes
+        if data.evidence_urls:
+            inspection.evidence_urls = data.evidence_urls
+        await self.db.flush()
+        return await self._reload(order_id)
+
+    async def send_back_to_vendor(self, agent_user_id: str, order_id: str) -> Order:
+        """QA_FAILED → VENDOR_REMEDIATION: the failed parcel has left for the vendor."""
+        return await self._remediation_step(
+            agent_user_id, order_id, OrderStatus.QA_FAILED, OrderStatus.VENDOR_REMEDIATION
         )
+
+    async def replacement_received(self, agent_user_id: str, order_id: str) -> Order:
+        """VENDOR_REMEDIATION → QA_IN_PROGRESS: a new inspection round starts. The earlier rounds
+        and their evidence are kept."""
+        order = await self._remediation_step(
+            agent_user_id, order_id, OrderStatus.VENDOR_REMEDIATION, OrderStatus.QA_IN_PROGRESS
+        )
+        hub = await self.get_hub_for_agent(agent_user_id)
+        await self._open_inspection(order_id, agent_user_id, hub.id)
+        return order
+
+    async def _remediation_step(
+        self, agent_user_id: str, order_id: str, expected: str, to_state: str
+    ) -> Order:
+        hub = await self.get_hub_for_agent(agent_user_id)
+        order = await self._assert_agent_hub_owns_order(hub, order_id, lock=True)
+        # The state machine also allows other routes into these states (AT_HUB → QA_IN_PROGRESS).
+        if order.status != expected:
+            raise AppError(409, "INVALID_STATE", "This order has moved on. Refresh and try again.")
+        await OrderService(self.db).transition(order_id, to_state, agent_user_id, "agent")
         return await self._reload(order_id)
 
     async def assert_can_add_evidence(self, agent_user_id: str, order_id: str) -> None:
@@ -232,19 +263,34 @@ class QAService:
         self, agent_user_id: str, order_id: str, url: str
     ) -> None:
         hub = await self.get_hub_for_agent(agent_user_id)
-        result = await self.db.execute(
-            select(QAInspection).where(
-                QAInspection.order_id == uuid.UUID(order_id),
-                QAInspection.hub_id == hub.id,
-            )
-            # Several photos upload at once; without the lock each would overwrite the others' URL.
-            .with_for_update()
-        )
-        inspection = result.scalar_one_or_none()
+        # Several photos upload at once; without the lock each would overwrite the others' URL.
+        inspection = await self._pending_inspection(order_id, hub.id, lock=True)
         if inspection:
-            current = list(inspection.evidence_urls or [])
-            current.append(url)
-            inspection.evidence_urls = current
+            inspection.evidence_urls = [*(inspection.evidence_urls or []), url]
+
+    async def remove_evidence(self, agent_user_id: str, order_id: str, filename: str) -> None:
+        """Take a photo off the inspection in progress. The stored object is left alone, and
+        finished rounds are never edited."""
+        await self.assert_can_add_evidence(agent_user_id, order_id)
+        hub = await self.get_hub_for_agent(agent_user_id)
+        inspection = await self._pending_inspection(order_id, hub.id, lock=True)
+        if inspection:
+            inspection.evidence_urls = [
+                u for u in (inspection.evidence_urls or []) if u.rsplit("/", 1)[-1] != filename
+            ]
+
+    async def arrival_times(self, order_ids: list[uuid.UUID]) -> dict[uuid.UUID, datetime]:
+        if not order_ids:
+            return {}
+        rows = await self.db.execute(
+            select(OrderEvent.order_id, func.max(OrderEvent.created_at))
+            .where(
+                OrderEvent.order_id.in_(order_ids),
+                OrderEvent.to_state == OrderStatus.ARRIVED_AT_HUB,
+            )
+            .group_by(OrderEvent.order_id)
+        )
+        return dict(rows.all())
 
     # ── Analytics ─────────────────────────────────────────────────────────────
 
@@ -252,13 +298,15 @@ class QAService:
         self, agent_user_id: str, period_days: int = 7
     ) -> dict:
         hub = await self.get_hub_for_agent(agent_user_id)
+        # Whole calendar days in Lagos, today included: 1 means "today", not "the last 24 hours".
+        midnight = datetime.now(ZoneInfo("Africa/Lagos")).replace(hour=0, minute=0, second=0, microsecond=0)
         in_period = (
             QAInspection.hub_id == hub.id,
-            QAInspection.created_at >= datetime.now(UTC) - timedelta(days=period_days),
+            QAInspection.created_at >= midnight - timedelta(days=period_days - 1),
         )
 
         total_result = await self.db.execute(
-            select(func.count()).select_from(QAInspection).where(*in_period)
+            select(func.count(func.distinct(QAInspection.order_id))).where(*in_period)
         )
         total = total_result.scalar_one()
 
@@ -278,7 +326,9 @@ class QAService:
         )
         fail_count = fail_result.scalar_one()
 
-        pass_rate = round((pass_count / total * 100), 2) if total > 0 else 0.0
+        # Of the inspections that reached a decision; one still open is neither a pass nor a fail.
+        decided = pass_count + fail_count
+        pass_rate = round((pass_count / decided * 100), 2) if decided else 0.0
 
         # Average dwell time: time between AT_HUB and OUT_FOR_DELIVERY events.
         # Postgres rejects an aggregate (avg) built directly over another aggregate expression
@@ -303,6 +353,8 @@ class QAService:
                 OrderEvent.to_state.in_([OrderStatus.AT_HUB, OrderStatus.OUT_FOR_DELIVERY]),
             )
             .group_by(OrderEvent.order_id)
+            # An order still at the hub has no dwell time yet; counted as 0 it dragged the average down.
+            .having(func.count(func.distinct(OrderEvent.to_state)) == 2)
             .subquery()
         )
         dwell_result = await self.db.execute(select(func.avg(per_order_dwell.c.dwell_seconds)))
@@ -322,10 +374,11 @@ class QAService:
 
     # ── Private helpers ───────────────────────────────────────────────────────
 
-    async def _get_order(self, order_id: str) -> Order:
-        result = await self.db.execute(
-            select(Order).where(Order.id == uuid.UUID(order_id))
-        )
+    async def _get_order(self, order_id: str, lock: bool = False) -> Order:
+        query = select(Order).where(Order.id == uuid.UUID(order_id))
+        if lock:  # two taps on a decision button must not both act on the old status
+            query = query.with_for_update()
+        result = await self.db.execute(query)
         order = result.scalar_one_or_none()
         if not order:
             raise NotFoundException("Order not found")
@@ -339,45 +392,45 @@ class QAService:
         )
         return result.scalar_one()
 
-    async def _assert_agent_hub_owns_order(self, hub: AgentHub, order_id: str) -> Order:
-        order = await self._get_order(order_id)
+    async def _assert_agent_hub_owns_order(
+        self, hub: AgentHub, order_id: str, lock: bool = False
+    ) -> Order:
+        order = await self._get_order(order_id, lock=lock)
         # Receiving stamps hub_id, so anything being inspected has one; no hub means not yours.
         if order.hub_id != hub.id:
             raise ForbiddenException("This order is not at your hub")
         return order
 
-    async def _update_inspection(
-        self,
-        order_id: str,
-        agent_id: str,
-        hub_id: uuid.UUID,
-        result: str,
-        notes: str | None = None,
-        evidence_urls: list[str] | None = None,
-    ) -> None:
-        inspection_result = await self.db.execute(
-            select(QAInspection).where(
+    async def _pending_inspection(
+        self, order_id: str, hub_id: uuid.UUID, lock: bool = False
+    ) -> QAInspection | None:
+        """The round in progress. An order has one inspection row per round."""
+        query = (
+            select(QAInspection)
+            .where(
                 QAInspection.order_id == uuid.UUID(order_id),
                 QAInspection.hub_id == hub_id,
+                QAInspection.result == "pending",
             )
+            .order_by(QAInspection.created_at.desc(), QAInspection.id)
+            .limit(1)
         )
-        inspection = inspection_result.scalar_one_or_none()
-        if inspection:
-            inspection.result = result
-            if notes:
-                inspection.notes = notes
-            if evidence_urls:
-                inspection.evidence_urls = evidence_urls
-        else:
-            self.db.add(QAInspection(
-                order_id=uuid.UUID(order_id),
-                agent_id=uuid.UUID(agent_id),
-                hub_id=hub_id,
-                result=result,
-                notes=notes,
-                evidence_urls=evidence_urls or [],
-            ))
-        await self.db.flush()
+        if lock:
+            query = query.with_for_update()
+        return (await self.db.execute(query)).scalar_one_or_none()
+
+    async def _open_inspection(
+        self, order_id: str, agent_id: str, hub_id: uuid.UUID
+    ) -> QAInspection:
+        inspection = await self._pending_inspection(order_id, hub_id)
+        if not inspection:
+            inspection = QAInspection(
+                order_id=uuid.UUID(order_id), agent_id=uuid.UUID(agent_id), hub_id=hub_id,
+                result="pending", evidence_urls=[],
+            )
+            self.db.add(inspection)
+            await self.db.flush()
+        return inspection
 
     async def list_incoming(self, agent_user_id: str, redis: object) -> list[dict]:
         """Riders heading to this hub, soonest first. Position and ETA come from the rider's live

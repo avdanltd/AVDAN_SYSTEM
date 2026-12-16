@@ -9,6 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from core.database import in_thread_after_commit
 from core.exceptions import NotFoundException, ValidationException
 from services.vendor.models import Business, Product, Vendor
 from services.vendor.schemas import (
@@ -429,7 +430,8 @@ class VendorService:
         if data.logo_url is not None:
             vendor.logo_url = data.logo_url or None  # an empty string removes the logo
             if vendor.logo_url:
-                queue_shrink([vendor.logo_url])
+                logo = vendor.logo_url
+                in_thread_after_commit(self.db, lambda: queue_shrink([logo]))
 
         # Structured fields (street, town/city, state, LGA, landmark) win; the single free-text
         # `address` is still accepted from older app versions.
@@ -480,13 +482,7 @@ class VendorService:
         self.db.add(product)
         await self.db.flush()
         # Enqueue embedding generation
-        try:
-            from workers.tasks.embeddings import generate_product_embedding
-            generate_product_embedding.delay(str(product.id))
-        except Exception:
-            pass
-        if data.image_urls:
-            queue_shrink(data.image_urls)
+        self._queue_product_jobs(str(product.id), data.image_urls)
         # Re-select with `category` loaded — a newly added instance has no relationship
         # populated, and the serializer touching it would trigger an async lazy load.
         return await self._load_product_with_category(product.id)
@@ -568,14 +564,19 @@ class VendorService:
         if data.size_prices is not None:
             _set_option_prices(product, data.size_prices)
 
+        self._queue_product_jobs(str(product.id), data.image_urls)
+        return product
+
+    def _queue_product_jobs(self, product_id: str, image_urls: list[str] | None) -> None:
+        """Embedding and photo shrinking, queued once the product is committed."""
         try:
             from workers.tasks.embeddings import generate_product_embedding
-            generate_product_embedding.delay(str(product.id))
+            in_thread_after_commit(self.db, lambda: generate_product_embedding.delay(product_id))
+            if image_urls:
+                urls = list(image_urls)
+                in_thread_after_commit(self.db, lambda: queue_shrink(urls))
         except Exception:
-            pass
-        if data.image_urls:
-            queue_shrink(data.image_urls)
-        return product
+            pass  # these jobs must never fail a product save
 
     async def delete_product(self, user_id: str, product_id: str) -> None:
         product = await self._get_product_for_user(user_id, product_id)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # ── Shared sub-objects ────────────────────────────────────────────────────────
 
@@ -40,6 +40,7 @@ class OrderItemResponse(BaseModel):
     quantity: int
     subtotal_kobo: int
     size: str | None = None
+    color: str | None = None
     color: str | None = None
 
     model_config = {"from_attributes": True}
@@ -120,12 +121,16 @@ class OrderResponse(BaseModel):
     items: list[OrderItemResponse] = []
     created_at: str
     updated_at: str
+    # When the rider last reported reaching the hub. Only the hub endpoints fill it in.
+    arrived_at: str | None = None
 
     model_config = {"from_attributes": True}
 
 
 class OrderDetailResponse(OrderResponse):
     events: list[OrderEventResponse] = []
+    # Money actually sent back for this order. Only filled in for the customer who placed it.
+    refunded_amount_kobo: int | None = None
 
 
 class PendingDeliveryCode(BaseModel):
@@ -152,6 +157,8 @@ class RejectOrderRequest(BaseModel):
 # ── Admin ─────────────────────────────────────────────────────────────────────
 
 class AdminOverrideStatusRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     status: str = Field(min_length=1)
     reason: str = Field(min_length=1)
 

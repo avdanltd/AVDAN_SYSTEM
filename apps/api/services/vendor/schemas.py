@@ -333,6 +333,15 @@ class AdminVendorResponse(VendorResponse):
         return str(v)
 
 
+class PaginatedAdminVendorsResponse(BaseModel):
+    """Admin list only. The public list keeps VendorResponse, which carries no owner details."""
+
+    items: list[AdminVendorResponse]
+    total: int
+    page: int
+    page_size: int
+
+
 class VendorMessageResponse(BaseModel):
     id: str
     sender_role: str  # "admin" | "vendor"

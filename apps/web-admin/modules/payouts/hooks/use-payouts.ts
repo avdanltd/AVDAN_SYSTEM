@@ -31,13 +31,18 @@ function useInvalidate() {
 export function useApprovePayout() {
   const invalidate = useInvalidate()
   return useMutation({
+    gcTime: 0, // the variables hold the PIN: do not keep them in the mutation cache
     mutationFn: (v: { id: string; approvedKobo: number; note: string | null; pin: string }) =>
       payoutsService.approve(v.id, v.approvedKobo, v.note, v.pin),
     onSuccess: () => {
       invalidate()
       toast.success('Approved — the transfer has been sent to the bank.')
     },
-    onError: (error: Error) => toast.error(error.message ?? 'Could not approve this request'),
+    onError: (error: Error) => {
+      // A failed call does not prove nothing happened: reload so the true status is shown.
+      invalidate()
+      toast.error(error.message ?? 'Could not approve this request')
+    },
   })
 }
 
@@ -60,6 +65,7 @@ export function usePayoutPinStatus() {
 export function useSetPayoutPin() {
   const queryClient = useQueryClient()
   return useMutation({
+    gcTime: 0, // PIN and password
     mutationFn: (v: { pin: string; currentPassword: string }) =>
       payoutsService.setPin(v.pin, v.currentPassword),
     onSuccess: () => {

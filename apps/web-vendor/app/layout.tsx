@@ -9,8 +9,8 @@ import '@/styles/globals.css'
 // DM Sans 400/700 plus a naira-only face (U+20A6) so the ₦ sign always renders.
 const dmSans = localFont({
   src: [
-    { path: './fonts/dm-400.woff', weight: '400', style: 'normal' },
-    { path: './fonts/dm-700.woff', weight: '700', style: 'normal' },
+    { path: '../../../packages/ui/src/fonts/dm-400.woff', weight: '400', style: 'normal' },
+    { path: '../../../packages/ui/src/fonts/dm-700.woff', weight: '700', style: 'normal' },
   ],
   variable: '--font-dm',
   display: 'swap',
@@ -18,8 +18,8 @@ const dmSans = localFont({
 
 const naira = localFont({
   src: [
-    { path: './fonts/naira-400.woff', weight: '400', style: 'normal' },
-    { path: './fonts/naira-700.woff', weight: '700', style: 'normal' },
+    { path: '../../../packages/ui/src/fonts/naira-400.woff', weight: '400', style: 'normal' },
+    { path: '../../../packages/ui/src/fonts/naira-700.woff', weight: '700', style: 'normal' },
   ],
   variable: '--font-naira',
   display: 'swap',

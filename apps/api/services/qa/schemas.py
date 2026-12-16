@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
 
 from core.address import StructuredAddressFields
+
+HubName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=255)]
 
 
 class QAInspectionResponse(BaseModel):
@@ -16,6 +20,10 @@ class QAInspectionResponse(BaseModel):
     created_at: str
 
     model_config = {"from_attributes": True}
+
+
+class QAPassRequest(BaseModel):
+    notes: str | None = Field(default=None, max_length=2000)
 
 
 class QAFailRequest(BaseModel):
@@ -57,8 +65,8 @@ class HubResponse(BaseModel):
 
 
 class CreateHubRequest(BaseModel):
-    name: str
-    capacity: int = 100
+    name: HubName
+    capacity: int = Field(default=100, ge=1, le=1_000_000)
     lat: float | None = None
     lng: float | None = None
 
@@ -77,8 +85,8 @@ class AssignHubRequest(BaseModel):
 
 
 class UpdateHubRequest(BaseModel):
-    name: str
-    capacity: int = 100
+    name: HubName
+    capacity: int = Field(default=100, ge=1, le=1_000_000)
 
 
 class IncomingDeliveryResponse(BaseModel):

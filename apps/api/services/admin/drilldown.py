@@ -8,12 +8,14 @@ from __future__ import annotations
 import math
 import uuid
 from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions import NotFoundException
+from services.admin.finance import Line
 from services.analytics.service import _TERMINAL_STATES, AnalyticsService
 from services.auth.models import User
 from services.dispatch.models import Rider
@@ -77,7 +79,7 @@ class RevenueRow(BaseModel):
     order_id: str
     vendor_name: str | None
     state: str  # "released" | "pending"
-    at: str  # when the escrow was released (released) or last changed (pending)
+    at: str  # when the payment was released, or when the held payment last changed
     order_total_kobo: int
     markup_kobo: int
     commission_kobo: int
@@ -88,6 +90,7 @@ class RevenueRow(BaseModel):
 class RevenueBreakdown(BaseModel):
     date: str
     released_kobo: int
+    released_revenue_kobo: int = 0  # equals released_kobo and the dashboard's figure
     pending_kobo: int
     released_count: int
     pending_count: int
@@ -253,56 +256,74 @@ class DrilldownService:
     # ── Revenue ───────────────────────────────────────────────────────────────
 
     async def revenue(self, day: date | None) -> RevenueBreakdown:
-        """Platform revenue per order: released on `day` (Lagos date, default today), plus every
-        order whose money is still held and so has not become revenue yet."""
+        """Platform revenue per order: released on `day` (Lagos date, default today, dated by the
+        release event), plus every order whose money is still held and so is not revenue yet."""
+        from services.admin.finance import FinanceService
+
         config = await AnalyticsService(self.db).get_config()
         rate = config["commission_rate_percent"] / 100
         day = day or self._today_lagos()
-        start, end = _lagos_day_bounds(day)
-        released_at = func.timezone(_LAGOS, EscrowTransaction.updated_at)
+        start, end = (d.replace(tzinfo=ZoneInfo(_LAGOS)) for d in _lagos_day_bounds(day))
 
-        base = (
-            select(Order, Vendor.name, EscrowTransaction.status, EscrowTransaction.updated_at)
+        lines = await FinanceService(self.db).released_lines(start, end)
+        names: dict[uuid.UUID, str] = {}
+        if lines:
+            names = dict((await self.db.execute(
+                select(Vendor.id, Vendor.name).where(Vendor.id.in_({ln.order.vendor_id for ln in lines}))
+            )).all())
+        pending = (await self.db.execute(
+            select(Order, Vendor.name, EscrowTransaction.updated_at)
             .join(EscrowTransaction, EscrowTransaction.order_id == Order.id)
             .join(Vendor, Vendor.id == Order.vendor_id)
-        )
-        released = (await self.db.execute(
-            base.where(EscrowTransaction.status == EscrowStatus.RELEASED, released_at >= start, released_at < end)
-            .order_by(EscrowTransaction.updated_at.desc())
-        )).all()
-        pending = (await self.db.execute(
-            base.where(EscrowTransaction.status.in_([EscrowStatus.HELD, EscrowStatus.PAYOUT_PENDING]))
+            .where(
+                EscrowTransaction.status.in_([EscrowStatus.HELD, EscrowStatus.PAYOUT_PENDING]),
+                Order.id.notin_([ln.order.id for ln in lines]),
+            )
             .order_by(EscrowTransaction.updated_at.desc())
         )).all()
 
-        rows = [self._revenue_row(o, v, "released", at, rate) for o, v, _, at in released]
-        rows += [self._revenue_row(o, v, "pending", at, rate) for o, v, _, at in pending]
+        rows = [self._released_row(ln, names.get(ln.order.vendor_id)) for ln in lines]
+        rows += [self._pending_row(o, v, at, rate) for o, v, at in pending]
+        released_kobo = sum(ln.avdan for ln in lines)
         return RevenueBreakdown(
             date=day.isoformat(),
-            released_kobo=sum(r.revenue_kobo for r in rows if r.state == "released"),
+            released_revenue_kobo=released_kobo,
+            released_kobo=released_kobo,
             pending_kobo=sum(r.revenue_kobo for r in rows if r.state == "pending"),
-            released_count=len(released), pending_count=len(pending), rows=rows,
+            released_count=len(lines), pending_count=len(pending), rows=rows,
         )
 
     @staticmethod
-    def _revenue_row(o: Order, vendor_name: str | None, state: str, at: datetime, rate: float) -> RevenueRow:
-        # Same rule as the dashboard card: vendor-priced orders earn the markup, older orders earn
-        # the commission rate on the total, and the delivery fee is split with the rider.
+    def _released_row(line: Line, vendor_name: str | None) -> RevenueRow:
+        # The same figures the Financial Tracker reports, so a dispute split shows what was kept.
+        o = line.order
+        cut = o.delivery_fee_kobo - o.rider_fee_kobo if o.rider_fee_kobo is not None else 0
+        product = line.avdan - cut
+        markup, commission = (product, 0) if o.vendor_total_kobo is not None else (0, product)
+        return RevenueRow(
+            order_id=str(o.id), vendor_name=vendor_name, state="released",
+            at=line.released_at.isoformat(),  # type: ignore[union-attr]
+            order_total_kobo=o.total_kobo, markup_kobo=markup, commission_kobo=commission,
+            delivery_cut_kobo=cut, revenue_kobo=line.avdan,
+        )
+
+    @staticmethod
+    def _pending_row(o: Order, vendor_name: str | None, at: datetime, rate: float) -> RevenueRow:
+        # Vendor-priced orders will earn the markup, older orders the commission rate on the
+        # total, and the delivery fee is split with the rider.
         if o.vendor_total_kobo is not None:
             markup, commission = o.total_kobo - o.vendor_total_kobo, 0
         else:
             markup, commission = 0, int(o.total_kobo * rate)
         cut = o.delivery_fee_kobo - o.rider_fee_kobo if o.rider_fee_kobo is not None else 0
         return RevenueRow(
-            order_id=str(o.id), vendor_name=vendor_name, state=state, at=at.isoformat(),
+            order_id=str(o.id), vendor_name=vendor_name, state="pending", at=at.isoformat(),
             order_total_kobo=o.total_kobo, markup_kobo=markup, commission_kobo=commission,
             delivery_cut_kobo=cut, revenue_kobo=markup + commission + cut,
         )
 
     @staticmethod
     def _today_lagos() -> date:
-        from zoneinfo import ZoneInfo
-
         return datetime.now(ZoneInfo(_LAGOS)).date()
 
     # ── GMV ───────────────────────────────────────────────────────────────────

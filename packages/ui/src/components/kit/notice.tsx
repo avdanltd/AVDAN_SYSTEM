@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
 
-import { cn } from '@avdan/ui'
+import { cn } from '../../lib/utils'
 
 export type NoticeTone = 'blue' | 'gold' | 'red' | 'green'
 

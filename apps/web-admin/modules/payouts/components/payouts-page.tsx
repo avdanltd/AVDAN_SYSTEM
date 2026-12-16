@@ -1,28 +1,33 @@
 'use client'
 
 import { useState } from 'react'
-import { Banknote, Clock } from 'lucide-react'
+import { Clock, RefreshCw, Send, Wallet } from 'lucide-react'
 import { payoutStamp, type PayoutRequest } from '@avdan/types'
 
-import { Badge, Column, DataTable, StatsCard, Tabs, TabsList, TabsTrigger } from '@avdan/ui'
-import { formatDate, formatKobo } from '@/lib/format'
-import { Pagination } from '@/modules/shared/components/pagination'
+import {
+  Button,
+  FilterBar,
+  FilterSelect,
+  FilterTabs,
+  PageHeader,
+  RecordTable,
+  StatCard,
+  StatusPill,
+  formatDateTime,
+  formatNaira,
+  type RecordColumn,
+} from '@avdan/ui'
+import { PageWrapper } from '@/components/layout/page-wrapper'
 import { usePayouts } from '../hooks/use-payouts'
 import { PayoutDetailDialog } from './payout-detail-dialog'
-import { STATUS_LABEL, STATUS_VARIANT } from './status'
+import { STATUS_LABEL, STATUS_TONE, payoutRef } from './status'
 
-const TABS = [
-  { value: 'REQUESTED', label: 'Needs review' },
-  { value: 'PROCESSING', label: 'Sending' },
-  { value: 'PAID', label: 'Paid' },
-  { value: 'REJECTED', label: 'Rejected' },
-  { value: 'FAILED', label: 'Failed' },
-  { value: 'ALL', label: 'All' },
-] as const
+type Tab = 'REQUESTED' | 'PROCESSING' | 'PAID' | 'REJECTED' | 'FAILED' | 'ALL'
+type Owner = 'ALL' | 'vendor' | 'rider'
 
 export function PayoutsPage() {
-  const [tab, setTab] = useState<string>('REQUESTED')
-  const [ownerType, setOwnerType] = useState<string>('ALL')
+  const [tab, setTab] = useState<Tab>('REQUESTED')
+  const [ownerType, setOwnerType] = useState<Owner>('ALL')
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<string | null>(null)
 
@@ -30,32 +35,24 @@ export function PayoutsPage() {
   if (tab !== 'ALL') params.status = tab
   if (ownerType !== 'ALL') params.owner_type = ownerType
   const query = usePayouts(params)
+  const sending = usePayouts({ page: '1', page_size: '1', status: 'PROCESSING' })
   const items = query.data?.items ?? []
-  const pages = query.data ? Math.ceil(query.data.total / (query.data.page_size || 20)) : 1
 
-  const columns: Column<PayoutRequest>[] = [
+  const columns: RecordColumn<PayoutRequest>[] = [
     {
       key: 'owner',
       header: 'Requester',
       cell: (r) => (
         <div>
-          <p className="font-medium text-foreground">{r.owner_name ?? '—'}</p>
-          <p className="text-xs capitalize text-muted-foreground">{r.owner_type}</p>
+          <p className="font-bold">{r.owner_name ?? '—'}</p>
+          <p className="text-xs capitalize text-muted-foreground">
+            {r.owner_type} · {payoutRef(r.id)}
+          </p>
         </div>
       ),
     },
-    {
-      key: 'requested',
-      header: 'Requested',
-      cell: (r) => <span className="font-medium tabular-nums">{formatKobo(r.requested_kobo)}</span>,
-    },
-    {
-      key: 'approved',
-      header: 'Approved',
-      cell: (r) => (
-        <span className="tabular-nums">{r.approved_kobo != null ? formatKobo(r.approved_kobo) : '—'}</span>
-      ),
-    },
+    { key: 'requested', header: 'Requested', align: 'right', cell: (r) => <b>{formatNaira(r.requested_kobo)}</b> },
+    { key: 'approved', header: 'Approved', align: 'right', cell: (r) => formatNaira(r.approved_kobo) },
     {
       key: 'status',
       header: 'Status',
@@ -63,84 +60,103 @@ export function PayoutsPage() {
         const stamp = payoutStamp(r)
         return (
           <div className="space-y-1">
-            <Badge variant={STATUS_VARIANT[r.status] ?? 'outline'}>{STATUS_LABEL[r.status] ?? r.status}</Badge>
+            <StatusPill tone={STATUS_TONE[r.status]} dot>
+              {STATUS_LABEL[r.status] ?? r.status}
+            </StatusPill>
             {stamp && (
               <p className="text-xs text-muted-foreground">
-                {stamp.label} {formatDate(stamp.at)}
+                {stamp.label} {formatDateTime(stamp.at)}
               </p>
             )}
           </div>
         )
       },
     },
+    { key: 'created', header: 'Requested on', cell: (r) => formatDateTime(r.created_at) },
     {
-      key: 'created',
-      header: 'Requested on',
-      cell: (r) => <span className="text-sm text-muted-foreground">{formatDate(r.created_at)}</span>,
+      key: 'view',
+      header: 'Actions',
+      actions: true,
+      cell: (r) => (
+        <Button variant="outline" size="sm" className="min-h-11" onClick={() => setSelected(r.id)}>
+          View request
+        </Button>
+      ),
     },
   ]
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-foreground">Payouts</h1>
-        <p className="text-sm text-muted-foreground">
-          Vendors and riders request withdrawals from their wallets. Nothing is paid until you approve an
-          amount here — approval sends the transfer to their saved bank account.
-        </p>
+    <PageWrapper>
+      <PageHeader
+        title="Payouts"
+        description="Withdrawal requests from vendors and riders. Nothing is paid until you approve an amount."
+        actions={
+          <Button variant="outline" className="min-h-11 gap-2" disabled={query.isFetching} onClick={() => void query.refetch()}>
+            <RefreshCw className="h-4 w-4" aria-hidden />
+            {query.isFetching ? 'Refreshing…' : 'Refresh'}
+          </Button>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard label="Needs review" value={query.data?.pending_count ?? '—'} hint="Awaiting your approval" loading={query.isLoading} icon={<Clock className="h-5 w-5" aria-hidden />} />
+        <StatCard label="Requested amount" value={formatNaira(query.data?.pending_kobo)} hint="Current review queue" loading={query.isLoading} icon={<Wallet className="h-5 w-5" aria-hidden />} />
+        <StatCard label="Sending to bank" value={sending.data?.total ?? '—'} hint="Waiting for bank confirmation" loading={sending.isLoading} icon={<Send className="h-5 w-5" aria-hidden />} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <StatsCard
-          title="Awaiting your approval"
-          value={query.data ? query.data.pending_count : '—'}
-          icon={<Clock className="h-5 w-5" />}
-          loading={query.isLoading}
-          tone="accent"
+      <FilterBar>
+        <FilterTabs<Tab>
+          label="Payout status"
+          value={tab}
+          onChange={(v) => {
+            setTab(v)
+            setPage(1)
+          }}
+          options={[
+            { value: 'REQUESTED', label: 'Needs review', count: query.data?.pending_count },
+            { value: 'PROCESSING', label: 'Sending', count: sending.data?.total },
+            { value: 'PAID', label: 'Paid' },
+            { value: 'REJECTED', label: 'Rejected' },
+            { value: 'FAILED', label: 'Failed' },
+            { value: 'ALL', label: 'All' },
+          ]}
         />
-        <StatsCard
-          title="Total requested (pending)"
-          value={query.data ? formatKobo(query.data.pending_kobo) : '—'}
-          icon={<Banknote className="h-5 w-5" />}
-          loading={query.isLoading}
+        <FilterSelect<Owner>
+          label="Owner type"
+          value={ownerType}
+          onChange={(v) => {
+            setOwnerType(v)
+            setPage(1)
+          }}
+          options={[
+            { value: 'ALL', label: 'Everyone' },
+            { value: 'vendor', label: 'Vendors' },
+            { value: 'rider', label: 'Riders' },
+          ]}
         />
-      </div>
+      </FilterBar>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={tab} onValueChange={(v) => { setTab(v); setPage(1) }}>
-          <TabsList>
-            {TABS.map((t) => (
-              <TabsTrigger key={t.value} value={t.value}>
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <Tabs value={ownerType} onValueChange={(v) => { setOwnerType(v); setPage(1) }}>
-          <TabsList>
-            <TabsTrigger value="ALL">Everyone</TabsTrigger>
-            <TabsTrigger value="vendor">Vendors</TabsTrigger>
-            <TabsTrigger value="rider">Riders</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
+      <RecordTable
+        label="Payout requests"
+        columns={columns}
+        rows={items}
+        rowKey={(r) => r.id}
+        onRowClick={(r) => setSelected(r.id)}
+        loading={query.isLoading}
+        error={query.isError && !query.data}
+        onRetry={() => void query.refetch()}
+        empty={{ title: 'No payout requests here', message: 'Requests from vendors and riders appear here.' }}
+        pagination={{
+          page,
+          pages: query.data ? Math.max(1, Math.ceil(query.data.total / (query.data.page_size || 20))) : 1,
+          total: query.data?.total,
+          pageSize: 20,
+          noun: 'requests',
+          onPageChange: setPage,
+        }}
+      />
 
-      <div className="rounded-lg border border-border bg-background">
-        <DataTable
-          columns={columns}
-          data={items}
-          keyExtractor={(r) => r.id}
-          loading={query.isLoading}
-          error={query.isError}
-          errorMessage="Couldn't load payout requests."
-          onRetry={() => query.refetch()}
-          emptyMessage="No payout requests here."
-          onRowClick={(r) => setSelected(r.id)}
-        />
-        <Pagination page={page} pages={pages} total={query.data?.total ?? 0} onPageChange={setPage} />
-      </div>
-
-      <PayoutDetailDialog id={selected} onClose={() => setSelected(null)} />
-    </div>
+      <PayoutDetailDialog key={selected ?? 'closed'} id={selected} onClose={() => setSelected(null)} />
+    </PageWrapper>
   )
 }

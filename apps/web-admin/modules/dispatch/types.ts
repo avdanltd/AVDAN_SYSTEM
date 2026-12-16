@@ -7,6 +7,9 @@ export interface DispatchOrder {
   rider_id: string | null
   rider_name?: string | null
   rider_phone?: string | null
+  vendor_name?: string | null
+  customer_name?: string | null
+  hub_name?: string | null
   status: OrderStatus
   total_kobo: number
   delivery_fee_kobo: number

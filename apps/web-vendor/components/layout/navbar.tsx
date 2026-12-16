@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { Menu, MoreHorizontal, Moon, Sun, Volume2, VolumeX, LogOut, User as UserIcon, ShoppingBag, Store } from 'lucide-react'
 
@@ -18,6 +18,8 @@ import {
   SheetTrigger,
   SignOutDialog,
   useAlertChime,
+  useThemeSwitch,
+  useTitleFlash,
 } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { useSession } from '@/modules/auth/hooks/use-session'
@@ -35,50 +37,6 @@ function initials(name: string | null | undefined): string {
   return name.split(' ').filter(Boolean).map((n) => n[0]).join('').slice(0, 2).toUpperCase()
 }
 
-/**
- * Light/dark switch. The shared ThemeProvider (next-themes) owns the real state: it reads the
- * 'theme' localStorage key and the storage event, so writing both here switches it without this
- * app depending on next-themes directly.
- */
-function useThemeSwitch() {
-  const [dark, setDark] = useState(false)
-  useEffect(() => {
-    const root = document.documentElement
-    const read = () => setDark(root.getAttribute('data-theme') === 'dark')
-    read()
-    const observer = new MutationObserver(read)
-    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
-    return () => observer.disconnect()
-  }, [])
-  const toggle = () => {
-    const next = dark ? 'light' : 'dark'
-    try {
-      window.localStorage.setItem('theme', next)
-    } catch {
-      /* the choice just will not persist */
-    }
-    window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: next }))
-  }
-  return { dark, toggle }
-}
-
-/** Flashes the tab title while orders wait, so a background tab still draws attention. */
-function useTitleFlash(count: number) {
-  useEffect(() => {
-    if (count <= 0) return
-    const original = document.title
-    let on = false
-    const id = window.setInterval(() => {
-      on = !on
-      document.title = on ? `(${count}) NEW ORDER!` : original
-    }, 1_000)
-    return () => {
-      window.clearInterval(id)
-      document.title = original
-    }
-  }, [count])
-}
-
 export function Navbar() {
   const { user } = useSession()
   const { vendor, isActive } = useVendorAccount()
@@ -90,7 +48,7 @@ export function Navbar() {
 
   const orders = isActive ? (attention?.orders ?? 0) : 0
   const { soundOn, toggle: toggleSound } = useAlertChime({ active: orders > 0, storageKey: SOUND_KEY })
-  useTitleFlash(orders)
+  useTitleFlash(orders, 'NEW ORDER')
   const newOrders = badgeCount(orders)
   const storeName = vendor?.name ?? 'Your store'
 
