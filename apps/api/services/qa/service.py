@@ -235,12 +235,13 @@ class QAService:
     async def replacement_received(self, agent_user_id: str, order_id: str) -> Order:
         """VENDOR_REMEDIATION → QA_IN_PROGRESS: a new inspection round starts. The earlier rounds
         and their evidence are kept."""
-        order = await self._remediation_step(
+        await self._remediation_step(
             agent_user_id, order_id, OrderStatus.VENDOR_REMEDIATION, OrderStatus.QA_IN_PROGRESS
         )
         hub = await self.get_hub_for_agent(agent_user_id)
         await self._open_inspection(order_id, agent_user_id, hub.id)
-        return order
+        # Opening the round flushes the status change, which expires `updated_at`: read it again.
+        return await self._reload(order_id)
 
     async def _remediation_step(
         self, agent_user_id: str, order_id: str, expected: str, to_state: str

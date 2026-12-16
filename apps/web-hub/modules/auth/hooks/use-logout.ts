@@ -1,20 +1,23 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRouter } from 'next/navigation'
 
+import { markSigningOut } from '@/lib/api-client'
 import { authService } from '../services/auth.service'
 import { useAuthStore } from '../store/auth.store'
 
 export function useLogout() {
   const queryClient = useQueryClient()
   const clearUser = useAuthStore((s) => s.clearUser)
-  const router = useRouter()
 
   return useMutation({
-    mutationFn: () => authService.logout(),
+    mutationFn: () => {
+      markSigningOut()
+      return authService.logout()
+    },
     onSettled: () => {
       clearUser()
       queryClient.clear()
-      router.push('/login')
+      // A full navigation, so the signing-out flag and any cached state are dropped with the page.
+      window.location.assign('/login')
     },
   })
 }
