@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 import redis.asyncio as aioredis
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
@@ -64,7 +65,7 @@ class AuthService:
             status="pending",
         )
         self.db.add(user)
-        await self.db.flush()
+        await self._flush_new_user()
         otp = await self._generate_otp(str(user.id))
 
         if user.email:
@@ -85,7 +86,7 @@ class AuthService:
             status="pending",
         )
         self.db.add(user)
-        await self.db.flush()
+        await self._flush_new_user()
 
         profile = VendorProfile(
             user_id=user.id,
@@ -344,7 +345,7 @@ class AuthService:
             status="invited",
         )
         self.db.add(user)
-        await self.db.flush()
+        await self._flush_new_user()
         if user.role == "rider":
             # Exists from day one so the admin can see and assign them before their first sign-in.
             from services.dispatch.models import Rider
@@ -501,6 +502,14 @@ class AuthService:
         if not verify_password(current_password, user.password_hash):
             raise ValidationException("Current password is incorrect")
         user.password_hash = hash_password(new_password)
+
+    async def _flush_new_user(self) -> None:
+        """_assert_unique cannot see a sign-up still in flight (a double-pressed button): the
+        unique index catches that one, and it must read as "taken", not as a server error."""
+        try:
+            await self.db.flush()
+        except IntegrityError as exc:
+            raise ConflictException("Email or phone already registered") from exc
 
     async def _assert_unique(self, email: str | None, phone: str | None) -> None:
         if email:

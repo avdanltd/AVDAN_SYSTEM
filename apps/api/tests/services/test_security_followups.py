@@ -118,7 +118,10 @@ def test_second_payment_for_a_paid_order_is_marked_duplicate_and_refunded() -> N
         assert escrow.status == "DUPLICATE" and queued == [str(escrow.id)] and order.status == "PAID"
 
         class FakeProvider:
-            async def refund(self, provider_ref, amount):  # type: ignore[no-untyped-def]
+            async def list_refunds(self, provider_ref):  # type: ignore[no-untyped-def]
+                return []
+
+            async def refund(self, provider_ref, amount, note):  # type: ignore[no-untyped-def]
                 return SimpleNamespace(refund_ref="rf_dup")
 
         original = payment_service.get_provider

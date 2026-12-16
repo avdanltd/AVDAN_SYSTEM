@@ -14,6 +14,7 @@ from services.orders.service import OrderService
 from services.orders.state_machine import OrderStatus
 from services.payment.models import EscrowStatus, EscrowTransaction
 from services.payment.providers.registry import get_provider
+from services.payment.refunds import assert_not_refunded, send_refund
 
 logger = logging.getLogger(__name__)
 
@@ -181,7 +182,7 @@ class PaymentService:
                 from workers.tasks.escrow import refund_duplicate_payment
 
                 refund_duplicate_payment.apply_async(args=[str(escrow.id)], countdown=5)
-            except Exception:  # noqa: BLE001 - the DUPLICATE row is saved; the sweep task retries it
+            except Exception:  # noqa: BLE001 - the DUPLICATE row is saved, so it can be refunded later
                 logger.exception("Could not queue the duplicate-payment refund for %s", escrow.id)
             return
 
@@ -199,7 +200,7 @@ class PaymentService:
 
     async def refund_duplicate(self, escrow_id: str) -> bool:
         """Give back a payment that turned out to be a duplicate or late. Idempotent: only a
-        DUPLICATE escrow is refunded, once. Returns True if money was refunded now."""
+        DUPLICATE escrow is refunded, once. Returns True if the refund was recorded now."""
         import uuid as _uuid
 
         escrow = (await self.db.execute(
@@ -207,14 +208,24 @@ class PaymentService:
         )).scalar_one_or_none()
         if not escrow or escrow.status != EscrowStatus.DUPLICATE:
             return False
-        result = await get_provider(escrow.provider).refund(escrow.provider_ref, escrow.amount_kobo)
+        reason = "duplicate or late payment"
+        refund_ref = await self.send_refund(escrow, escrow.amount_kobo, reason)
         escrow.status = EscrowStatus.REFUNDED
         escrow.refunded_amount_kobo = escrow.amount_kobo
         escrow.provider_metadata = {
-            **(escrow.provider_metadata or {}), "refund_ref": result.refund_ref,
-            "refund_amount_kobo": escrow.amount_kobo, "refund_reason": "duplicate or late payment",
+            **(escrow.provider_metadata or {}), "refund_ref": refund_ref,
+            "refund_amount_kobo": escrow.amount_kobo, "refund_reason": reason,
         }
         return True
+
+    async def send_refund(
+        self, escrow: EscrowTransaction, amount_kobo: int, reason: str, requested_by: str | None = None
+    ) -> str:
+        """The only way money goes back to a customer. Once-only; see refunds.py."""
+        return await send_refund(
+            self.db, escrow, amount_kobo, get_provider(escrow.provider),
+            reason=reason, requested_by=requested_by,
+        )
 
     async def verify_and_apply(self, reference: str, customer_id: str | None = None) -> dict:
         """
@@ -305,6 +316,8 @@ class PaymentService:
 
         if escrow.status != EscrowStatus.HELD:
             raise AppError(400, "INVALID_STATE", "Escrow must be HELD to release")
+        # A refund whose database commit was lost leaves the escrow reading HELD.
+        await assert_not_refunded(self.db, escrow, lambda: get_provider(escrow.provider))
 
         order = await self._get_order(order_id)
 
@@ -358,7 +371,9 @@ class PaymentService:
             raise ValidationException("Refund amount cannot exceed original payment amount")
 
         # Every database write is flushed BEFORE the money moves: if any is refused, nothing has
-        # been refunded. If the provider call fails, the whole request rolls back. The state
+        # been refunded. If the provider call fails, the whole request rolls back. If the commit
+        # fails after Paystack accepted, calling this again records that refund without sending
+        # another (refunds.py). The state
         # machine only lets the system perform this transition (the route checked the admin).
         order_svc = OrderService(self.db)
         await order_svc.transition(
@@ -379,16 +394,15 @@ class PaymentService:
         }
         await self.db.flush()
 
-        provider = get_provider(escrow.provider)
-        result = await provider.refund(escrow.provider_ref, amount_kobo)
-        escrow.provider_metadata = {**escrow.provider_metadata, "refund_ref": result.refund_ref}
+        refund_ref = await self.send_refund(escrow, amount_kobo, reason, admin_id)
+        escrow.provider_metadata = {**escrow.provider_metadata, "refund_ref": refund_ref}
 
         if admin_id:
             from services.analytics.audit import record_audit
 
             record_audit(
                 self.db, admin_id, "payment.refund", "order", order_id, None,
-                {"amount_kobo": amount_kobo, "reason": reason, "refund_ref": result.refund_ref},
+                {"amount_kobo": amount_kobo, "reason": reason, "refund_ref": refund_ref},
             )
         return escrow
 

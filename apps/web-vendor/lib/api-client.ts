@@ -1,4 +1,5 @@
 import type { ApiError } from '@avdan/types'
+import { isSigningOut } from '@avdan/ui/lib/sign-out'
 
 class ApiClientError extends Error {
   constructor(
@@ -17,13 +18,6 @@ class ApiClientError extends Error {
 const PUBLIC_PATHS = ['/login', '/set-password', '/forgot-password', '/reset-password', '/register']
 
 const CREDENTIAL_ENDPOINTS = ['/auth/login', '/auth/otp/verify']
-
-// Set while the vendor is deliberately signing out: requests still in flight then get a 401, which is
-// the sign-out working, not an expired session, so they must not redirect with the expiry message.
-let signingOut = false
-export function markSigningOut(): void {
-  signingOut = true
-}
 
 let refreshPromise: Promise<boolean> | null = null
 
@@ -70,14 +64,14 @@ class ApiClient {
     if (response.status === 401 && !CREDENTIAL_ENDPOINTS.some((e) => endpoint.startsWith(e))) {
       // Try the refresh token once before giving up — this is what actually keeps a session
       // alive past the 15-minute access token. /auth/refresh itself never retries onto itself.
-      if (!isRetry && endpoint !== '/auth/refresh' && (await refreshSession())) {
+      if (!isRetry && !isSigningOut() && endpoint !== '/auth/refresh' && (await refreshSession())) {
         return this.request<T>(method, endpoint, body, isMultipart, true)
       }
       // Public auth pages (sign in, invite/set-password, password reset) have no session by design;
       // the background /auth/me check must not bounce someone off them to the login screen.
       if (
         typeof window !== 'undefined' &&
-        !signingOut &&
+        !isSigningOut() &&
         !PUBLIC_PATHS.some((p) => window.location.pathname.startsWith(p))
       ) {
         window.location.href = '/login?error=unauthorized'

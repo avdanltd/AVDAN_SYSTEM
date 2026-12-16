@@ -1,6 +1,6 @@
+import { markSigningOut } from '@avdan/ui/lib/sign-out'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { markSigningOut } from '@/lib/api-client'
 import { authService } from '../services/auth.service'
 import { useAuthStore } from '../store/auth.store'
 

@@ -47,6 +47,7 @@ def test_rider_rating_saved_and_average_updates() -> None:
 
         after = await svc.submit(oid, cid, SubmitReviewsRequest(rider=ReviewInput(rating=4, comment="Quick")))
         assert after["rider"]["rating"] == 4
+        await db.flush()  # what the request's commit does
         await db.refresh(rider)
         assert float(rider.rating) == 4.0 and rider.review_count == 1
         assert rid == rider.id

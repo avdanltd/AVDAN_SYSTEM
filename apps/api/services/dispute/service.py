@@ -170,12 +170,12 @@ class DisputeService:
             )
             # The refund goes last, once everything else is known to be accepted by the database.
             await self.db.flush()
-            from services.payment.providers.registry import get_provider
-
-            result = await get_provider(escrow.provider).refund(escrow.provider_ref, data.refund_amount_kobo)
+            refund_ref = await payment_svc.send_refund(
+                escrow, data.refund_amount_kobo, "dispute_split", admin_id
+            )
             escrow.provider_metadata = {
                 **(escrow.provider_metadata or {}),
-                "refund_ref": result.refund_ref,
+                "refund_ref": refund_ref,
                 "refund_amount_kobo": data.refund_amount_kobo,
                 "refund_reason": "dispute_split",
             }

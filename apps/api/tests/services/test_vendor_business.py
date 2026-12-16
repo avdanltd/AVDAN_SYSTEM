@@ -61,6 +61,7 @@ def test_approving_a_vendor_target_creates_the_business_and_tells_everyone() -> 
         req = await biz.request_join(db, ife, business_id=None, vendor_id=str(ikeja.id), brand_name=None, note=None)
 
         business = await biz.approve_request(db, str(req.id), str(admin.id), "Bokku Mart")
+        await db.flush()  # what the request's commit does
         await db.refresh(ife)
         await db.refresh(ikeja)
         assert ife.business_id == ikeja.business_id == business.id and business.name == "Bokku Mart"
@@ -99,6 +100,7 @@ def test_reject_needs_a_reason_and_leaving_removes_an_empty_business() -> None:
         with pytest.raises(ValidationException):
             await biz.reject_request(db, str(req.id), str(admin.id), " ")
         await biz.reject_request(db, str(req.id), str(admin.id), "We could not verify you")
+        await db.flush()  # what the request's commit does
         st = await biz.my_status(db, a)
         assert st["request"]["status"] == "rejected" and st["request"]["reason"] == "We could not verify you"
 

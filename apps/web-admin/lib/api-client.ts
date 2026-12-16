@@ -1,4 +1,5 @@
 import type { ApiError } from '@avdan/types'
+import { isSigningOut } from '@avdan/ui/lib/sign-out'
 
 class ApiClientError extends Error {
   constructor(
@@ -63,12 +64,12 @@ class ApiClient {
     if (response.status === 401 && !CREDENTIAL_ENDPOINTS.some((e) => endpoint.startsWith(e))) {
       // Try the refresh token once before giving up — this is what actually keeps a session
       // alive past the 15-minute access token. /auth/refresh itself never retries onto itself.
-      if (!isRetry && endpoint !== '/auth/refresh' && (await refreshSession())) {
+      if (!isRetry && !isSigningOut() && endpoint !== '/auth/refresh' && (await refreshSession())) {
         return this.request<T>(method, endpoint, body, isMultipart, true)
       }
       // Public auth pages (sign in, invite/set-password, password reset) have no session by design;
       // the background /auth/me check must not bounce someone off them to the login screen.
-      if (typeof window !== 'undefined' && !PUBLIC_PATHS.some((p) => window.location.pathname.startsWith(p))) {
+      if (typeof window !== 'undefined' && !isSigningOut() && !PUBLIC_PATHS.some((p) => window.location.pathname.startsWith(p))) {
         window.location.href = '/login?error=expired'
       }
       throw new ApiClientError(401, 'UNAUTHORIZED', 'Session expired')

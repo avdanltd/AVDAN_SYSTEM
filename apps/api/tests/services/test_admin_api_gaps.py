@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from core.exceptions import AppError, ValidationException
@@ -20,7 +20,7 @@ from services.dispute.service import DisputeService
 from services.orders.models import Order, OrderEvent
 from services.qa.models import AgentHub
 from services.wallet.models import PayoutRequest, PayoutRequestEvent
-from tests.conftest import TEST_DATABASE_URL
+from tests.conftest import TEST_DATABASE_URL, app_session_factory
 from tests.services.test_admin_attention import run
 from tests.services.test_finance import _world
 
@@ -33,7 +33,7 @@ def _staff(role: str) -> User:
 def _commit_users(*roles: str) -> list[str]:
     async def _go() -> list[str]:
         engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+        async with app_session_factory(engine)() as db:
             users = [_staff(r) for r in roles]
             db.add_all(users)
             await db.commit()
@@ -88,7 +88,7 @@ def test_payout_trail_names_the_actor(client) -> None:  # type: ignore[no-untype
 
     async def _request() -> str:
         engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+        async with app_session_factory(engine)() as db:
             _, _, _, vendor, _ = await _world(db)
             request = PayoutRequest(owner_type="vendor", owner_id=vendor.id, requested_by=vendor.user_id, requested_kobo=100, status="REJECTED")
             db.add(request)
@@ -109,7 +109,7 @@ def test_support_sees_no_payout_count_or_payout_audit_entries(client) -> None:  
 
     async def _audit() -> None:
         engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-        async with async_sessionmaker(engine)() as db:
+        async with app_session_factory(engine)() as db:
             record_audit(db, admin, "payout.approve", "payout_request", "p1")
             record_audit(db, admin, "review.hide", "review", "r1")
             record_audit(db, admin, "hub.create", "hub", "h1")

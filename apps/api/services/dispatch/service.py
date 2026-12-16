@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import redis.asyncio as aioredis
 from sqlalchemy import Select, func, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -189,9 +190,15 @@ class DispatchService:
             )).scalar_one_or_none()
             if role != "rider":
                 raise NotFoundException("Rider profile not found")
-            rider = Rider(user_id=uuid.UUID(user_id))
-            self.db.add(rider)
-            await self.db.flush()
+            # The rider app's first screen makes several calls at once, and each may reach here:
+            # whichever loses the insert reads the winner's row (ON CONFLICT waits for its commit).
+            await self.db.execute(
+                insert(Rider).values(user_id=uuid.UUID(user_id))
+                .on_conflict_do_nothing(index_elements=["user_id"])
+            )
+            rider = (await self.db.execute(
+                select(Rider).where(Rider.user_id == uuid.UUID(user_id))
+            )).scalar_one()
         return rider
 
     async def set_availability(self, user_id: str, online: bool) -> Rider:

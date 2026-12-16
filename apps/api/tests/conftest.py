@@ -9,12 +9,17 @@ from collections.abc import AsyncGenerator
 
 import pytest
 import redis.asyncio as aioredis
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.pool import NullPool
 from starlette.testclient import TestClient
 
 import services.auth.models  # noqa: F401 — registers models with Base.metadata
-from core.database import get_db
+from core.database import AsyncSessionLocal, get_db
 from core.redis import get_redis
 from main import create_app
 from models.base import Base
@@ -24,6 +29,12 @@ TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+asyncpg://avdan:avdan_dev@localhost:5432/avdan_test"
 )
 TEST_REDIS_URL = "redis://localhost:6379/15"
+
+
+def app_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    """Test sessions behave exactly like the app's (autoflush off, no expiry on commit): only the
+    engine differs. Every test builds its sessions here."""
+    return async_sessionmaker(**{**AsyncSessionLocal.kw, "bind": engine})
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -51,7 +62,7 @@ def client() -> TestClient:
     NullPool means every request gets a fresh DB connection — no stale state.
     """
     engine = create_async_engine(TEST_DATABASE_URL, echo=False, poolclass=NullPool)
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    session_factory = app_session_factory(engine)
     redis_pool = aioredis.ConnectionPool.from_url(TEST_REDIS_URL, decode_responses=True)
 
     app = create_app()

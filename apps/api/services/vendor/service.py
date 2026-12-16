@@ -6,11 +6,12 @@ import secrets
 import uuid
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.database import in_thread_after_commit
-from core.exceptions import NotFoundException, ValidationException
+from core.exceptions import ConflictException, NotFoundException, ValidationException
 from services.vendor.models import Business, Product, Vendor
 from services.vendor.schemas import (
     CreateProductRequest,
@@ -390,23 +391,29 @@ class VendorService:
         if not profile:
             raise NotFoundException("Vendor profile not found")
 
-        slug = await self._unique_slug(profile.business_name)
-        vendor = Vendor(
-            user_id=user_uuid,
-            name=profile.business_name,
-            slug=slug,
-            description=profile.description,
-            status="pending",
-        )
-        self.db.add(vendor)
-        await self.db.flush()
-        # Re-fetch with products loaded so the relationship is initialised
-        result = await self.db.execute(
-            select(Vendor)
-            .where(Vendor.id == vendor.id)
-            .options(selectinload(Vendor.products).selectinload(Product.category))
-        )
-        return result.scalar_one()
+        # A new vendor's dashboard makes several calls at once, and each may reach here. An insert
+        # that loses does nothing, and reads the winner's row instead. No conflict target: a store
+        # of the same name created at the same moment also collides, on the slug, so try again.
+        for _ in range(3):
+            await self.db.execute(
+                insert(Vendor).values(
+                    user_id=user_uuid,
+                    name=profile.business_name,
+                    slug=await self._unique_slug(profile.business_name),
+                    description=profile.description,
+                    status="pending",
+                ).on_conflict_do_nothing()
+            )
+            # Fetched with products loaded so the relationship is initialised
+            result = await self.db.execute(
+                select(Vendor)
+                .where(Vendor.user_id == user_uuid)
+                .options(selectinload(Vendor.products).selectinload(Product.category))
+            )
+            vendor = result.scalar_one_or_none()
+            if vendor:
+                return vendor
+        raise ConflictException("Your store is still being set up. Please try again.")
 
     async def set_store_open(self, user_id: str, is_open: bool) -> Vendor:
         vendor = await self._get_vendor_for_user(user_id)

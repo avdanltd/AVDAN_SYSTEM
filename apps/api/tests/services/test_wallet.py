@@ -9,7 +9,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from core.exceptions import AppError
@@ -22,14 +22,14 @@ from services.qa.models import AgentHub
 from services.vendor.models import Vendor
 from services.wallet.models import PayoutStatus
 from services.wallet.service import WalletService
-from tests.conftest import TEST_DATABASE_URL
+from tests.conftest import TEST_DATABASE_URL, app_session_factory
 
 
 def run(coro_fn):  # type: ignore[no-untyped-def]
     """Run an async test body against a fresh engine; commits are real, rows use unique ids."""
     async def _go():  # type: ignore[no-untyped-def]
         engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-        factory = async_sessionmaker(engine, expire_on_commit=False)
+        factory = app_session_factory(engine)
         try:
             async with factory() as db:
                 await coro_fn(db)

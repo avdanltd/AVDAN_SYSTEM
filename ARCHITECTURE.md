@@ -524,6 +524,14 @@ sonner = "^1.x"
 
 ---
 
+## Object storage (Cloudflare R2)
+
+`services/storage/` presigns uploads and reads. Production sets `ENVIRONMENT=production` in
+`docker-compose.prod.yml` (api, celery, celery-beat). Anywhere else, writes (upload, overwrite,
+delete) are refused with `503 STORAGE_BUCKET_PROTECTED` unless `R2_BUCKET` ends in `-dev`, `-test`,
+`-staging` or `-local`, or `R2_ALLOW_NONPRODUCTION_WRITES=true`. Local development uses its own
+bucket and `R2_PUBLIC_BASE_URL`; see `apps/api/.env.example`.
+
 ## What Intentionally Does Not Exist Yet
 
 - ~~`apps/app-customer/`~~ — **built 2026-08-23.** Shares `@avdan/mobile` (built first, on
@@ -532,10 +540,6 @@ sonner = "^1.x"
 - ~~`packages/mobile/`~~ — **built 2026-08-22** as `@avdan/mobile`: the shared React Native layer
   (tokens, theme context, UI primitives, brand mark, api-client, secure storage, toast, formatters,
   auth module), consumed by `app-rider` and `app-vendor`. `packages/ui/` remains web-only.
-- `services/storage/` on the API — planned Cloudflare R2 (S3-compatible) client plus an image
-  upload endpoint. Today the only upload in the codebase (hub QA evidence) writes to local disk,
-  which does not survive a restart and breaks with more than one API replica.
-
 **Already built, contrary to earlier drafts of this file:** `apps/app-vendor/` exists as of
 2026-08-22 (Expo SDK 54, Metro port 8082). See `STATUS_FRONTEND.md` Phase 9.
 - Kafka — Phase 3, use Redis Pub/Sub now
