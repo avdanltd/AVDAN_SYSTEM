@@ -510,6 +510,29 @@ Logic and UI are separated at every level by design.
 - Never use `next/router` — App Router uses `next/navigation`
 - Never use Pages Router patterns in App Router code
 
+## Mobile releases: stay within the Expo free plan
+
+The team is on Expo's free plan: plan on **30 builds a month, at most 15 of them iOS**, resetting on
+the 1st (figure from Expo's 2023 announcement; confirm on the billing page). Over-the-air (OTA)
+updates are free for up to 1,000 updating users a month. One round of all three apps costs 3 builds,
+or 6 with iOS.
+
+**Apply these whenever a build is asked for. If the request goes against them, say so first, give the
+cheaper route and what it costs, then follow the user's decision.**
+
+- JS, style and bundled-asset changes go out as an OTA update (`eas update --channel preview`), not a
+  build. Publishing an update still needs the user's approval.
+- Build only when something native changed since the last build: a dependency with native code,
+  `app.config.ts` (icon, permissions, plugins, version), `eas.json` or the Expo SDK.
+- Build only the apps that changed. Check with `git diff <last-build-commit> -- apps/app-* packages/mobile`.
+- Test in Expo Go or the emulator before spending a build, and say how many builds a request will use.
+- When publishing an OTA update from a laptop, set `EXPO_NO_DOTENV=1`, the live `EXPO_PUBLIC_API_URL`
+  and `EXPO_PUBLIC_WS_URL`, and any value for `GOOGLE_MAPS_API_KEY_ANDROID` and
+  `GOOGLE_SERVICES_JSON` (they are Expo secrets; unset, the update turns maps and push off). Then check
+  the published manifest points at production.
+
+---
+
 ## CV / experience log
 
 The engineering work on this project is tracked for CV-building purposes in `~/projects/me/my-experience.md`, under its `## AVDAN` section (that file has one section per project across everything the user works on — see `~/projects/me/status.md` for the cross-project tracker this belongs to). Whenever a session produces a new learning point worth that file — a non-trivial architectural/domain-modeling decision (and the reasoning), a hard bug diagnosed and fixed, a security or data-integrity fix, or a piece of engineering process enforced — append a concrete entry to that section before ending the session. Create the section if it's missing. Write entries as resume-bullet-ready facts: specific problem → specific solution → specific impact, not generic summaries, and not anything already fully covered there. **This is a team project** — the user is majority contributor (~69% of commits) but not sole author; when a learning point could plausibly be a teammate's distinct work, check before attributing it solely to the user. Don't touch other projects' sections in that file.
