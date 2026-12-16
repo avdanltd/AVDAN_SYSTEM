@@ -24,15 +24,17 @@ router = APIRouter()
 def _order_resp(order: object, vendor_name: str | None = None) -> OrderResponse:
     from services.orders.models import Order
     o: Order = order  # type: ignore[assignment]
+    # A hub checks goods, not people: no customer id, name, phone or address. Riders get the address
+    # on the delivery leg; the hub never needs it.
     return OrderResponse(
         id=str(o.id),
-        customer_id=str(o.customer_id),
+        customer_id="",
         vendor_id=str(o.vendor_id),
         vendor_name=vendor_name,
         status=o.status,
         total_kobo=o.total_kobo,
         delivery_fee_kobo=o.delivery_fee_kobo,
-        delivery_address=o.delivery_address,
+        delivery_address={},
         items=[
             OrderItemResponse(
                 id=str(i.id),
@@ -75,6 +77,7 @@ async def list_inbound_orders(
     status: str | None = Query(default=None, description="Comma-separated OrderStatus values"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    sort: str = Query(default="asc", pattern="^(asc|desc)$", description="By order creation time"),
     current_user: CurrentUser = Depends(require_role("agent")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedOrdersResponse:
@@ -84,7 +87,8 @@ async def list_inbound_orders(
     svc = QAService(db)
     status_filter = [s.strip() for s in status.split(",") if s.strip()] if status else None
     orders, total = await svc.list_inbound_orders(
-        current_user.user_id, page, page_size, status_filter=status_filter
+        current_user.user_id, page, page_size, status_filter=status_filter,
+        newest_first=sort == "desc",
     )
     vendor_ids = list({o.vendor_id for o in orders})
     vendors: dict = {}
@@ -163,6 +167,10 @@ async def upload_evidence(
     contents = await file.read()
     content_type = file.content_type or "image/jpeg"
 
+    # Check the order before storing anything: only this hub's order, while it is being inspected.
+    svc = QAService(db)
+    await svc.assert_can_add_evidence(current_user.user_id, order_id)
+
     storage = StorageService()
     key = await storage.put_object(
         prefix="qa-evidence",
@@ -176,7 +184,6 @@ async def upload_evidence(
     filename = key.rsplit("/", 1)[-1]
     url = f"/uploads/qa-evidence/{order_id}/{filename}"
 
-    svc = QAService(db)
     await svc.add_evidence_url(current_user.user_id, order_id, url)
 
     return EvidenceUploadResponse(url=url, filename=filename)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -75,7 +76,12 @@ class QAService:
         )).scalar_one())
 
     async def list_inbound_orders(
-        self, agent_user_id: str, page: int, page_size: int, status_filter: list[str] | None = None
+        self,
+        agent_user_id: str,
+        page: int,
+        page_size: int,
+        status_filter: list[str] | None = None,
+        newest_first: bool = False,
     ) -> tuple[list[Order], int]:
         from sqlalchemy import or_
         hub = await self.get_hub_for_agent(agent_user_id)
@@ -113,7 +119,14 @@ class QAService:
             select(Order)
             .where(base_filter)
             .options(selectinload(Order.items))
-            .order_by(Order.created_at.desc())
+            # Oldest first by default: page 1 of a work queue is what has waited longest.
+            .order_by(
+                *(
+                    (Order.created_at.desc(), Order.id.desc())
+                    if newest_first
+                    else (Order.created_at.asc(), Order.id.asc())
+                )
+            )
             .offset(offset)
             .limit(page_size)
         )
@@ -209,6 +222,12 @@ class QAService:
         )
         return await self._reload(order_id)
 
+    async def assert_can_add_evidence(self, agent_user_id: str, order_id: str) -> None:
+        hub = await self.get_hub_for_agent(agent_user_id)
+        order = await self._assert_agent_hub_owns_order(hub, order_id)
+        if order.status != OrderStatus.QA_IN_PROGRESS:
+            raise AppError(409, "NOT_IN_QA", "This order is not being inspected")
+
     async def add_evidence_url(
         self, agent_user_id: str, order_id: str, url: str
     ) -> None:
@@ -218,6 +237,8 @@ class QAService:
                 QAInspection.order_id == uuid.UUID(order_id),
                 QAInspection.hub_id == hub.id,
             )
+            # Several photos upload at once; without the lock each would overwrite the others' URL.
+            .with_for_update()
         )
         inspection = result.scalar_one_or_none()
         if inspection:
@@ -231,17 +252,19 @@ class QAService:
         self, agent_user_id: str, period_days: int = 7
     ) -> dict:
         hub = await self.get_hub_for_agent(agent_user_id)
+        in_period = (
+            QAInspection.hub_id == hub.id,
+            QAInspection.created_at >= datetime.now(UTC) - timedelta(days=period_days),
+        )
 
         total_result = await self.db.execute(
-            select(func.count()).select_from(QAInspection).where(
-                QAInspection.hub_id == hub.id
-            )
+            select(func.count()).select_from(QAInspection).where(*in_period)
         )
         total = total_result.scalar_one()
 
         pass_result = await self.db.execute(
             select(func.count()).select_from(QAInspection).where(
-                QAInspection.hub_id == hub.id,
+                *in_period,
                 QAInspection.result == "pass",
             )
         )
@@ -249,7 +272,7 @@ class QAService:
 
         fail_result = await self.db.execute(
             select(func.count()).select_from(QAInspection).where(
-                QAInspection.hub_id == hub.id,
+                *in_period,
                 QAInspection.result == "fail",
             )
         )
@@ -276,6 +299,7 @@ class QAService:
             .join(Order, Order.id == OrderEvent.order_id)
             .where(
                 Order.hub_id == hub.id,
+                Order.id.in_(select(QAInspection.order_id).where(*in_period)),
                 OrderEvent.to_state.in_([OrderStatus.AT_HUB, OrderStatus.OUT_FOR_DELIVERY]),
             )
             .group_by(OrderEvent.order_id)
@@ -315,10 +339,12 @@ class QAService:
         )
         return result.scalar_one()
 
-    async def _assert_agent_hub_owns_order(self, hub: AgentHub, order_id: str) -> None:
+    async def _assert_agent_hub_owns_order(self, hub: AgentHub, order_id: str) -> Order:
         order = await self._get_order(order_id)
-        if order.hub_id and order.hub_id != hub.id:
+        # Receiving stamps hub_id, so anything being inspected has one; no hub means not yours.
+        if order.hub_id != hub.id:
             raise ForbiddenException("This order is not at your hub")
+        return order
 
     async def _update_inspection(
         self,
