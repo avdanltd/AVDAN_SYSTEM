@@ -30,6 +30,7 @@ import {
   Input,
 } from '@avdan/ui'
 import { MoreHorizontal, Plus, Pencil, Trash2, Building2 } from 'lucide-react'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { useHubs, useCreateHub } from '@/modules/users/hooks/use-hubs'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -133,6 +134,7 @@ function EditHubDialog({ hub, onOpenChange }: { hub: Hub; onOpenChange: (o: bool
 }
 
 export function HubsPage() {
+  const isAdmin = useIsAdmin()
   const { data: hubs = [], isLoading, isError, refetch } = useHubs()
   const { mutate: createHub, isPending: creating } = useCreateHub()
   const { mutate: deleteHub, isPending: deleting } = useDeleteHub()
@@ -150,7 +152,7 @@ export function HubsPage() {
     createHub(values, { onSuccess: () => { createForm.reset(); setCreateOpen(false) } })
   }
 
-  const columns: Column<Hub>[] = [
+  const allColumns: Column<Hub>[] = [
     {
       key: 'name',
       header: 'Hub Name',
@@ -225,6 +227,9 @@ export function HubsPage() {
     },
   ]
 
+  // Creating, editing and deleting hubs is admin only.
+  const columns = isAdmin ? allColumns : allColumns.filter((c) => c.key !== 'actions')
+
   return (
     <div className="flex flex-col gap-4 p-6">
       <div className="flex items-center justify-between">
@@ -232,10 +237,12 @@ export function HubsPage() {
           <h1 className="font-display text-2xl font-semibold text-foreground">Hubs</h1>
           <p className="text-sm text-muted-foreground">{hubs.length} hub{hubs.length !== 1 ? 's' : ''} registered</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Create Hub
-        </Button>
+        {isAdmin && (
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Create Hub
+          </Button>
+        )}
       </div>
 
       <div className="rounded-lg border border-border bg-background shadow-card">

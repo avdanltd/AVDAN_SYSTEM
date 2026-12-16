@@ -36,7 +36,7 @@ function DisputeTable({
 
   const params: Record<string, string> = {
     page: String(page),
-    limit: '20',
+    page_size: '20',
     status: tab === 'open' ? 'open' : 'resolved',
   }
 

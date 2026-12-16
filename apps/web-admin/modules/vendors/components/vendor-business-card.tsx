@@ -18,12 +18,14 @@ import {
   Label,
   cn,
 } from '@avdan/ui'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { useBranchActions, useBusinesses } from '../hooks/use-branches'
 import type { VendorProfile } from '../types'
 
 /** Which business this vendor belongs to, with the other branches, and the tools to fix it by hand. */
 export function VendorBusinessCard({ vendor }: { vendor: VendorProfile }) {
   const { link, unlink } = useBranchActions()
+  const isAdmin = useIsAdmin()
   const [linkOpen, setLinkOpen] = useState(false)
   const [unlinkOpen, setUnlinkOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -56,9 +58,11 @@ export function VendorBusinessCard({ vendor }: { vendor: VendorProfile }) {
                 </li>
               ))}
             </ul>
-            <Button size="sm" variant="outline" onClick={() => setUnlinkOpen(true)}>
-              Unlink from {biz.name}
-            </Button>
+            {isAdmin && (
+              <Button size="sm" variant="outline" onClick={() => setUnlinkOpen(true)}>
+                Unlink from {biz.name}
+              </Button>
+            )}
           </>
         ) : (
           <>
@@ -69,9 +73,11 @@ export function VendorBusinessCard({ vendor }: { vendor: VendorProfile }) {
               </p>
             )}
             {req?.status === 'rejected' && <p className="text-xs text-muted-foreground">Last request rejected: {req.reason}</p>}
-            <Button size="sm" variant="outline" onClick={() => { setLinkOpen(true); setPicked(null); setNewName(vendor.name) }}>
-              Link to a business…
-            </Button>
+            {isAdmin && (
+              <Button size="sm" variant="outline" onClick={() => { setLinkOpen(true); setPicked(null); setNewName(vendor.name) }}>
+                Link to a business…
+              </Button>
+            )}
           </>
         )}
       </CardContent>

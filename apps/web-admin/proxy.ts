@@ -20,6 +20,12 @@ function isAuthPage(pathname: string): boolean {
   return AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 
+const ADMIN_ONLY_PAGES = ['/reviews', '/payouts']
+
+function isAdminOnlyPage(pathname: string): boolean {
+  return ADMIN_ONLY_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl
 
@@ -80,6 +86,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       return response
     }
 
+    // Reviews and payouts are admin only (the API refuses support).
+    if (role === 'support' && isAdminOnlyPage(pathname)) {
+      return NextResponse.redirect(new URL('/', request.url))
+    }
+
     // Attach claims to headers for server components
     const response = NextResponse.next()
     response.headers.set('x-user-id', String(payload.sub ?? ''))
@@ -116,7 +127,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
               return response
             }
 
-            const response = NextResponse.next()
+            const response =
+              role === 'support' && isAdminOnlyPage(pathname)
+                ? NextResponse.redirect(new URL('/', request.url))
+                : NextResponse.next()
             for (const cookie of setCookies) {
               response.headers.append('Set-Cookie', cookie)
             }

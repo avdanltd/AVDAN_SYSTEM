@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.analytics.models import DEFAULT_PLATFORM_CONFIG, AuditLog, PlatformConfig
@@ -118,37 +118,60 @@ class AnalyticsService:
             "pending_disputes": pending_disputes,
         }
 
-    async def get_order_volume(self, period: str = "day") -> dict:
-        trunc = period if period in ("day", "week", "month") else "day"
-        if trunc == "week":
-            since = datetime.now(UTC) - timedelta(weeks=12)
-        elif trunc == "month":
-            since = datetime.now(UTC) - timedelta(days=365)
-        else:
-            since = datetime.now(UTC) - timedelta(days=30)
+    async def get_order_volume(self, period: str = "day", range_: str | None = None) -> dict:
+        """Orders per time bucket. `range_` (24h / 7d / 30d) picks the window, returns every bucket in
+        it (empty ones as zero) and wins over `period`, which only picks the bucket size over a
+        fixed longer window. `volume_kobo` leaves out unpaid, cancelled and rejected orders."""
+        from services.admin.drilldown import NO_VALUE_STATUSES
 
-        period_expr = func.date_trunc(trunc, Order.created_at)
+        now = datetime.now(UTC)
+        buckets: list[datetime] = []
+        if range_:
+            trunc, step, count = {
+                "24h": ("hour", timedelta(hours=1), 24),
+                "7d": ("day", timedelta(days=1), 7),
+                "30d": ("day", timedelta(days=1), 30),
+            }[range_]
+            last = now.replace(minute=0, second=0, microsecond=0)
+            if trunc == "day":
+                last = last.replace(hour=0)
+            buckets = [last - step * n for n in range(count - 1, -1, -1)]
+            since = buckets[0]
+        else:
+            trunc = period if period in ("day", "week", "month") else "day"
+            if trunc == "week":
+                since = now - timedelta(weeks=12)
+            elif trunc == "month":
+                since = now - timedelta(days=365)
+            else:
+                since = now - timedelta(days=30)
+
+        # Literals (from the fixed set above), so SELECT and GROUP BY are the same expression.
+        period_expr = func.date_trunc(
+            literal_column(f"'{trunc}'"), func.timezone(literal_column("'UTC'"), Order.created_at)
+        )
         result = await self.db.execute(
             select(
                 period_expr.label("period"),
                 func.count().label("order_count"),
-                func.coalesce(func.sum(Order.total_kobo), 0).label("volume_kobo"),
+                func.coalesce(
+                    func.sum(case((Order.status.not_in(NO_VALUE_STATUSES), Order.total_kobo), else_=0)), 0
+                ).label("volume_kobo"),
             )
             .where(Order.created_at >= since)
             .group_by(period_expr)
             .order_by(period_expr)
         )
-        return {
-            "period_type": trunc,
-            "data": [
-                {
-                    "period": row.period.isoformat(),
-                    "order_count": row.order_count,
-                    "volume_kobo": int(row.volume_kobo),
-                }
-                for row in result.all()
-            ],
-        }
+        found = {row.period.replace(tzinfo=UTC): row for row in result.all()}
+        data = [
+            {
+                "period": bucket.isoformat(),
+                "order_count": found[bucket].order_count if bucket in found else 0,
+                "volume_kobo": int(found[bucket].volume_kobo) if bucket in found else 0,
+            }
+            for bucket in (buckets or sorted(found))
+        ]
+        return {"period_type": trunc, "data": data}
 
     async def get_vendor_analytics(self, vendor_id: str) -> dict:
         v_uuid = uuid.UUID(vendor_id)

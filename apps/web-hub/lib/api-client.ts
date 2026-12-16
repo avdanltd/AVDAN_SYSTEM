@@ -16,6 +16,8 @@ class ApiClientError extends Error {
 // refresh call instead of racing several.
 const PUBLIC_PATHS = ['/login', '/set-password', '/forgot-password', '/reset-password', '/register']
 
+const CREDENTIAL_ENDPOINTS = ['/auth/login', '/auth/otp/verify']
+
 let refreshPromise: Promise<boolean> | null = null
 
 function refreshSession(): Promise<boolean> {
@@ -56,7 +58,9 @@ class ApiClient {
           : undefined,
     })
 
-    if (response.status === 401) {
+    // Sign-in endpoints answer 401 for a wrong password, an inactive account or a lockout. That is
+    // the real answer to show, not an expired session, so it skips the refresh-and-redirect path.
+    if (response.status === 401 && !CREDENTIAL_ENDPOINTS.some((e) => endpoint.startsWith(e))) {
       // Try the refresh token once before giving up — this is what actually keeps a session
       // alive past the 15-minute access token. /auth/refresh itself never retries onto itself.
       if (!isRetry && endpoint !== '/auth/refresh' && (await refreshSession())) {

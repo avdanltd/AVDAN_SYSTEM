@@ -15,12 +15,14 @@ import {
   CategoryIcon,
 } from '@avdan/ui'
 import { Plus, MoreHorizontal, Pencil, PowerOff, Tag } from 'lucide-react'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { useCategories, useCategoryCommissions, useDeactivateCategory } from '../hooks/use-categories'
 import { CategoryDialog } from './category-dialog'
 import type { Category } from '../types'
 
 export function CategoriesPage() {
   const { data: categories = [], isLoading, isError, refetch } = useCategories()
+  const isAdmin = useIsAdmin()
   const { mutate: deactivate } = useDeactivateCategory()
   const { data: commissions = [] } = useCategoryCommissions()
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -36,7 +38,7 @@ export function CategoriesPage() {
     ...categories.filter((c) => c.parent_id && !topLevel.some((t) => t.id === c.parent_id)),
   ]
 
-  const columns: Column<Category>[] = [
+  const allColumns: Column<Category>[] = [
     {
       key: 'icon',
       header: 'Icon',
@@ -143,6 +145,9 @@ export function CategoriesPage() {
     },
   ]
 
+  // Creating and changing categories is admin only.
+  const columns = isAdmin ? allColumns : allColumns.filter((c) => c.key !== 'id')
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -157,13 +162,15 @@ export function CategoriesPage() {
             </p>
           </div>
         </div>
-        <Button
-          onClick={() => { setEditing(null); setParentForNew(null); setDialogOpen(true) }}
-          className="gap-2"
-        >
-          <Plus className="h-4 w-4" />
-          New category
-        </Button>
+        {isAdmin && (
+          <Button
+            onClick={() => { setEditing(null); setParentForNew(null); setDialogOpen(true) }}
+            className="gap-2"
+          >
+            <Plus className="h-4 w-4" />
+            New category
+          </Button>
+        )}
       </div>
 
       <DataTable

@@ -6,12 +6,13 @@ import type {
   RiderLive,
   RevenueBreakdown,
   GmvBreakdown,
+  VolumeRange,
 } from '../types'
 
 export const analyticsService = {
   getOverview: () => apiClient.get<PlatformOverview>('/admin/analytics/overview'),
-  getOrderVolume: (period: 'day' | 'week' | 'month' = 'month') =>
-    apiClient.get<OrderVolumeResponse>('/admin/analytics/orders', { period }),
+  getOrderVolume: (range: VolumeRange) =>
+    apiClient.get<OrderVolumeResponse>('/admin/analytics/orders', { range }),
   getOnlineRiders: () => apiClient.get<OnlineRider[]>('/admin/riders/online'),
   getRiderLive: (id: string) => apiClient.get<RiderLive>(`/admin/riders/${id}/live`),
   getRevenue: (date?: string) =>

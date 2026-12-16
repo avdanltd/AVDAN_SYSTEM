@@ -23,6 +23,7 @@ import {
   CardDescription,
   Button,
   Skeleton,
+  EmptyState,
 } from '@avdan/ui'
 import {
   ShoppingBag,
@@ -35,6 +36,7 @@ import {
 import { formatKobo } from '@/lib/format'
 import { usePlatformOverview } from '../hooks/use-platform-overview'
 import { useOrderVolume } from '../hooks/use-order-volume'
+import type { VolumeRange } from '../types'
 
 // CSS custom properties, not literal hex — resolved from tokens.css at paint time, so these
 // charts stay correct in dark mode instead of freezing to a light-mode-only palette.
@@ -42,19 +44,29 @@ const BRAND_PRIMARY = 'hsl(var(--primary))'
 const BORDER_COLOR = 'hsl(var(--border))'
 const POPOVER_COLOR = 'hsl(var(--popover))'
 
-type Period = 'day' | 'week' | 'month'
+const RANGE_LABEL: Record<VolumeRange, string> = {
+  '24h': '24 hours',
+  '7d': '7 days',
+  '30d': '30 days',
+}
 
-const PERIOD_DAYS: Record<Period, string> = {
-  day: '24 hours',
-  week: '7 days',
-  month: '30 days',
+/** Axis label for a bucket: the local hour over 24 hours, otherwise MM-DD. */
+function tickLabel(range: VolumeRange, bucket: string): string {
+  return range === '24h'
+    ? new Date(bucket).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })
+    : bucket.slice(5, 10)
 }
 
 export function AnalyticsPage() {
-  const [period, setPeriod] = useState<Period>('month')
+  const [range, setRange] = useState<VolumeRange>('30d')
 
-  const { data: overview, isLoading: overviewLoading } = usePlatformOverview()
-  const { data: volumeData, isLoading: volumeLoading } = useOrderVolume(period)
+  const { data: overview, isLoading: overviewLoading, isError: overviewError, refetch } = usePlatformOverview()
+  const {
+    data: volumeData,
+    isLoading: volumeLoading,
+    isError: volumeError,
+    refetch: refetchVolume,
+  } = useOrderVolume(range)
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -64,36 +76,44 @@ export function AnalyticsPage() {
           <p className="text-sm text-muted-foreground">Platform-wide metrics and trends</p>
         </div>
         <div className="flex items-center gap-2">
-          {(['day', 'week', 'month'] as Period[]).map((p) => (
+          {(['24h', '7d', '30d'] as VolumeRange[]).map((r) => (
             <Button
-              key={p}
-              variant={period === p ? 'default' : 'outline'}
+              key={r}
+              variant={range === r ? 'default' : 'outline'}
               size="sm"
-              onClick={() => setPeriod(p)}
+              onClick={() => setRange(r)}
             >
-              {PERIOD_DAYS[p]}
+              {RANGE_LABEL[r]}
             </Button>
           ))}
         </div>
       </div>
 
+      {overviewError && !overview && (
+        <EmptyState
+          title="Couldn't load the platform numbers"
+          description="Check your connection and try again."
+          action={{ label: 'Retry', onClick: () => void refetch() }}
+        />
+      )}
+
       {/* Overview Stats */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         <StatsCard
           title="Active Orders"
-          value={overview?.active_orders ?? 0}
+          value={overview?.active_orders ?? '—'}
           icon={<ShoppingBag className="h-5 w-5" />}
           loading={overviewLoading}
         />
         <StatsCard
           title="Orders Today"
-          value={overview?.orders_today ?? 0}
+          value={overview?.orders_today ?? '—'}
           icon={<Package className="h-5 w-5" />}
           loading={overviewLoading}
         />
         <StatsCard
           title="Riders Online"
-          value={overview?.riders_online ?? 0}
+          value={overview?.riders_online ?? '—'}
           icon={<Bike className="h-5 w-5" />}
           loading={overviewLoading}
         />
@@ -105,14 +125,14 @@ export function AnalyticsPage() {
         />
         <StatsCard
           title="Total GMV"
-          value={overview ? formatKobo(overview.gmv_today_kobo) : '—'}
+          value={overview ? formatKobo(overview.gmv_total_kobo) : '—'}
           icon={<DollarSign className="h-5 w-5" />}
           loading={overviewLoading}
           tone="accent"
         />
         <StatsCard
           title="Pending Disputes"
-          value={overview?.pending_disputes ?? 0}
+          value={overview?.pending_disputes ?? '—'}
           icon={<AlertTriangle className="h-5 w-5" />}
           loading={overviewLoading}
           valueClassName={
@@ -124,12 +144,17 @@ export function AnalyticsPage() {
       {/* Order Volume Chart */}
       <Card className="shadow-card">
         <CardHeader>
-          <CardTitle className="font-display">Order Volume — {PERIOD_DAYS[period]}</CardTitle>
+          <CardTitle className="font-display">Order Volume — {RANGE_LABEL[range]}</CardTitle>
           <CardDescription>Number of orders placed in the selected period</CardDescription>
         </CardHeader>
         <CardContent className="h-72">
           {volumeLoading ? (
             <Skeleton className="h-full w-full" />
+          ) : volumeError && !volumeData ? (
+            <EmptyState
+              title="Couldn't load this chart"
+              action={{ label: 'Retry', onClick: () => void refetchVolume() }}
+            />
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
@@ -148,7 +173,7 @@ export function AnalyticsPage() {
                   tick={{ fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(v: string) => v.slice(5, 10)}
+                  tickFormatter={(v: string) => tickLabel(range, v)}
                 />
                 <YAxis tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
                 <Tooltip
@@ -177,12 +202,17 @@ export function AnalyticsPage() {
       {/* Revenue Chart */}
       <Card className="shadow-card">
         <CardHeader>
-          <CardTitle className="font-display">Revenue — {PERIOD_DAYS[period]}</CardTitle>
-          <CardDescription>Daily revenue in ₦ for the selected period</CardDescription>
+          <CardTitle className="font-display">Order value — {RANGE_LABEL[range]}</CardTitle>
+          <CardDescription>Value of orders placed, leaving out unpaid, cancelled and rejected ones</CardDescription>
         </CardHeader>
         <CardContent className="h-72">
           {volumeLoading ? (
             <Skeleton className="h-full w-full" />
+          ) : volumeError && !volumeData ? (
+            <EmptyState
+              title="Couldn't load this chart"
+              action={{ label: 'Retry', onClick: () => void refetchVolume() }}
+            />
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -195,7 +225,7 @@ export function AnalyticsPage() {
                   tick={{ fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(v: string) => v.slice(5, 10)}
+                  tickFormatter={(v: string) => tickLabel(range, v)}
                 />
                 <YAxis
                   tick={{ fontSize: 12 }}
@@ -209,10 +239,10 @@ export function AnalyticsPage() {
                     border: `1px solid ${BORDER_COLOR}`,
                     borderRadius: 8,
                   }}
-                  formatter={(value: unknown) => [formatKobo(Number(value)), 'Revenue']}
+                  formatter={(value: unknown) => [formatKobo(Number(value)), 'Order value']}
                 />
                 <Legend />
-                <Bar dataKey="volume_kobo" name="Revenue" fill={BRAND_PRIMARY} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="volume_kobo" name="Order value" fill={BRAND_PRIMARY} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}

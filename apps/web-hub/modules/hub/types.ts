@@ -5,7 +5,6 @@ export interface HubOrder {
   status: OrderStatus
   vendor_id: string
   vendor_name?: string
-  customer_id: string
   total_kobo: number
   items?: Array<{ id: string; product_name: string; quantity: number; price_kobo: number; subtotal_kobo: number }>
   created_at: string

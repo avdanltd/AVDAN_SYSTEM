@@ -40,6 +40,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { ROUTES } from "@/config/routes";
+import { useIsAdmin } from "@/modules/auth/hooks/use-session";
 import { useUsers } from "../hooks/use-users";
 import { useUpdateUserStatus } from "../hooks/use-update-user-status";
 import { useResendInvite, useRevokeInvite } from "../hooks/use-invite-actions";
@@ -70,6 +71,7 @@ interface PendingAction {
 }
 
 export function UsersPage() {
+  const isAdmin = useIsAdmin();
   const [page, setPage] = useState(1);
   const [role, setRole] = useState("");
   const [search, setSearch] = useState("");
@@ -184,7 +186,8 @@ export function UsersPage() {
       key: "actions",
       header: "",
       className: "w-12",
-      cell: (row) => (
+      cell: (row) =>
+        !isAdmin && !["vendor", "rider", "customer"].includes(row.role) ? null : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
             <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
@@ -192,7 +195,7 @@ export function UsersPage() {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-            {row.status === "invited" ? (
+            {row.status === "invited" && isAdmin ? (
               <>
                 <DropdownMenuItem disabled={resending} onClick={() => resendInvite(row.id)}>
                   <Send className="mr-2 h-4 w-4 text-info" />
@@ -209,13 +212,13 @@ export function UsersPage() {
               </>
             ) : (
               <>
-            {row.status !== "active" && (
+            {isAdmin && row.status !== "active" && (
               <DropdownMenuItem onClick={() => handleAction(row, "activate")}>
                 <UserCheck className="mr-2 h-4 w-4 text-success" />
                 Activate
               </DropdownMenuItem>
             )}
-            {row.status === "active" && (
+            {isAdmin && row.status === "active" && (
               <DropdownMenuItem onClick={() => handleAction(row, "suspend")}>
                 <ShieldCheck className="mr-2 h-4 w-4 text-warning" />
                 Suspend
@@ -229,10 +232,10 @@ export function UsersPage() {
                     {row.role === "customer" ? "Spending" : "Earnings"}
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
+                {isAdmin && <DropdownMenuSeparator />}
               </>
             )}
-            {row.role === "agent" && (
+            {isAdmin && row.role === "agent" && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setAssignHubUser(row)}>
@@ -241,14 +244,18 @@ export function UsersPage() {
                 </DropdownMenuItem>
               </>
             )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
-              onClick={() => handleAction(row, "ban")}
-            >
-              <UserX className="mr-2 h-4 w-4" />
-              Ban User
-            </DropdownMenuItem>
+            {isAdmin && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="text-destructive focus:text-destructive"
+                  onClick={() => handleAction(row, "ban")}
+                >
+                  <UserX className="mr-2 h-4 w-4" />
+                  Ban User
+                </DropdownMenuItem>
+              </>
+            )}
               </>
             )}
           </DropdownMenuContent>
@@ -266,10 +273,12 @@ export function UsersPage() {
           <h1 className="font-display text-2xl font-semibold text-foreground">Users</h1>
           <p className="text-sm text-muted-foreground">{total} {range.from || range.to || role ? "matching" : "total"} users</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Create Staff
-        </Button>
+        {isAdmin && (
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Create Staff
+          </Button>
+        )}
       </div>
 
       {/* Who joined, and when */}

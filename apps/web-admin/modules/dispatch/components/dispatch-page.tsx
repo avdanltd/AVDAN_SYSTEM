@@ -27,19 +27,22 @@ import {
   usePickedUpOrders,
   useReadyOrders,
 } from '../hooks/use-dispatch'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { AssignRiderDialog } from './assign-rider-dialog'
 import { formatKobo, formatRelativeTime } from '@/lib/format'
 import { Pagination } from '@/modules/shared/components/pagination'
 import type { AvailableRider, DispatchOrder } from '../types'
 
 function RidersBadge() {
-  const { data: riders, isLoading } = useAvailableRiders()
+  const { data: riders, isLoading, isError } = useAvailableRiders()
   const count = riders?.length ?? 0
   return (
     <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
       <Users className="h-4 w-4 text-muted-foreground" />
       {isLoading ? (
         <Skeleton className="h-4 w-16" />
+      ) : isError && !riders ? (
+        <span className="text-sm text-destructive">Couldn&apos;t load riders</span>
       ) : (
         <span className="text-sm">
           <span className={count > 0 ? 'font-semibold text-success' : 'font-semibold text-destructive'}>
@@ -54,6 +57,7 @@ function RidersBadge() {
 
 function OrderRow({ order, showAssign }: { order: DispatchOrder; showAssign: boolean }) {
   const [dialogOpen, setDialogOpen] = useState(false)
+  const isAdmin = useIsAdmin()
   const itemCount = order.items.reduce((sum, i) => sum + i.quantity, 0)
 
   return (
@@ -89,7 +93,7 @@ function OrderRow({ order, showAssign }: { order: DispatchOrder; showAssign: boo
                 )}
               </span>
             </span>
-          ) : (
+          ) : isAdmin && (
             <Button
               size="sm"
               onClick={() => setDialogOpen(true)}
@@ -185,7 +189,7 @@ function OrderList({
 }
 
 function AllRidersList() {
-  const { data: riders, isLoading } = useAllRiders()
+  const { data: riders, isLoading, isError, refetch } = useAllRiders()
 
   return (
     <Card className="shadow-card">
@@ -198,6 +202,13 @@ function AllRidersList() {
             {Array.from({ length: 3 }).map((_, i) => (
               <Skeleton key={i} className="h-10 w-full" />
             ))}
+          </div>
+        ) : isError && !riders ? (
+          <div className="py-4 text-center">
+            <p className="text-sm text-destructive">Couldn&apos;t load riders.</p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetch()}>
+              Retry
+            </Button>
           </div>
         ) : !riders?.length ? (
           <p className="py-4 text-center text-sm text-muted-foreground">
