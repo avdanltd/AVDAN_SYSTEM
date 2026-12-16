@@ -13,10 +13,10 @@ from services.vendor.models import Vendor
 from tests.conftest import TEST_DATABASE_URL
 
 
-def run(coro_fn):  # type: ignore[no-untyped-def]
+def run(coro_fn, autoflush: bool = True):  # type: ignore[no-untyped-def]
     async def _go():  # type: ignore[no-untyped-def]
         engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-        factory = async_sessionmaker(engine, expire_on_commit=False)
+        factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=autoflush)
         try:
             async with factory() as db:
                 await coro_fn(db)

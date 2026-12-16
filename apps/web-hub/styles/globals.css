@@ -1,15 +1,15 @@
 @import "tailwindcss";
 @source "../../../packages/ui/src/**/*.{ts,tsx}";
 @import "../../../packages/ui/src/tokens/tokens.css";
+@import "../../../packages/ui/src/tokens/web.css";
 
 * {
   box-sizing: border-box;
 }
 
 html {
-  font-family: var(--font-sans);
   color: hsl(var(--foreground));
-  background-color: hsl(var(--background));
+  background-color: hsl(var(--canvas));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -19,6 +19,11 @@ body {
   min-height: 100vh;
 }
 
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-display);
+/* Tailwind v4 draws a bare `border` in the text colour; cards and dividers use the border token. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: hsl(var(--border));
+  }
 }

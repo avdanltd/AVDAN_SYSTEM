@@ -1,20 +1,27 @@
 import type { Metadata } from 'next'
-import { Bricolage_Grotesque, Playfair_Display } from 'next/font/google'
+import localFont from 'next/font/local'
 import { cookies } from 'next/headers'
 
 import { Providers } from './providers'
 import type { User } from '@/modules/auth/services/auth.service'
 import '@/styles/globals.css'
 
-const bricolage = Bricolage_Grotesque({
-  subsets: ['latin'],
-  variable: '--font-sans',
+// DM Sans 400/700 plus a naira-only face (U+20A6) so the ₦ sign always renders.
+const dmSans = localFont({
+  src: [
+    { path: '../../../packages/ui/src/fonts/dm-400.woff', weight: '400', style: 'normal' },
+    { path: '../../../packages/ui/src/fonts/dm-700.woff', weight: '700', style: 'normal' },
+  ],
+  variable: '--font-dm',
   display: 'swap',
 })
 
-const playfair = Playfair_Display({
-  subsets: ['latin'],
-  variable: '--font-display',
+const naira = localFont({
+  src: [
+    { path: '../../../packages/ui/src/fonts/naira-400.woff', weight: '400', style: 'normal' },
+    { path: '../../../packages/ui/src/fonts/naira-700.woff', weight: '700', style: 'normal' },
+  ],
+  variable: '--font-naira',
   display: 'swap',
 })
 
@@ -44,7 +51,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const user = await getSessionUser()
 
   return (
-    <html lang="en" className={`${bricolage.variable} ${playfair.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${dmSans.variable} ${naira.variable}`} suppressHydrationWarning>
       <body>
         <Providers user={user}>{children}</Providers>
       </body>

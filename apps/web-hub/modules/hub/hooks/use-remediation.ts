@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@avdan/ui'
 import { hubService } from '../services/hub.service'
+import { actionErrorMessage } from '../lib/hub-errors'
 
 export type RemediationStep = 'send-back' | 'replacement-received'
 
@@ -21,11 +22,12 @@ export function useRemediation() {
       )
     },
     onError: (err: Error) => {
-      toast.error(err.message ?? 'Failed to update the order')
+      toast.error(actionErrorMessage(err))
     },
     // Also after an error: it usually means the order has already moved on.
     onSettled: (_data, _err, { orderId }) => {
       void queryClient.invalidateQueries({ queryKey: ['hub-inbound'] })
+      void queryClient.invalidateQueries({ queryKey: ['attention'] })
       void queryClient.invalidateQueries({ queryKey: ['hub-order', orderId] })
     },
   })

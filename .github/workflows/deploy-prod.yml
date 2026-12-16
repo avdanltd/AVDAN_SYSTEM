@@ -166,6 +166,8 @@ jobs:
 
       - name: Deploy on VPS
         run: |
+          # The image pull is retried: the registry connection has been reset mid-pull before. If
+          # every attempt fails the step stops there, so migrations never run after a failed pull.
           ssh -i ~/.ssh/deploy_key ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} "
             set -e
             cd /opt/avdan
@@ -175,7 +177,13 @@ jobs:
             cat .env.deploy >> .env.merged
             mv .env.merged .env
             echo ${{ secrets.GHCR_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            docker compose -f docker-compose.prod.yml pull
+            pulled=no
+            for attempt in 1 2 3 4; do
+              if docker compose -f docker-compose.prod.yml pull; then pulled=yes; break; fi
+              echo \"Image pull failed, attempt \$attempt of 4\"
+              if [ \$attempt -lt 4 ]; then sleep 20; fi
+            done
+            if [ \$pulled != yes ]; then echo \"Giving up: the images could not be pulled\"; exit 1; fi
             docker compose -f docker-compose.prod.yml run --rm api uv run alembic upgrade head
             docker compose -f docker-compose.prod.yml up -d --remove-orphans
             docker image prune -f

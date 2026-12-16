@@ -1,66 +1,82 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { LocateFixed, MapPin } from 'lucide-react'
+import { LocateFixed } from 'lucide-react'
 
-import {
-  AddressFields,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Label,
-  Textarea,
-  toast,
-} from '@avdan/ui'
+import { AddressFields, Button, Input, Label, Notice, Panel, Skeleton, StateView, Textarea, toast, useOnline } from '@avdan/ui'
 import { addressFromApi, addressProblem, EMPTY_ADDRESS, type AddressValue } from '@avdan/types'
 
+import { HubGateView } from '@/modules/hub/components/hub-gate'
+import { hubGate } from '@/modules/hub/lib/hub-errors'
 import { useMyHub, useUpdateMyHub } from '../hooks/use-my-hub'
 
+/** A typed coordinate: `null` for empty, `undefined` for something out of range. */
+function coordinate(text: string, limit: number): number | null | undefined {
+  if (!text.trim()) return null
+  const n = Number(text)
+  return Number.isFinite(n) && Math.abs(n) <= limit ? n : undefined
+}
+
 /** The hub fills in where it is: an address, a free-text description for riders ("blue gate,
- *  beside the pharmacy") and a map position, taken from this device or looked up from the address. */
+ *  beside the pharmacy") and a map position, typed, taken from this device or looked up. */
 export function HubDetailsCard() {
-  const { data: hub, isLoading, isError } = useMyHub()
+  const { data: hub, isLoading, error, refetch } = useMyHub()
   const { mutate: save, isPending } = useUpdateMyHub()
+  const online = useOnline()
 
   const [address, setAddress] = useState<AddressValue>(EMPTY_ADDRESS)
   const [addressError, setAddressError] = useState<string | null>(null)
   const [description, setDescription] = useState('')
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null)
+  const [lat, setLat] = useState('')
+  const [lng, setLng] = useState('')
+  const [coordError, setCoordError] = useState<string | null>(null)
   const [locating, setLocating] = useState(false)
 
   useEffect(() => {
     if (!hub) return
     setAddress(addressFromApi(hub))
     setDescription(hub.description ?? '')
-    setCoords(hub.lat !== null && hub.lng !== null ? { lat: hub.lat, lng: hub.lng } : null)
+    setLat(hub.lat === null ? '' : String(hub.lat))
+    setLng(hub.lng === null ? '' : String(hub.lng))
   }, [hub])
 
+  // Only ever on a tap: the browser asks for permission then.
   function shareDeviceLocation() {
     if (!navigator.geolocation) {
-      toast.error('This browser cannot share its location. Enter the address instead.')
+      toast.error('This browser cannot share its location. Enter coordinates or the address instead.')
       return
     }
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+        setLat(pos.coords.latitude.toFixed(6))
+        setLng(pos.coords.longitude.toFixed(6))
+        setCoordError(null)
         setLocating(false)
       },
       () => {
         setLocating(false)
-        toast.error('Could not get your location. Allow location access, or enter the address instead.')
+        toast.error('Could not get your location. Allow location access, or enter coordinates instead.')
       },
       { enableHighAccuracy: true, timeout: 15_000 },
     )
   }
 
-  function handleSave() {
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
     const problem = addressProblem(address, { requireAll: false })
     setAddressError(problem)
-    if (problem) return
+    const la = coordinate(lat, 90)
+    const ln = coordinate(lng, 180)
+    const badCoords =
+      la === undefined || ln === undefined
+        ? 'Latitude must be between −90 and 90, longitude between −180 and 180.'
+        : (la === null) !== (ln === null)
+          ? 'Enter both latitude and longitude, or neither.'
+          : null
+    setCoordError(badCoords)
+    if (problem || badCoords) return
+
     save({
       ...(address.street.trim()
         ? {
@@ -73,63 +89,63 @@ export function HubDetailsCard() {
         : {}),
       description: description.trim(),
       // Only send coordinates that changed; otherwise the address is looked up on the server.
-      ...(coords && (coords.lat !== hub?.lat || coords.lng !== hub?.lng) ? coords : {}),
+      ...(typeof la === 'number' && typeof ln === 'number' && (la !== hub?.lat || ln !== hub?.lng) ? { lat: la, lng: ln } : {}),
     })
   }
 
+  if (isLoading) return <Skeleton className="h-96 w-full rounded-2xl" />
+  if (!hub) {
+    const kind = hubGate(error)
+    return kind ? (
+      <HubGateView kind={kind} />
+    ) : (
+      <StateView art="error" title="Could not load your hub" message="Check your connection and try again." action={{ label: 'Try again', onClick: () => void refetch() }} />
+    )
+  }
+
   return (
-    <Card className="shadow-card">
-      <CardHeader>
-        <CardTitle className="font-display text-base">Hub location</CardTitle>
-        <CardDescription>
-          Where {hub?.name ?? 'your hub'} is, so riders and the AVDAN team can find it.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : isError || !hub ? (
-          <p className="text-sm text-muted-foreground">
-            Your account is not linked to a hub yet. Ask your administrator to assign one.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {hub.address && !hub.street && (
-              <p className="rounded-md bg-secondary p-2 text-xs text-muted-foreground">
-                Saved address: {hub.address}. Please re-enter it in the boxes below.
-              </p>
-            )}
-            <AddressFields value={address} onChange={setAddress} disabled={isPending} idPrefix="hub" />
-            {addressError && <p className="text-sm text-destructive">{addressError}</p>}
-            <div className="space-y-1.5">
-              <Label htmlFor="hub-description">Description</Label>
-              <Textarea
-                id="hub-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={3}
-                maxLength={1000}
-                placeholder="Directions for riders, e.g. blue gate beside the pharmacy, ask for Tunde"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" variant="outline" size="sm" onClick={shareDeviceLocation} disabled={locating}>
-                <LocateFixed className="mr-2 h-4 w-4" />
-                {locating ? 'Locating…' : 'Use my current location'}
-              </Button>
-              <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                <MapPin className="h-3.5 w-3.5" />
-                {coords
-                  ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
-                  : 'No map position yet. It will be looked up from the address when you save.'}
-              </span>
-            </div>
-            <Button type="button" onClick={handleSave} disabled={isPending}>
-              {isPending ? 'Saving…' : 'Save hub details'}
-            </Button>
-          </div>
+    <Panel>
+      <h2 className="text-lg font-bold">Hub location</h2>
+      <p className="mb-4 text-[13px] text-muted-foreground">{hub.name} · Where riders and the AVDAN team can find it.</p>
+      <form onSubmit={handleSubmit} noValidate className="space-y-4 [&_button[role=combobox]]:h-11 [&_input]:h-11">
+        {hub.address && !hub.street && (
+          <Notice tone="gold">Saved address: {hub.address}. Please re-enter it in the boxes below.</Notice>
         )}
-      </CardContent>
-    </Card>
+        <AddressFields value={address} onChange={setAddress} disabled={isPending} idPrefix="hub" />
+        {addressError && <p role="alert" className="text-sm font-bold text-destructive">{addressError}</p>}
+        <div className="space-y-1.5">
+          <Label htmlFor="hub-description">Description</Label>
+          <Textarea
+            id="hub-description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={3}
+            maxLength={1000}
+            placeholder="Directions for riders, e.g. blue gate beside the pharmacy"
+          />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="hub-lat">Latitude (optional)</Label>
+            <Input id="hub-lat" inputMode="decimal" value={lat} disabled={isPending} onChange={(e) => setLat(e.target.value)} aria-invalid={coordError ? true : undefined} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="hub-lng">Longitude (optional)</Label>
+            <Input id="hub-lng" inputMode="decimal" value={lng} disabled={isPending} onChange={(e) => setLng(e.target.value)} aria-invalid={coordError ? true : undefined} />
+          </div>
+        </div>
+        {coordError && <p role="alert" className="text-sm font-bold text-destructive">{coordError}</p>}
+        {!lat && !lng && <p className="text-xs text-muted-foreground">No map position yet. It is looked up from the address when you save.</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" className="min-h-11 font-bold" onClick={shareDeviceLocation} disabled={locating || isPending}>
+            <LocateFixed aria-hidden />
+            {locating ? 'Locating…' : 'Use my current location'}
+          </Button>
+          <Button type="submit" className="min-h-11 font-bold" disabled={isPending || !online}>
+            {isPending ? 'Saving…' : 'Save hub details'}
+          </Button>
+        </div>
+      </form>
+    </Panel>
   )
 }

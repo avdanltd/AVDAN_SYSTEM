@@ -14,14 +14,16 @@ export function useQaFail() {
   return useMutation({
     mutationFn: ({ orderId, notes, evidence_urls }: QaFailPayload) =>
       hubService.qaFail(orderId, notes, evidence_urls),
-    onSuccess: (_data, { orderId }) => {
+    onSuccess: () => {
+      toast.success('Failure recorded. Keep the parcel aside.')
+    },
+    // The dialog shows the error and keeps the draft. Refetch either way: it usually means the
+    // order has already moved on.
+    onSettled: (_data, _err, { orderId }) => {
       void queryClient.invalidateQueries({ queryKey: ['hub-inbound'] })
       void queryClient.invalidateQueries({ queryKey: ['hub-stats'] })
+      void queryClient.invalidateQueries({ queryKey: ['attention'] })
       void queryClient.invalidateQueries({ queryKey: ['hub-order', orderId] })
-      toast.success('QA failure recorded, keep the parcel aside')
-    },
-    onError: (err: Error) => {
-      toast.error(err.message ?? 'Failed to submit QA failure')
     },
   })
 }
