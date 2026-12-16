@@ -6,7 +6,16 @@ export interface HubOrder {
   vendor_id: string
   vendor_name?: string
   total_kobo: number
-  items?: Array<{ id: string; product_name: string; quantity: number; price_kobo: number; subtotal_kobo: number }>
+  items?: Array<{
+    id: string
+    product_name: string
+    product_image_url?: string | null
+    size?: string | null
+    color?: string | null
+    quantity: number
+    price_kobo: number
+    subtotal_kobo: number
+  }>
   created_at: string
   updated_at: string
   arrived_at?: string | null

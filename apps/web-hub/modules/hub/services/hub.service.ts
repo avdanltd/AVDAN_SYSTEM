@@ -5,7 +5,8 @@ import type { HubOrder, HubStats } from '../types'
 export const hubService = {
   getIncoming: () => apiClient.get<IncomingDelivery[]>('/hub/incoming'),
 
-  getStats: () => apiClient.get<HubStats>('/hub/analytics'),
+  getStats: (periodDays: number) =>
+    apiClient.get<HubStats>('/hub/analytics', { period_days: String(periodDays) }),
 
   getInboundOrders: (params?: Record<string, string>) =>
     apiClient.get<PaginatedResponse<HubOrder>>('/hub/orders/inbound', params),

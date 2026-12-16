@@ -69,7 +69,7 @@ class ApiClient {
       // Public auth pages (sign in, invite/set-password, password reset) have no session by design;
       // the background /auth/me check must not bounce someone off them to the login screen.
       if (typeof window !== 'undefined' && !PUBLIC_PATHS.some((p) => window.location.pathname.startsWith(p))) {
-        window.location.href = '/login'
+        window.location.href = '/login?error=expired'
       }
       throw new ApiClientError(401, 'UNAUTHORIZED', 'Session expired')
     }

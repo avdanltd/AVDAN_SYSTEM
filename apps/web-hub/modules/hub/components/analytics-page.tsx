@@ -1,171 +1,154 @@
 'use client'
 
-import { Package, CheckCircle2, XCircle, TrendingUp, Clock } from 'lucide-react'
-import { StatsCard, Progress, Card, CardContent, CardHeader, CardTitle, Skeleton, EmptyState } from '@avdan/ui'
+import { useState } from 'react'
+import { BarChart2, Check, Package, X } from 'lucide-react'
+
+import { FilterTabs, InlineError, PageBody, PageHeader, Panel, Skeleton, StatCard, StateView, StatusPill, type PillTone } from '@avdan/ui'
 import { useHubStats } from '../hooks/use-hub-stats'
+import { HubGate } from './hub-gate'
+import { RefreshButton } from './refresh-button'
 
-export function AnalyticsPage() {
-  const { data: stats, isLoading, error } = useHubStats()
+const PERIODS = [
+  { value: '1', label: 'Today' },
+  { value: '7', label: '7 days' },
+  { value: '30', label: '30 days' },
+  { value: '90', label: '90 days' },
+]
 
-  if (error) {
+const BANDS: { range: string; label: string; tone: PillTone }[] = [
+  { range: '90–100%', label: 'Excellent', tone: 'green' },
+  { range: '70–89%', label: 'Good', tone: 'amber' },
+  { range: 'Below 70%', label: 'Needs improvement', tone: 'red' },
+]
+
+function dwell(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined) return 'Not available'
+  if (minutes < 60) return `${Math.round(minutes)} min`
+  return `${Math.floor(minutes / 60)} h ${Math.round(minutes % 60)} min`
+}
+
+function Analytics() {
+  const [period, setPeriod] = useState('7')
+  const { data: stats, isLoading, error, refetch } = useHubStats(Number(period))
+
+  const tabs = <FilterTabs label="Period" value={period} onChange={setPeriod} options={PERIODS} />
+
+  if (!stats && !isLoading) {
     return (
-      <div className="space-y-8">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-foreground">Analytics</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Hub performance metrics — refreshes every 30 seconds.
-          </p>
+      <>
+        {tabs}
+        <StateView art="error" title="Could not load analytics" message="Check your connection and try again." action={{ label: 'Try again', onClick: () => void refetch() }} />
+      </>
+    )
+  }
+  if (!stats) {
+    return (
+      <>
+        {tabs}
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-2xl" />
+          ))}
         </div>
-        <EmptyState
-          title="Couldn't load analytics"
-          description="Something went wrong fetching hub performance metrics. Check your connection and try again."
-          className="py-16"
-        />
-      </div>
+        <Skeleton className="h-48 w-full rounded-2xl" />
+      </>
     )
   }
 
-  const passRate = stats?.qa_pass_rate_pct ?? 0
   // With no finished inspection there is no rate: neither 0% nor "needs improvement".
-  const rated = stats !== undefined && stats.qa_pass_count + stats.qa_fail_count > 0
+  const decided = stats.qa_pass_count + stats.qa_fail_count
+  const rate = decided > 0 ? stats.qa_pass_rate_pct : null
+  const band = rate === null ? null : BANDS[rate >= 90 ? 0 : rate >= 70 ? 1 : 2]
+  const rateText = rate === null ? '—' : `${rate.toFixed(0)}%`
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-foreground">Analytics</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Hub performance over the last {stats?.period_days ?? 7} days
-          {stats?.hub_name ? ` — ${stats.hub_name}` : ''}.
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {tabs}
+        <p className="text-xs text-muted-foreground">
+          {stats.hub_name} · whole days, Lagos time
         </p>
       </div>
+      {error && <InlineError message="Could not refresh. Showing the last figures loaded." onRetry={() => void refetch()} />}
 
-      {/* Stats cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatsCard
-          title="Orders Processed"
-          value={stats?.orders_processed ?? 0}
-          icon={<Package className="h-5 w-5" />}
-          loading={isLoading}
-          subtitle={`Last ${stats?.period_days ?? 7} days`}
-        />
-        <StatsCard
-          title="QA Passed"
-          value={stats?.qa_pass_count ?? 0}
-          icon={<CheckCircle2 className="h-5 w-5" />}
-          loading={isLoading}
-          subtitle="Cleared inspection"
-          valueClassName="text-success"
-        />
-        <StatsCard
-          title="QA Failed"
-          value={stats?.qa_fail_count ?? 0}
-          icon={<XCircle className="h-5 w-5" />}
-          loading={isLoading}
-          subtitle="Returned to vendor"
-          valueClassName={(stats?.qa_fail_count ?? 0) > 0 ? 'text-destructive' : undefined}
-        />
-        <StatsCard
-          title="QA Pass Rate"
-          value={rated ? `${passRate.toFixed(0)}%` : '—'}
-          icon={<TrendingUp className="h-5 w-5" />}
-          loading={isLoading}
-          subtitle="Finished inspections this period"
-          valueClassName={
-            rated && passRate >= 90 ? 'text-success' : rated && passRate < 70 ? 'text-destructive' : undefined
-          }
-        />
+      <div className="grid grid-cols-2 gap-4 max-sm:gap-2.5 xl:grid-cols-4">
+        <StatCard label="Orders processed" value={stats.orders_processed} hint="Distinct orders" icon={<Package className="h-5 w-5" />} />
+        <StatCard label="QA passed" value={stats.qa_pass_count} hint="Completed inspections" icon={<Check className="h-5 w-5 text-success" />} />
+        <StatCard label="QA failed" value={stats.qa_fail_count} hint="Completed inspections" icon={<X className="h-5 w-5 text-destructive" />} />
+        <StatCard label="QA pass rate" value={rateText} hint={band?.label ?? 'No completed inspections'} icon={<BarChart2 className="h-5 w-5" />} />
       </div>
 
-      {/* QA Pass Rate visual */}
-      <Card className="shadow-card">
-        <CardHeader>
-          <CardTitle className="font-display text-base">QA Pass Rate</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="space-y-3">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-3 w-24" />
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">Overall pass rate</span>
-                <span className="font-semibold text-foreground">
-                  {rated ? `${passRate.toFixed(1)}%` : '—'}
-                </span>
-              </div>
-              <Progress value={passRate} className="h-3" />
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>0%</span>
-                <span
-                  className={
-                    passRate >= 90
-                      ? 'text-success font-medium'
-                      : passRate < 70
-                        ? 'text-destructive font-medium'
-                        : 'text-warning font-medium'
-                  }
-                >
-                  {!rated
-                    ? 'No finished inspections'
-                    : passRate >= 90
-                      ? 'Excellent'
-                      : passRate >= 70
-                        ? 'Good'
-                        : 'Needs improvement'}
-                </span>
-                <span>100%</span>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Panel className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold">Inspection outcomes</h2>
+            <p className="text-[13px] text-muted-foreground">Passed against failed</p>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="tnum text-5xl font-bold tracking-[-0.04em]">{rateText}</p>
+            {band && <StatusPill tone={band.tone}>{band.label}</StatusPill>}
+          </div>
+          <div aria-hidden className="flex h-5 overflow-hidden rounded-lg bg-secondary">
+            {rate !== null && (
+              <>
+                <span className="bg-[#16835f]" style={{ width: `${rate}%` }} />
+                <span className="bg-[#c14452]" style={{ width: `${100 - rate}%` }} />
+              </>
+            )}
+          </div>
+          <div className="flex justify-between gap-3 text-sm">
+            <span className="flex items-center gap-2">
+              <i aria-hidden className="h-2 w-2 rounded-full bg-[#16835f]" />
+              Passed <strong className="tnum">{stats.qa_pass_count}</strong>
+            </span>
+            <span className="flex items-center gap-2">
+              <i aria-hidden className="h-2 w-2 rounded-full bg-[#c14452]" />
+              Failed <strong className="tnum">{stats.qa_fail_count}</strong>
+            </span>
+          </div>
+        </Panel>
+        <Panel className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold">Quality benchmark</h2>
+            <p className="text-[13px] text-muted-foreground">Pass rate bands</p>
+          </div>
+          <ul className="space-y-3">
+            {BANDS.map((b) => (
+              <li key={b.label} className="flex items-center justify-between gap-3 text-sm font-bold">
+                <StatusPill tone={b.tone}>{b.label}</StatusPill>
+                {b.range}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
 
-      {/* Summary breakdown */}
-      <Card className="shadow-card">
-        <CardHeader>
-          <CardTitle className="font-display text-base">
-            This Period ({stats?.period_days ?? 7} days)
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="space-y-4">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="flex justify-between">
-                  <Skeleton className="h-4 w-40" />
-                  <Skeleton className="h-4 w-16" />
-                </div>
-              ))}
+      <Panel>
+        <h2 className="text-lg font-bold">Summary</h2>
+        <dl className="divide-y divide-border text-sm">
+          {[
+            ['Distinct orders processed', stats.orders_processed],
+            ['Completed inspections', decided],
+            ['Average time at the hub', dwell(stats.avg_dwell_minutes)],
+          ].map(([term, value]) => (
+            <div key={term} className="flex justify-between gap-4 py-3">
+              <dt className="text-muted-foreground">{term}</dt>
+              <dd className="tnum text-right font-bold">{value}</dd>
             </div>
-          ) : (
-            <dl className="divide-y divide-border">
-              {[
-                { label: 'Orders processed', value: stats?.orders_processed ?? 0 },
-                { label: 'QA passed', value: stats?.qa_pass_count ?? 0 },
-                { label: 'QA failed', value: stats?.qa_fail_count ?? 0 },
-                {
-                  label: 'Avg. dwell time at hub',
-                  value:
-                    stats?.avg_dwell_minutes != null
-                      ? `${stats.avg_dwell_minutes.toFixed(0)} min`
-                      : '—',
-                  icon: <Clock className="h-3.5 w-3.5" />,
-                },
-              ].map(({ label, value, icon }) => (
-                <div key={label} className="flex items-center justify-between py-3">
-                  <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    {icon}
-                    {label}
-                  </dt>
-                  <dd className="text-sm font-semibold text-foreground">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+          ))}
+        </dl>
+      </Panel>
+    </>
+  )
+}
+
+export function AnalyticsPage() {
+  return (
+    <PageBody>
+      <PageHeader title="Analytics" description="Review inspection outcomes for your assigned hub." actions={<RefreshButton />} />
+      <HubGate>
+        <Analytics />
+      </HubGate>
+    </PageBody>
   )
 }

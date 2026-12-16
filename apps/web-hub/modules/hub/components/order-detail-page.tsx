@@ -1,203 +1,134 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ClipboardCheck, PackageCheck } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowLeft } from 'lucide-react'
 
-import {
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  OrderStatusBadge,
-  Skeleton,
-  Separator,
-  Badge,
-  ConfirmDialog,
-} from '@avdan/ui'
+import { ActionDialog, Button, InlineError, Notice, PageBody, PageHeader, Skeleton, StateView, formatDateTime, useOnline, type NoticeTone } from '@avdan/ui'
+import { ApiClientError } from '@/lib/api-client'
 import { ROUTES } from '@/config/routes'
-import { formatKobo, formatDate } from '@/lib/format'
 import { useHubOrder } from '../hooks/use-hub-order'
-import { useReceiveOrder } from '../hooks/use-receive-order'
 import { useRemediation, type RemediationStep } from '../hooks/use-remediation'
+import { displayStatus, shortId } from '../lib/hub-status'
+import { HubGate } from './hub-gate'
+import { HubStatusPill } from './hub-status-pill'
+import { OrderAction } from './order-action'
+import { OrderItems } from './order-items'
+import { OrderSummary } from './order-summary'
+import { ParcelProgress } from './parcel-progress'
 
-interface OrderDetailPageProps {
-  orderId: string
+const GUIDE: Record<string, { title: string; text: string; tone?: NoticeTone }> = {
+  READY_FOR_PICKUP: { title: 'Awaiting pickup', text: 'The assigned rider will collect from the vendor.' },
+  PICKED_UP: { title: 'Picked up', text: 'Wait for the rider to begin transit to your hub.' },
+  IN_TRANSIT_TO_HUB: { title: 'Parcel on its way', text: 'Receive the parcel only once it arrives at your hub.' },
+  ARRIVED_AT_HUB: { title: 'Ready to receive', text: 'Confirm physical receipt before starting QA.', tone: 'gold' },
+  AT_HUB: { title: 'Parcel at hub', text: 'Wait until the order enters quality check. Refresh for the latest status.' },
+  QA_IN_PROGRESS: { title: 'Quality inspection due', text: 'Check the items and record the inspection result.' },
+  QA_PASSED: { title: 'Passed inspection', text: 'Awaiting collection by the assigned rider.', tone: 'green' },
+  QA_FAILED: { title: 'Failed inspection', text: 'The vendor has been notified. Keep the parcel aside until you send it back.', tone: 'red' },
+  VENDOR_REMEDIATION: { title: 'With the vendor for correction', text: 'Mark the replacement as received when it reaches the hub. A new inspection then starts.', tone: 'gold' },
+  OUT_FOR_DELIVERY: { title: 'With delivery rider', text: 'No hub action is required.' },
+  DELIVERED: { title: 'Delivered', text: 'No hub action is required.', tone: 'green' },
+  FAILED_DELIVERY: { title: 'Delivery failed', text: 'Contact operations if the parcel returns to this hub.', tone: 'gold' },
 }
 
-export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
-  const { data: order, isLoading, error } = useHubOrder(orderId)
-  const { mutate: receiveOrder, isPending: receiving } = useReceiveOrder()
+const BACK = (
+  <Link href={ROUTES.orders} className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-bold text-info hover:underline">
+    <ArrowLeft className="h-4 w-4" aria-hidden />
+    Back to orders
+  </Link>
+)
+
+function Detail({ orderId }: { orderId: string }) {
+  const { data: order, isLoading, error, refetch } = useHubOrder(orderId)
   const { mutate: remediate, isPending: remediating } = useRemediation()
   const [confirmStep, setConfirmStep] = useState<RemediationStep | null>(null)
+  const online = useOnline()
 
   if (isLoading) {
     return (
-      <div className="max-w-2xl space-y-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-48 w-full" />
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-10 w-56" />
+        <Skeleton className="h-60 w-full rounded-2xl" />
+        <Skeleton className="h-48 w-full rounded-2xl" />
       </div>
     )
   }
-
-  if (error || !order) {
-    return (
-      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-6">
-        <p className="text-sm text-destructive">
-          Order not found or failed to load.
-        </p>
-        <Link href={ROUTES.orders} className="mt-3 inline-block">
-          <Button variant="outline" size="sm">
-            <ArrowLeft className="mr-1.5 h-4 w-4" />
-            Back to Orders
-          </Button>
-        </Link>
-      </div>
+  if (!order) {
+    const unavailable = error instanceof ApiClientError && error.status < 500
+    return unavailable ? (
+      <StateView art="lock" title="Order unavailable" message="This order may not exist, or it may not belong to your hub." action={{ label: 'Back to orders', href: ROUTES.orders }} />
+    ) : (
+      <StateView art="error" title="Could not load this order" message="Check your connection and try again." action={{ label: 'Try again', onClick: () => void refetch() }} />
     )
   }
 
-  const shortId = order.id.slice(0, 8).toUpperCase()
-  const canReceive = order.status === 'ARRIVED_AT_HUB'
-  const canQa = order.status === 'QA_IN_PROGRESS'
+  const guide = GUIDE[displayStatus(order.status)] ?? { title: 'No action required', text: 'This order is outside the hub workflow.' }
   const nextStep: RemediationStep | null =
-    order.status === 'QA_FAILED'
-      ? 'send-back'
-      : order.status === 'VENDOR_REMEDIATION'
-        ? 'replacement-received'
-        : null
+    order.status === 'QA_FAILED' ? 'send-back' : order.status === 'VENDOR_REMEDIATION' ? 'replacement-received' : null
 
   return (
-    <div className="max-w-2xl space-y-6">
-      {/* Back + header */}
-      <div>
-        <Link href={ROUTES.orders}>
-          <Button variant="ghost" size="sm" className="-ml-2 mb-3 h-9">
-            <ArrowLeft className="mr-1.5 h-4 w-4" />
-            Back to Orders
-          </Button>
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-xl font-bold text-foreground">Order #{shortId}</h1>
-            <OrderStatusBadge status={order.status} />
-          </div>
-          <div className="flex items-center gap-2">
-            {canReceive && (
-              <Button
-                size="sm"
-                className="gap-2"
-                disabled={receiving}
-                onClick={() => receiveOrder(order.id)}
-              >
-                <PackageCheck className="h-4 w-4" />
-                {receiving ? 'Receiving…' : 'Receive Order'}
-              </Button>
-            )}
+    <>
+      <PageHeader
+        title={`Order #${shortId(order.id)}`}
+        description="Parcel and inspection information."
+        actions={
+          <>
+            <OrderAction order={order} />
             {nextStep && (
-              <Button size="sm" disabled={remediating} onClick={() => setConfirmStep(nextStep)}>
+              <Button className="min-h-11 font-bold" disabled={remediating || !online} onClick={() => setConfirmStep(nextStep)}>
                 {nextStep === 'send-back' ? 'Send back to vendor' : 'Replacement received'}
               </Button>
             )}
-            {canQa && (
-              <Link href={ROUTES.orderQa(order.id)}>
-                <Button size="sm" className="gap-2 bg-warning text-warning-foreground hover:bg-warning/90">
-                  <ClipboardCheck className="h-4 w-4" />
-                  Start QA
-                </Button>
-              </Link>
-            )}
-          </div>
+          </>
+        }
+      />
+      {error && <InlineError message="Could not refresh. Showing the last details loaded." onRetry={() => void refetch()} />}
+      <div className="flex flex-wrap items-center gap-3">
+        <HubStatusPill status={order.status} />
+        <span className="text-xs text-muted-foreground">Updated {formatDateTime(order.updated_at)}</span>
+      </div>
+      <Notice tone={guide.tone ?? 'blue'}>
+        <strong className="block">{guide.title}</strong>
+        {guide.text}
+      </Notice>
+
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.55fr)_minmax(260px,1fr)]">
+        <div className="min-w-0 space-y-4">
+          <OrderItems order={order} />
+          <OrderSummary order={order} />
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {order.vendor_name && `Vendor: ${order.vendor_name} · `}
-          Created {formatDate(order.created_at)}
-        </p>
+        <aside>
+          <ParcelProgress status={order.status} />
+        </aside>
       </div>
 
-      {/* Order details */}
-      <Card className="shadow-card">
-        <CardHeader className="pb-3">
-          <CardTitle className="font-display text-base">Order Details</CardTitle>
-        </CardHeader>
-        <CardContent className="pt-0">
-          <dl className="divide-y divide-border">
-            <div className="flex items-center justify-between py-3">
-              <dt className="text-sm text-muted-foreground">Order ID</dt>
-              <dd className="font-mono text-sm font-medium text-foreground">{order.id}</dd>
-            </div>
-            <div className="flex items-center justify-between py-3">
-              <dt className="text-sm text-muted-foreground">Status</dt>
-              <dd><OrderStatusBadge status={order.status} /></dd>
-            </div>
-            <div className="flex items-center justify-between py-3">
-              <dt className="text-sm text-muted-foreground">Vendor</dt>
-              <dd className="text-sm font-medium text-foreground">{order.vendor_name ?? '—'}</dd>
-            </div>
-            <div className="flex items-center justify-between py-3">
-              <dt className="text-sm text-muted-foreground">Total</dt>
-              <dd className="text-sm font-bold text-foreground">{formatKobo(order.total_kobo)}</dd>
-            </div>
-            {order.arrived_at && (
-              <div className="flex items-center justify-between py-3">
-                <dt className="text-sm text-muted-foreground">Arrived at Hub</dt>
-                <dd className="text-sm text-foreground">{formatDate(order.arrived_at)}</dd>
-              </div>
-            )}
-          </dl>
-        </CardContent>
-      </Card>
-
-      {/* Items */}
-      {order.items && order.items.length > 0 && (
-        <Card className="shadow-card">
-          <CardHeader className="pb-3">
-            <CardTitle className="font-display text-base">Items ({order.items.length})</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <div className="divide-y divide-border">
-              {order.items.map((item) => (
-                <div key={item.id} className="flex items-center justify-between py-3">
-                  <div className="flex items-center gap-3">
-                    <Badge variant="secondary" className="shrink-0">
-                      ×{item.quantity}
-                    </Badge>
-                    <span className="text-sm font-medium text-foreground">{item.product_name}</span>
-                  </div>
-                  <span className="text-sm text-muted-foreground">
-                    {formatKobo(item.price_kobo)}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <Separator className="my-3" />
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Total</span>
-              <span className="text-base font-bold">{formatKobo(order.total_kobo)}</span>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <ConfirmDialog
+      <ActionDialog
         open={confirmStep !== null}
         onOpenChange={(open) => !open && setConfirmStep(null)}
-        title={confirmStep === 'send-back' ? 'Send back to vendor' : 'Replacement received'}
+        title={confirmStep === 'send-back' ? 'Send back to vendor?' : 'Replacement received?'}
         description={
           confirmStep === 'send-back'
             ? 'Confirm that the failed parcel has left the hub for the vendor.'
-            : "Confirm that the vendor's replacement is at the hub. A new inspection starts."
+            : 'Confirm that the vendor’s replacement is at the hub. A new inspection starts.'
         }
-        confirmLabel="Confirm"
         loading={remediating}
         onConfirm={() => {
           if (!confirmStep) return
-          remediate(
-            { orderId: order.id, step: confirmStep },
-            { onSettled: () => setConfirmStep(null) },
-          )
+          remediate({ orderId: order.id, step: confirmStep }, { onSettled: () => setConfirmStep(null) })
         }}
       />
-    </div>
+    </>
+  )
+}
+
+export function OrderDetailPage({ orderId }: { orderId: string }) {
+  return (
+    <PageBody>
+      {BACK}
+      <HubGate>
+        <Detail orderId={orderId} />
+      </HubGate>
+    </PageBody>
   )
 }
