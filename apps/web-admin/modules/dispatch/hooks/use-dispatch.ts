@@ -70,6 +70,8 @@ export function useAssignRider() {
       void queryClient.invalidateQueries({ queryKey: ['dispatch-picked-up'] })
       void queryClient.invalidateQueries({ queryKey: ['dispatch-riders'] })
       void queryClient.invalidateQueries({ queryKey: ['admin-order'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-orders'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-online-riders'] })
     },
     onError: (error: Error) => {
       toast.error(error.message ?? 'No available rider found in this zone')

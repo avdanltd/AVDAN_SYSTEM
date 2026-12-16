@@ -1,145 +1,125 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { RefreshCw } from 'lucide-react'
 
 import {
-  DataTable,
-  Column,
-  Badge,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
+  Button,
+  FilterTabs,
+  PageHeader,
+  RecordStatusPill,
+  RecordTable,
+  formatDateTime,
+  formatNaira,
+  type RecordColumn,
 } from '@avdan/ui'
-import { useAdminDisputes } from '../hooks/use-admin-disputes'
-import type { AdminDispute } from '../types'
-import { formatDate, formatRelativeTime } from '@/lib/format'
-import { Pagination } from '@/modules/shared/components/pagination'
+import { ReadOnlyNotice } from '@/components/common/read-only-notice'
+import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ROUTES } from '@/config/routes'
+import { useAdminDisputes } from '../hooks/use-admin-disputes'
+import { useDisputeOrders } from '../hooks/use-dispute-orders'
+import type { AdminDispute } from '../types'
+import { raisedBy, shortRef, words } from './labels'
 
-const STATUS_VARIANTS: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
-  open: 'destructive',
-  pending: 'outline',
-  resolved: 'secondary',
-  closed: 'secondary',
-}
+type Tab = 'open' | 'resolved'
 
-function DisputeTable({
-  tab,
-  onRowClick,
-}: {
-  tab: 'open' | 'resolved'
-  onRowClick: (row: AdminDispute) => void
-}) {
+export function DisputesPage() {
+  const router = useRouter()
+  const [tab, setTab] = useState<Tab>('open')
   const [page, setPage] = useState(1)
 
-  const params: Record<string, string> = {
-    page: String(page),
-    page_size: '20',
-    status: tab === 'open' ? 'open' : 'resolved',
-  }
+  // "open" includes disputes under review.
+  const query = useAdminDisputes({ page: String(page), page_size: '20', status: tab })
+  const openCount = useAdminDisputes({ page: '1', page_size: '1', status: 'open' }).data?.total
+  const resolvedCount = useAdminDisputes({ page: '1', page_size: '1', status: 'resolved' }).data?.total
+  const disputes = query.data?.items ?? []
+  const orders = useDisputeOrders(disputes.map((d) => d.order_id))
 
-  const { data, isLoading, isError, refetch } = useAdminDisputes(params)
-  const disputes = data?.items ?? []
-  const total = data?.total ?? 0
-  const pages = data ? Math.ceil(data.total / (data.page_size || 20)) : 1
-
-  const columns: Column<AdminDispute>[] = [
+  const columns: RecordColumn<AdminDispute>[] = [
+    { key: 'case', header: 'Case', cell: (d) => <b>{shortRef(d.id)}</b> },
     {
-      key: 'id',
-      header: 'Dispute ID',
-      cell: (row) => (
-        <span className="font-mono text-xs text-foreground">{row.id.slice(0, 12)}…</span>
+      key: 'order',
+      header: 'Order',
+      cell: (d) => (
+        <Link href={ROUTES.order(d.order_id)} className="inline-flex min-h-11 items-center font-bold text-info hover:underline">
+          {shortRef(d.order_id)}
+        </Link>
       ),
     },
+    { key: 'raised_by', header: 'Raised by', cell: (d) => raisedBy(d, orders.get(d.order_id)) },
+    { key: 'reason', header: 'Reason', cell: (d) => words(d.reason) },
+    { key: 'status', header: 'Status', cell: (d) => <RecordStatusPill status={d.status} /> },
     {
-      key: 'order_id',
-      header: 'Order ID',
-      cell: (row) => (
-        <span className="font-mono text-xs text-muted-foreground">{row.order_id.slice(0, 12)}…</span>
-      ),
+      key: 'amount',
+      header: 'Customer paid',
+      align: 'right',
+      cell: (d) => {
+        const order = orders.get(d.order_id)
+        return order ? formatNaira(order.total_kobo + order.delivery_fee_kobo) : '—'
+      },
     },
+    { key: 'opened', header: 'Opened', cell: (d) => formatDateTime(d.created_at) },
     {
-      key: 'raised_by',
-      header: 'Raised By',
-      cell: (row) => (
-        <Badge variant="secondary" className="capitalize text-xs">
-          {row.raised_by}
-        </Badge>
-      ),
-    },
-    {
-      key: 'reason',
-      header: 'Reason',
-      cell: (row) => (
-        <span className="text-sm capitalize">{row.reason.replace(/_/g, ' ')}</span>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      cell: (row) => (
-        <Badge variant={STATUS_VARIANTS[row.status] ?? 'secondary'} className="capitalize">
-          {row.status}
-        </Badge>
-      ),
-    },
-    {
-      key: 'created_at',
-      header: 'Opened',
-      cell: (row) => (
-        <span className="text-xs text-muted-foreground" title={formatDate(row.created_at)}>
-          {formatRelativeTime(row.created_at)}
-        </span>
+      key: 'view',
+      header: 'Actions',
+      actions: true,
+      cell: (d) => (
+        <Button asChild variant="outline" size="sm" className="min-h-11">
+          <Link href={ROUTES.dispute(d.id)}>View case</Link>
+        </Button>
       ),
     },
   ]
 
   return (
-    <div className="rounded-lg border border-border bg-background shadow-card">
-      <DataTable
-        columns={columns}
-        data={disputes}
-        keyExtractor={(row) => row.id}
-        loading={isLoading}
-        error={isError}
-        errorMessage="Couldn't load disputes."
-        onRetry={() => refetch()}
-        emptyMessage="No disputes found."
-        onRowClick={onRowClick}
+    <PageWrapper>
+      <PageHeader
+        title="Disputes"
+        description="Review claims and the evidence submitted, then resolve eligible cases."
+        actions={
+          <Button variant="outline" className="min-h-11 gap-2" disabled={query.isFetching} onClick={() => void query.refetch()}>
+            <RefreshCw className="h-4 w-4" aria-hidden />
+            {query.isFetching ? 'Refreshing…' : 'Refresh'}
+          </Button>
+        }
       />
-      <Pagination page={page} pages={pages} total={total} onPageChange={setPage} />
-    </div>
-  )
-}
-
-export function DisputesPage() {
-  const router = useRouter()
-
-  function handleRowClick(row: AdminDispute) {
-    router.push(ROUTES.dispute(row.id))
-  }
-
-  return (
-    <div className="flex flex-col gap-4 p-6">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-foreground">Disputes</h1>
-        <p className="text-sm text-muted-foreground">Review and resolve customer disputes</p>
-      </div>
-
-      <Tabs defaultValue="open">
-        <TabsList>
-          <TabsTrigger value="open">Open</TabsTrigger>
-          <TabsTrigger value="resolved">Resolved</TabsTrigger>
-        </TabsList>
-        <TabsContent value="open" className="mt-4">
-          <DisputeTable tab="open" onRowClick={handleRowClick} />
-        </TabsContent>
-        <TabsContent value="resolved" className="mt-4">
-          <DisputeTable tab="resolved" onRowClick={handleRowClick} />
-        </TabsContent>
-      </Tabs>
-    </div>
+      <ReadOnlyNotice>You can read cases, but only an administrator can release or refund money.</ReadOnlyNotice>
+      <FilterTabs<Tab>
+        label="Dispute status"
+        value={tab}
+        onChange={(next) => {
+          setTab(next)
+          setPage(1)
+        }}
+        options={[
+          { value: 'open', label: 'Open', count: openCount },
+          { value: 'resolved', label: 'Resolved', count: resolvedCount },
+        ]}
+      />
+      <RecordTable
+        label={tab === 'open' ? 'Open disputes' : 'Resolved disputes'}
+        columns={columns}
+        rows={disputes}
+        rowKey={(d) => d.id}
+        onRowClick={(d) => router.push(ROUTES.dispute(d.id))}
+        loading={query.isLoading}
+        error={query.isError && !query.data}
+        onRetry={() => void query.refetch()}
+        empty={{
+          title: tab === 'open' ? 'No open disputes' : 'No resolved disputes',
+          message: tab === 'open' ? 'Claims from customers and vendors appear here.' : undefined,
+        }}
+        pagination={{
+          page,
+          pages: query.data ? Math.max(1, Math.ceil(query.data.total / (query.data.page_size || 20))) : 1,
+          total: query.data?.total,
+          pageSize: 20,
+          noun: 'disputes',
+          onPageChange: setPage,
+        }}
+      />
+    </PageWrapper>
   )
 }

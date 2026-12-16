@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { toast } from '@avdan/ui'
 import { vendorsService } from '../services/vendors.service'
 
 /** The conversation with one vendor. Re-checked every 10 s so a reply shows up without a refresh. */
@@ -18,6 +17,5 @@ export function useSendVendorMessage(vendorId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['admin-vendor-messages', vendorId] })
     },
-    onError: (err: Error) => toast.error(err.message ?? 'Could not send the message.'),
   })
 }

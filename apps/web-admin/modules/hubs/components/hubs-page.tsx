@@ -1,332 +1,178 @@
 'use client'
 
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
+import { Building2, ExternalLink, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+
 import {
-  Badge,
+  ActionDialog,
   Button,
-  ConfirmDialog,
-  DataTable,
-  Column,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-  Input,
+  FilterBar,
+  PageHeader,
+  RecordStatusPill,
+  RecordTable,
+  SearchInput,
+  StatCard,
+  type RecordColumn,
 } from '@avdan/ui'
-import { MoreHorizontal, Plus, Pencil, Trash2, Building2 } from 'lucide-react'
+import { ReadOnlyNotice } from '@/components/common/read-only-notice'
+import { PageWrapper } from '@/components/layout/page-wrapper'
 import { useIsAdmin } from '@/modules/auth/hooks/use-session'
-import { useHubs, useCreateHub } from '@/modules/users/hooks/use-hubs'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'sonner'
-import { apiClient } from '@/lib/api-client'
+import { useHubs } from '@/modules/users/hooks/use-hubs'
 import type { Hub } from '@/modules/users/types'
+import { useDeleteHub } from '../hooks/use-hub-actions'
+import { HubFormDialog } from './hub-form-dialog'
 
-const hubSchema = z.object({
-  name: z.string().min(2, 'Name is required'),
-  capacity: z.coerce.number().int().min(1).default(100),
-})
-
-type HubFormValues = z.infer<typeof hubSchema>
-
-function useUpdateHub() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: HubFormValues }) =>
-      apiClient.patch<Hub>(`/admin/hubs/${id}`, data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['admin', 'hubs'] })
-      toast.success('Hub updated')
-    },
-    onError: () => toast.error('Failed to update hub'),
-  })
-}
-
-function useDeleteHub() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => apiClient.delete<void>(`/admin/hubs/${id}`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['admin', 'hubs'] })
-      toast.success('Hub deleted')
-    },
-    onError: () => toast.error('Failed to delete hub'),
-  })
-}
-
-function EditHubDialog({ hub, onOpenChange }: { hub: Hub; onOpenChange: (o: boolean) => void }) {
-  const { mutate, isPending } = useUpdateHub()
-  const form = useForm<HubFormValues>({
-    resolver: zodResolver(hubSchema),
-    defaultValues: { name: hub.name, capacity: hub.capacity },
-  })
-
-  function handleSubmit(values: HubFormValues) {
-    mutate({ id: hub.id, data: values }, { onSuccess: () => onOpenChange(false) })
-  }
-
+function HubLocation({ hub }: { hub: Hub }) {
+  const address = hub.address || [hub.street, hub.city, hub.lga, hub.state].filter(Boolean).join(', ')
+  const note = [hub.landmark, hub.description].filter(Boolean).join(' · ')
+  const pinned = hub.lat !== null && hub.lng !== null
+  if (!address && !note && !pinned) return <span className="text-muted-foreground">Not set yet</span>
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Edit Hub</DialogTitle>
-          <DialogDescription>Update hub details.</DialogDescription>
-        </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Hub Name</FormLabel>
-                  <FormControl>
-                    <Input {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="capacity"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Max concurrent orders</FormLabel>
-                  <FormControl>
-                    <Input type="number" min={1} {...field} />
-                  </FormControl>
-                  <p className="text-xs text-muted-foreground">
-                    How many orders this hub can handle at the same time.
-                  </p>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <DialogFooter>
-              <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={isPending}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isPending}>
-                {isPending ? 'Saving…' : 'Save'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Form>
-      </DialogContent>
-    </Dialog>
+    <div>
+      {address && <p>{address}</p>}
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {pinned && (
+        <a
+          href={`https://www.google.com/maps/search/?api=1&query=${hub.lat},${hub.lng}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center gap-1 text-xs font-bold text-info hover:underline"
+        >
+          Open map <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+        </a>
+      )}
+    </div>
   )
 }
 
 export function HubsPage() {
   const isAdmin = useIsAdmin()
-  const { data: hubs = [], isLoading, isError, refetch } = useHubs()
-  const { mutate: createHub, isPending: creating } = useCreateHub()
-  const { mutate: deleteHub, isPending: deleting } = useDeleteHub()
+  const { data, isLoading, isError, refetch } = useHubs()
+  const remove = useDeleteHub()
+  const [search, setSearch] = useState('')
+  // `'new'` creates; a hub edits it.
+  const [form, setForm] = useState<Hub | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<Hub | null>(null)
 
-  const [createOpen, setCreateOpen] = useState(false)
-  const [editHub, setEditHub] = useState<Hub | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<Hub | null>(null)
+  const hubs = data ?? []
+  const term = search.trim().toLowerCase()
+  const rows = term ? hubs.filter((h) => h.name.toLowerCase().includes(term)) : hubs
+  const activeCount = hubs.filter((h) => h.active).length
+  const capacity = hubs.reduce((sum, h) => sum + h.capacity, 0)
+  const unknown = isError && !data
 
-  const createForm = useForm<HubFormValues>({
-    resolver: zodResolver(hubSchema),
-    defaultValues: { name: '', capacity: 100 },
-  })
-
-  function handleCreate(values: HubFormValues) {
-    createHub(values, { onSuccess: () => { createForm.reset(); setCreateOpen(false) } })
+  function closeDelete() {
+    setDeleting(null)
+    remove.reset()
   }
 
-  const allColumns: Column<Hub>[] = [
+  const columns: RecordColumn<Hub>[] = [
     {
       key: 'name',
-      header: 'Hub Name',
-      cell: (row) => (
-        <div className="flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
-          <span className="font-medium">{row.name}</span>
+      header: 'Hub',
+      cell: (hub) => (
+        <div className="flex items-center gap-2.5">
+          <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="min-w-0">
+            <p className="font-bold">{hub.name}</p>
+            <p className="font-mono text-xs text-muted-foreground">{hub.id.slice(0, 8)}</p>
+          </div>
         </div>
       ),
     },
-    {
-      key: 'location',
-      header: 'Location',
-      cell: (row) =>
-        row.address || row.description ? (
-          <div className="max-w-xs">
-            {row.address && <p className="text-sm">{row.address}</p>}
-            {row.description && <p className="text-xs text-muted-foreground">{row.description}</p>}
-          </div>
-        ) : (
-          <span className="text-sm text-muted-foreground">Not set yet</span>
-        ),
-    },
-    {
-      key: 'capacity',
-      header: 'Max Orders',
-      cell: (row) => <span className="text-sm">{row.capacity}</span>,
-    },
-    {
-      key: 'active',
-      header: 'Status',
-      cell: (row) => (
-        <Badge variant={row.active ? 'default' : 'secondary'}>
-          {row.active ? 'Active' : 'Inactive'}
-        </Badge>
-      ),
-    },
-    {
-      key: 'id',
-      header: 'ID',
-      cell: (row) => (
-        <span className="font-mono text-xs text-muted-foreground">{row.id.slice(0, 8)}…</span>
-      ),
-    },
-    {
+    { key: 'location', header: 'Location', cell: (hub) => <HubLocation hub={hub} /> },
+    { key: 'capacity', header: 'Capacity', align: 'right', cell: (hub) => `${hub.capacity.toLocaleString('en-NG')} orders` },
+    { key: 'status', header: 'Status', cell: (hub) => <RecordStatusPill status={hub.active ? 'active' : 'inactive'} /> },
+  ]
+
+  // Creating, editing and deleting hubs is admin only.
+  if (isAdmin) {
+    columns.push({
       key: 'actions',
-      header: '',
-      className: 'w-12',
-      cell: (row) => (
+      header: 'Actions',
+      actions: true,
+      align: 'right',
+      className: 'lg:w-16',
+      cell: (hub) => (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-              <MoreHorizontal className="h-4 w-4" />
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" className="h-11 w-11 p-0" aria-label={`Actions for ${hub.name}`}>
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-            <DropdownMenuItem onClick={() => setEditHub(row)}>
-              <Pencil className="mr-2 h-4 w-4" />
-              Edit
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem className="min-h-11" onClick={() => setForm(hub)}>
+              <Pencil className="mr-2 h-4 w-4" aria-hidden /> Edit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
-              onClick={() => setDeleteTarget(row)}
-            >
-              <Trash2 className="mr-2 h-4 w-4" />
-              Delete
+            <DropdownMenuItem className="min-h-11 text-destructive focus:text-destructive" onClick={() => setDeleting(hub)}>
+              <Trash2 className="mr-2 h-4 w-4" aria-hidden /> Delete
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ),
-    },
-  ]
-
-  // Creating, editing and deleting hubs is admin only.
-  const columns = isAdmin ? allColumns : allColumns.filter((c) => c.key !== 'actions')
+    })
+  }
 
   return (
-    <div className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-foreground">Hubs</h1>
-          <p className="text-sm text-muted-foreground">{hubs.length} hub{hubs.length !== 1 ? 's' : ''} registered</p>
-        </div>
-        {isAdmin && (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create Hub
-          </Button>
-        )}
+    <PageWrapper>
+      <PageHeader
+        title="Hubs"
+        description="Manage fulfilment locations and capacity."
+        actions={
+          isAdmin && (
+            <Button className="min-h-11" onClick={() => setForm('new')}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden /> Create hub
+            </Button>
+          )
+        }
+      />
+      <ReadOnlyNotice>You can view hubs. Creating, editing and deleting them needs an administrator.</ReadOnlyNotice>
+
+      <div className="grid grid-cols-2 gap-3">
+        <StatCard label="Active hubs" value={unknown ? '—' : activeCount} hint={unknown ? undefined : `of ${hubs.length} registered`} loading={isLoading} />
+        <StatCard label="Total capacity" value={unknown ? '—' : capacity.toLocaleString('en-NG')} hint="Orders across all hubs" loading={isLoading} />
       </div>
 
-      <div className="rounded-lg border border-border bg-background shadow-card">
-        <DataTable
-          columns={columns}
-          data={hubs}
-          keyExtractor={(row) => row.id}
-          loading={isLoading}
-          error={isError}
-          errorMessage="Couldn't load hubs."
-          onRetry={() => refetch()}
-          emptyMessage="No hubs yet. Create one to assign agents."
-        />
-      </div>
+      <FilterBar>
+        <SearchInput value={search} onChange={setSearch} placeholder="Search hub name" />
+      </FilterBar>
 
-      {/* Create dialog */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create Hub</DialogTitle>
-            <DialogDescription>Add a new agent hub location.</DialogDescription>
-          </DialogHeader>
-          <Form {...createForm}>
-            <form onSubmit={createForm.handleSubmit(handleCreate)} className="flex flex-col gap-4">
-              <FormField
-                control={createForm.control}
-                name="name"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Hub Name</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g. Lagos Island Hub" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={createForm.control}
-                name="capacity"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Max concurrent orders</FormLabel>
-                    <FormControl>
-                      <Input type="number" min={1} {...field} />
-                    </FormControl>
-                    <p className="text-xs text-muted-foreground">
-                      How many orders this hub can handle at the same time. Default: 100.
-                    </p>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <DialogFooter>
-                <Button variant="outline" type="button" onClick={() => setCreateOpen(false)} disabled={creating}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={creating}>
-                  {creating ? 'Creating…' : 'Create Hub'}
-                </Button>
-              </DialogFooter>
-            </form>
-          </Form>
-        </DialogContent>
-      </Dialog>
+      <RecordTable
+        label="Hubs"
+        columns={columns}
+        rows={rows}
+        rowKey={(hub) => hub.id}
+        loading={isLoading}
+        error={unknown ? 'Could not load hubs.' : false}
+        onRetry={() => void refetch()}
+        filtered={term !== ''}
+        onClearFilters={() => setSearch('')}
+        empty={{ title: 'No hubs yet', message: isAdmin ? 'Create one to assign agents.' : 'No hubs have been created.', art: 'store' }}
+      />
 
-      {/* Edit dialog */}
-      {editHub && (
-        <EditHubDialog hub={editHub} onOpenChange={(o) => !o && setEditHub(null)} />
-      )}
+      {form && <HubFormDialog hub={form === 'new' ? null : form} onClose={() => setForm(null)} />}
 
-      {/* Delete confirm */}
-      {deleteTarget && (
-        <ConfirmDialog
-          open
-          onOpenChange={(o) => !o && setDeleteTarget(null)}
-          title="Delete Hub"
-          description={`Delete "${deleteTarget.name}"? Agents assigned to this hub will be unassigned. This cannot be undone.`}
-          confirmLabel="Delete"
-          destructive
-          loading={deleting}
-          onConfirm={() => deleteHub(deleteTarget.id, { onSuccess: () => setDeleteTarget(null) })}
-        />
-      )}
-    </div>
+      <ActionDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && closeDelete()}
+        title="Delete hub"
+        description={
+          deleting
+            ? `Delete "${deleting.name}"? Agents assigned to this hub will be unassigned. A hub with orders in progress or quality-check history cannot be deleted. This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete"
+        destructive
+        loading={remove.isPending}
+        error={remove.error?.message}
+        onConfirm={() => deleting && remove.mutate(deleting.id, { onSuccess: closeDelete })}
+      />
+    </PageWrapper>
   )
 }

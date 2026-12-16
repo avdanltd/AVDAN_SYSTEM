@@ -11,6 +11,8 @@ export function useUpdateVendorStatus() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-vendors'] })
       queryClient.invalidateQueries({ queryKey: ['admin-attention'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-vendor-counts'] })
+      queryClient.invalidateQueries({ queryKey: ['admin-vendor-profile'] })
       toast.success('Vendor status updated successfully.')
     },
     onError: (err: Error) => {

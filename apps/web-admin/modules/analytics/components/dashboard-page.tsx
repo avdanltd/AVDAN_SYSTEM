@@ -1,358 +1,254 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import {
-  ShoppingBag,
-  Bike,
-  TrendingUp,
-  DollarSign,
-  RefreshCw,
-  Download,
-} from 'lucide-react'
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-} from 'recharts'
+import { AlertTriangle, Bike, ChevronRight, Download, PackageCheck, RefreshCw, Store, Truck, Wallet } from 'lucide-react'
 
-import {
-  StatsCard,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  Badge,
-  Button,
-  Skeleton,
-  DataTable,
-  type Column,
-  EmptyState,
-} from '@avdan/ui'
-import { formatKobo, formatRelativeTime } from '@/lib/format'
-import { usePlatformOverview } from '../hooks/use-platform-overview'
-import { useOrderVolume } from '../hooks/use-order-volume'
-import { useAdminDisputes } from '@/modules/disputes/hooks/use-admin-disputes'
-import type { AdminDispute } from '@/modules/disputes/types'
+import { Button, InlineError, Notice, PageHeader, Panel, RecordStatusPill, Skeleton, StatCard, StateView, formatAgo, formatDateTime, lagosDateKey } from '@avdan/ui'
+
+import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ROUTES } from '@/config/routes'
+import { formatKobo } from '@/lib/format'
+import { useAttention } from '@/modules/attention/hooks/use-attention'
+import type { Attention } from '@/modules/attention/services/attention.service'
+import { useIsAdmin, useSession } from '@/modules/auth/hooks/use-session'
+import { useAdminDisputes } from '@/modules/disputes/hooks/use-admin-disputes'
+import { downloadCsv } from '@/modules/finance/lib/csv'
+import { useOrderVolume } from '../hooks/use-order-volume'
+import { usePlatformOverview } from '../hooks/use-platform-overview'
+import { bucketLabel } from './bucket-label'
+import { ChartPanel, nairaTick } from './chart-panel'
+import { REVENUE_NOTE } from './revenue-note'
+import { StatGrid } from './stat-grid'
 
-// CSS custom properties, not literal hex — resolved from tokens.css at paint time, so these
-// charts stay correct in dark mode instead of freezing to a light-mode-only palette.
-const BRAND_PRIMARY = 'hsl(var(--primary))'
-const BORDER_COLOR = 'hsl(var(--border))'
-const POPOVER_COLOR = 'hsl(var(--popover))'
-
-function formatSecondsAgo(timestampMs: number): string {
-  const seconds = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000))
-  if (seconds < 5) return 'just now'
-  if (seconds < 60) return `${seconds}s ago`
-  return `${Math.floor(seconds / 60)}m ago`
-}
-
-function downloadCsv(filename: string, rows: (string | number)[][]) {
-  const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
-const DISPUTE_COLUMNS: Column<AdminDispute>[] = [
-  {
-    key: 'id',
-    header: 'Dispute ID',
-    cell: (row) => <span className="font-mono text-xs text-foreground">{row.id.slice(0, 10)}…</span>,
-  },
-  {
-    key: 'order_id',
-    header: 'Order ID',
-    cell: (row) => <span className="font-mono text-xs text-muted-foreground">{row.order_id.slice(0, 10)}…</span>,
-  },
-  {
-    key: 'raised_by',
-    header: 'Raised By',
-    cell: (row) => (
-      <Badge variant="secondary" className="text-xs capitalize">
-        {row.raised_by}
-      </Badge>
-    ),
-  },
-  {
-    key: 'reason',
-    header: 'Reason',
-    cell: (row) => <span className="text-sm capitalize">{row.reason.replace(/_/g, ' ')}</span>,
-  },
-  {
-    key: 'created_at',
-    header: 'Opened',
-    cell: (row) => <span className="text-xs text-muted-foreground">{formatRelativeTime(row.created_at)}</span>,
-  },
+const QUEUES: { key: keyof Attention; label: string; href: string; icon: typeof Truck; adminOnly?: boolean }[] = [
+  { key: 'dispatch', label: 'Awaiting dispatch', href: ROUTES.dispatch, icon: Truck },
+  { key: 'payouts', label: 'Payout requests', href: ROUTES.payouts, icon: Wallet, adminOnly: true },
+  { key: 'disputes', label: 'Open disputes', href: ROUTES.disputes, icon: AlertTriangle },
+  { key: 'vendors', label: 'Vendor approvals', href: ROUTES.vendors, icon: Store },
+  { key: 'products', label: 'Product approvals', href: ROUTES.products, icon: PackageCheck },
 ]
 
+const ROW = 'flex min-h-14 items-center gap-3 border-t border-border py-2.5 first:border-t-0 hover:bg-secondary focus-visible:-outline-offset-2'
+
 export function DashboardPage() {
-  const {
-    data: overview,
-    isLoading: overviewLoading,
-    isError: overviewError,
-    refetch,
-    dataUpdatedAt,
-  } = usePlatformOverview()
-  const {
-    data: volumeData,
-    isLoading: volumeLoading,
-    isError: volumeError,
-    refetch: refetchVolume,
-  } = useOrderVolume('30d')
-  const {
-    data: disputesData,
-    isLoading: disputesLoading,
-    isError: disputesError,
-    refetch: refetchDisputes,
-  } = useAdminDisputes({
-    page: '1',
-    page_size: '5',
-    status: 'open',
-  })
+  const { user } = useSession()
+  const isAdmin = useIsAdmin()
+  const overview = usePlatformOverview()
+  const volume = useOrderVolume('30d')
+  const attention = useAttention()
+  const disputes = useAdminDisputes({ page: '1', page_size: '5', status: 'open' })
 
-  // Force a re-render every few seconds so the "Updated Xs ago" text stays live.
-  const [, setTick] = useState(0)
-  useEffect(() => {
-    const interval = setInterval(() => setTick((t) => t + 1), 5_000)
-    return () => clearInterval(interval)
-  }, [])
+  const o = overview.data
+  const points = volume.data?.data
+  const firstName = user?.name?.trim().split(/\s+/)[0]
 
-  function handleExport() {
-    const rows: (string | number)[][] = [
-      ['Metric', 'Value'],
-      ['Active Orders', overview?.active_orders ?? 0],
-      ['Orders Today', overview?.orders_today ?? 0],
-      ['Riders Online', overview?.riders_online ?? 0],
-      ['Revenue Today (kobo)', overview?.revenue_today_kobo ?? 0],
-      ['Total GMV (kobo)', overview?.gmv_total_kobo ?? 0],
-      ['Ordered Today (kobo)', overview?.gmv_today_kobo ?? 0],
-      ['Pending Disputes', overview?.pending_disputes ?? 0],
-      [],
-      ['Date', 'Order Count', 'Order value (kobo)'],
-      ...(volumeData?.data ?? []).map((d) => [d.period.slice(0, 10), d.order_count, d.volume_kobo]),
-    ]
-    downloadCsv(`avdan-dashboard-${new Date().toISOString().slice(0, 10)}.csv`, rows)
+  function refresh() {
+    void overview.refetch()
+    void volume.refetch()
+    void attention.refetch()
+    void disputes.refetch()
   }
 
-  return (
-    <div className="flex flex-col gap-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-foreground">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">Real-time logistics performance across the network.</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="hidden items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1.5 text-xs font-medium text-muted-foreground sm:inline-flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-success" />
-            Updated {overviewLoading ? '…' : dataUpdatedAt ? formatSecondsAgo(dataUpdatedAt) : 'never'}
-          </span>
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={!overview || !volumeData}>
-            <Download className="mr-2 h-4 w-4" />
-            Export Data
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
-            <RefreshCw className="mr-2 h-4 w-4" />
-            Refresh
-          </Button>
-        </div>
-      </div>
+  function handleExport() {
+    if (!o || !volume.data) return
+    downloadCsv(`avdan-dashboard-${lagosDateKey()}.csv`, ['Metric', 'Value'], [
+      ['Active Orders', o.active_orders],
+      ['Orders Today', o.orders_today],
+      ['Riders Online', o.riders_online],
+      ['Revenue released today (kobo)', o.released_revenue_today_kobo],
+      ['Total GMV (kobo)', o.gmv_total_kobo],
+      ['Ordered Today (kobo)', o.gmv_today_kobo],
+      ['Pending Disputes', o.pending_disputes],
+      [],
+      ['Date', 'Order Count', 'Order value (kobo)', 'Released revenue (kobo)'],
+      ...volume.data.data.map((d) => [d.period.slice(0, 10), d.order_count, d.volume_kobo, d.released_revenue_kobo]),
+    ])
+  }
 
-      {overviewError && !overview && (
-        <EmptyState
-          title="Couldn't load the platform numbers"
-          description="Check your connection and try again."
-          action={{ label: 'Retry', onClick: () => void refetch() }}
-        />
+  const queues = attention.data
+    ? QUEUES.filter((q) => (isAdmin || !q.adminOnly) && attention.data[q.key] > 0)
+    : []
+  const hasStats = overview.isLoading || Boolean(o)
+
+  return (
+    <PageWrapper>
+      <PageHeader
+        title={firstName ? `Welcome back, ${firstName}` : 'Dashboard'}
+        description={
+          <>
+            What is happening across AVDAN.
+            {o && overview.dataUpdatedAt > 0 && ` Last updated ${formatDateTime(overview.dataUpdatedAt)} (WAT).`}
+          </>
+        }
+        actions={
+          <>
+            <Button variant="outline" className="min-h-11" onClick={handleExport} disabled={!o || !volume.data}>
+              <Download className="mr-2 h-4 w-4" aria-hidden />
+              Export CSV
+            </Button>
+            <Button variant="outline" className="min-h-11" onClick={refresh}>
+              <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
+              Refresh
+            </Button>
+          </>
+        }
+      />
+
+      {overview.isError && (
+        o ? (
+          <Notice tone="gold">
+            The platform numbers could not be refreshed. Showing what loaded at {formatDateTime(overview.dataUpdatedAt)}.
+          </Notice>
+        ) : (
+          <InlineError message="Could not load the platform numbers." onRetry={() => void overview.refetch()} />
+        )
       )}
 
-      {/* Stats Row: each card opens the full list behind its number. */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Link href={ROUTES.activeOrders} className="block rounded-lg transition-shadow hover:shadow-md">
-          <StatsCard
-            title="Active Orders"
-            value={overview?.active_orders ?? '—'}
-            icon={<ShoppingBag className="h-5 w-5" />}
-            loading={overviewLoading}
-            subtitle={overview ? `${overview.orders_today} orders today` : undefined}
-            className="h-full"
+      {hasStats && (
+        <StatGrid cols={4}>
+          <StatCard
+            label="Active orders"
+            value={o?.active_orders ?? '—'}
+            hint={o ? `${o.orders_today} orders today` : undefined}
+            loading={overview.isLoading}
+            href={ROUTES.activeOrders}
+            linkAs={Link}
           />
-        </Link>
-        <Link href={ROUTES.onlineRiders} className="block rounded-lg transition-shadow hover:shadow-md">
-          <StatsCard
-            title="Riders Online"
-            value={overview?.riders_online ?? '—'}
-            icon={<Bike className="h-5 w-5" />}
-            loading={overviewLoading}
-            className="h-full"
+          <StatCard
+            label="Riders online"
+            value={o?.riders_online ?? '—'}
+            hint="Live availability"
+            icon={<Bike className="h-4 w-4" aria-hidden />}
+            loading={overview.isLoading}
+            href={ROUTES.onlineRiders}
+            linkAs={Link}
           />
-        </Link>
-        <Link href={ROUTES.revenue} className="block rounded-lg transition-shadow hover:shadow-md">
-          <StatsCard
-            title="Revenue Today"
-            value={overview ? formatKobo(overview.revenue_today_kobo) : '—'}
-            icon={<TrendingUp className="h-5 w-5" />}
-            loading={overviewLoading}
-            className="h-full"
+          <StatCard
+            tone="blue"
+            label="Revenue today"
+            value={o ? formatKobo(o.released_revenue_today_kobo) : '—'}
+            hint="Released to AVDAN"
+            loading={overview.isLoading}
+            href={ROUTES.revenue}
+            linkAs={Link}
           />
-        </Link>
-        <Link href={ROUTES.gmv} className="block rounded-lg transition-shadow hover:shadow-md">
-          <StatsCard
-            title="Total GMV"
-            value={overview ? formatKobo(overview.gmv_total_kobo) : '—'}
-            icon={<DollarSign className="h-5 w-5" />}
-            loading={overviewLoading}
-            tone="accent"
-            subtitle={overview ? `${formatKobo(overview.gmv_today_kobo)} ordered today` : undefined}
-            className="h-full"
+          <StatCard
+            label="Total GMV"
+            value={o ? formatKobo(o.gmv_total_kobo) : '—'}
+            hint={o ? `${formatKobo(o.gmv_today_kobo)} ordered today` : undefined}
+            loading={overview.isLoading}
+            href={ROUTES.gmv}
+            linkAs={Link}
           />
-        </Link>
+        </StatGrid>
+      )}
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <ChartPanel
+          title="Orders over time"
+          description="Orders placed, last 30 days"
+          total={points ? String(points.reduce((sum, d) => sum + d.order_count, 0)) : undefined}
+          points={points?.map((d) => ({ label: bucketLabel(d.period), value: d.order_count }))}
+          type="area"
+          seriesName="Orders"
+          loading={volume.isLoading}
+          failed={volume.isError}
+          onRetry={() => void volume.refetch()}
+        />
+        <ChartPanel
+          title="AVDAN revenue"
+          description="Released earnings, last 30 days"
+          total={volume.data ? formatKobo(volume.data.released_revenue_kobo) : undefined}
+          points={points?.map((d) => ({ label: bucketLabel(d.period), value: d.released_revenue_kobo }))}
+          type="bar"
+          seriesName="Revenue"
+          format={formatKobo}
+          tick={nairaTick}
+          loading={volume.isLoading}
+          failed={volume.isError}
+          onRetry={() => void volume.refetch()}
+        />
       </div>
+      <p className="text-xs text-muted-foreground">{REVENUE_NOTE}</p>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="shadow-card">
-          <CardHeader>
-            <CardTitle className="font-display">Order Volume (30 days)</CardTitle>
-            <CardDescription>Daily order count over the last month</CardDescription>
-          </CardHeader>
-          <CardContent className="h-64">
-            {volumeLoading ? (
-              <Skeleton className="h-full w-full" />
-            ) : volumeError && !volumeData ? (
-              <EmptyState
-                title="Couldn't load this chart"
-                action={{ label: 'Retry', onClick: () => void refetchVolume() }}
-              />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={volumeData?.data ?? []}
-                  margin={{ top: 5, right: 20, bottom: 5, left: 0 }}
-                >
-                  <defs>
-                    <linearGradient id="colorOrders" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={BRAND_PRIMARY} stopOpacity={0.3} />
-                      <stop offset="95%" stopColor={BRAND_PRIMARY} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke={BORDER_COLOR} />
-                  <XAxis
-                    dataKey="period"
-                    tick={{ fontSize: 12 }}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v: string) => v.slice(5, 10)}
-                  />
-                  <YAxis tick={{ fontSize: 12 }} tickLine={false} axisLine={false} />
-                  <Tooltip
-                    contentStyle={{
-                      background: POPOVER_COLOR,
-                      border: `1px solid ${BORDER_COLOR}`,
-                      borderRadius: 8,
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="order_count"
-                    name="Orders"
-                    stroke={BRAND_PRIMARY}
-                    fillOpacity={1}
-                    fill="url(#colorOrders)"
-                    strokeWidth={2}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
+      <ChartPanel
+        title="Order value"
+        description="Orders placed in the last 30 days, leaving out unpaid, cancelled and rejected ones"
+        total={points ? formatKobo(points.reduce((sum, d) => sum + d.volume_kobo, 0)) : undefined}
+        points={points?.map((d) => ({ label: bucketLabel(d.period), value: d.volume_kobo }))}
+        type="bar"
+        seriesName="Order value"
+        format={formatKobo}
+        tick={nairaTick}
+        loading={volume.isLoading}
+        failed={volume.isError}
+        onRetry={() => void volume.refetch()}
+      />
 
-        <Card className="shadow-card">
-          <CardHeader>
-            <CardTitle className="font-display">Order value (30 days)</CardTitle>
-            <CardDescription>Orders placed, leaving out unpaid, cancelled and rejected ones</CardDescription>
-          </CardHeader>
-          <CardContent className="h-64">
-            {volumeLoading ? (
-              <Skeleton className="h-full w-full" />
-            ) : volumeError && !volumeData ? (
-              <EmptyState
-                title="Couldn't load this chart"
-                action={{ label: 'Retry', onClick: () => void refetchVolume() }}
-              />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={volumeData?.data ?? []}
-                  margin={{ top: 5, right: 20, bottom: 5, left: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke={BORDER_COLOR} />
-                  <XAxis
-                    dataKey="period"
-                    tick={{ fontSize: 11 }}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v: string) => v.slice(5, 10)}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 11 }}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v: number) => `₦${(v / 100000).toFixed(0)}k`}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      background: POPOVER_COLOR,
-                      border: `1px solid ${BORDER_COLOR}`,
-                      borderRadius: 8,
-                    }}
-                    formatter={(value: unknown) => [formatKobo(Number(value)), 'Order value']}
-                  />
-                  <Bar dataKey="volume_kobo" name="Order value" fill={BRAND_PRIMARY} radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Panel className="min-w-0">
+          <h2 className="text-base font-bold">Needs your attention</h2>
+          <p className="mb-2 text-xs text-muted-foreground">Work queues across the marketplace</p>
+          {attention.isLoading ? (
+            <Skeleton className="h-32 w-full" />
+          ) : !attention.data ? (
+            <InlineError message="Could not load the work queues." onRetry={() => void attention.refetch()} />
+          ) : queues.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Everything is up to date. No work is waiting.</p>
+          ) : (
+            <ul>
+              {queues.map((q) => (
+                <li key={q.key}>
+                  <Link href={q.href} className={ROW}>
+                    <q.icon className="h-5 w-5 shrink-0 text-warning" aria-hidden />
+                    <span className="min-w-0 flex-1 text-sm font-bold">{q.label}</span>
+                    <span className="tnum rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-bold text-destructive">
+                      {attention.data[q.key]}
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
 
-      {/* Pending Disputes table */}
-      <Card className="shadow-card">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <div>
-            <CardTitle className="font-display">Recent Open Disputes</CardTitle>
-            <CardDescription>Most recent items awaiting resolution</CardDescription>
+        <Panel className="min-w-0">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold">Recent disputes</h2>
+              <p className="mb-2 text-xs text-muted-foreground">Open and under review</p>
+            </div>
+            <Link href={ROUTES.disputes} className="inline-flex min-h-11 items-center text-sm font-bold text-info hover:underline">
+              All disputes
+            </Link>
           </div>
-          <Link href={ROUTES.disputes} className="text-sm font-medium text-primary hover:underline">
-            View all
-          </Link>
-        </CardHeader>
-        <CardContent className="p-0">
-          <DataTable
-            columns={DISPUTE_COLUMNS}
-            data={disputesData?.items ?? []}
-            keyExtractor={(row) => row.id}
-            loading={disputesLoading}
-            error={disputesError && !disputesData}
-            errorMessage="Couldn't load disputes."
-            onRetry={() => void refetchDisputes()}
-            emptyMessage="No open disputes."
-          />
-        </CardContent>
-      </Card>
-    </div>
+          {disputes.isLoading ? (
+            <Skeleton className="h-32 w-full" />
+          ) : !disputes.data ? (
+            <InlineError message="Could not load disputes." onRetry={() => void disputes.refetch()} />
+          ) : disputes.data.items.length === 0 ? (
+            <StateView className="border-0 py-4" title="No open disputes" message="You are all caught up." />
+          ) : (
+            <ul>
+              {disputes.data.items.map((d) => (
+                <li key={d.id}>
+                  <Link href={ROUTES.dispute(d.id)} className={ROW}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-bold capitalize">{d.reason.replace(/_/g, ' ')}</span>
+                      <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                        #{d.id.slice(0, 8)} · order #{d.order_id.slice(0, 8)} · {d.raised_by} · {formatAgo(d.created_at)}
+                      </span>
+                    </span>
+                    <RecordStatusPill status={d.status} />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </PageWrapper>
   )
 }

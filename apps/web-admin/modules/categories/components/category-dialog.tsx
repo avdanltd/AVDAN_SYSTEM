@@ -4,12 +4,9 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
+  Button,
+  CategoryIcon,
+  FilterSelect,
   Form,
   FormControl,
   FormField,
@@ -17,13 +14,8 @@ import {
   FormLabel,
   FormMessage,
   Input,
+  ResponsiveDialog,
   Textarea,
-  Button,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from '@avdan/ui'
 import { categoryCreateSchema, type CategoryCreateForm } from '../schemas/category.schemas'
 import {
@@ -33,6 +25,9 @@ import {
   useUpdateCategory,
 } from '../hooks/use-categories'
 import type { Category } from '../types'
+
+/** The icons CategoryIcon can draw; anything else shows the plain tag. */
+const ICONS = ['activity', 'baby', 'book', 'cpu', 'heart', 'home', 'shirt', 'shopping-bag']
 
 interface CategoryDialogProps {
   open: boolean
@@ -98,8 +93,17 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
     }
 
     if (editing) {
+      // The API skips null fields on update, so an emptied field is sent as "" to clear it.
       update(
-        { id: editing.id, data: { ...payload, parent_id: parent_id === 'none' ? '' : parent_id } },
+        {
+          id: editing.id,
+          data: {
+            ...payload,
+            description: values.description ?? '',
+            icon: values.icon ?? '',
+            parent_id: parent_id === 'none' ? '' : parent_id,
+          },
+        },
         { onSuccess: () => { form.reset(); onOpenChange(false) } },
       )
     } else {
@@ -107,20 +111,31 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
     }
   }
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{editing ? 'Edit Category' : defaultParentId ? 'New Sub-category' : 'New Category'}</DialogTitle>
-          <DialogDescription>
-            {editing
-              ? 'Update category details. Changes apply immediately to all vendors and products.'
-              : 'Create a new product category that vendors can assign to their products.'}
-          </DialogDescription>
-        </DialogHeader>
+  const formId = 'category-form'
 
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={(next) => { if (!isPending) onOpenChange(next) }}
+      title={editing ? 'Edit category' : defaultParentId ? 'New sub-category' : 'New category'}
+      description={
+        editing
+          ? 'Changes apply immediately to all vendors and products.'
+          : 'Vendors can assign this category to their products.'
+      }
+      footer={
+        <>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => onOpenChange(false)} disabled={isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} className="min-h-11" disabled={isPending}>
+            {isPending ? (editing ? 'Saving…' : 'Creating…') : (editing ? 'Save changes' : 'Create category')}
+          </Button>
+        </>
+      }
+    >
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
+          <form id={formId} onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4">
             <FormField
               control={form.control}
               name="name"
@@ -128,7 +143,7 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
                 <FormItem>
                   <FormLabel>Name</FormLabel>
                   <FormControl>
-                    <Input placeholder="e.g. Electronics" {...field} />
+                    <Input className="h-11" placeholder="e.g. Electronics" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -141,19 +156,20 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Parent category <span className="text-xs text-muted-foreground">(makes this a sub-category)</span></FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange} disabled={hasChildren}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="None (top-level)" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="none">None (top-level category)</SelectItem>
-                      {parents.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <fieldset disabled={hasChildren} className="min-w-0">
+                      <FilterSelect
+                        label="Parent category"
+                        className="w-full disabled:opacity-50"
+                        value={field.value}
+                        onChange={field.onChange}
+                        options={[
+                          { value: 'none', label: 'None (top-level category)' },
+                          ...parents.map((c) => ({ value: c.id, label: c.name })),
+                        ]}
+                      />
+                    </fieldset>
+                  </FormControl>
                   {hasChildren && (
                     <p className="text-xs text-muted-foreground">
                       This category has sub-categories, so it can&apos;t be placed under another one.
@@ -171,7 +187,7 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
                 <FormItem>
                   <FormLabel>Commission (%)</FormLabel>
                   <FormControl>
-                    <Input type="number" min={0} max={90} placeholder="Leave empty to inherit" {...field} />
+                    <Input className="h-11" type="number" min={0} max={90} placeholder="Leave empty to inherit" {...field} />
                   </FormControl>
                   <p className="text-xs text-muted-foreground">
                     AVDAN&apos;s share of commission-priced products. Empty uses the parent category&apos;s rate, or
@@ -187,10 +203,28 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
               name="icon"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Icon name <span className="text-xs text-muted-foreground">(lucide icon slug)</span></FormLabel>
-                  <FormControl>
-                    <Input placeholder="e.g. cpu, shopping-bag, heart" {...field} />
-                  </FormControl>
+                  <FormLabel>Icon</FormLabel>
+                  <div role="group" aria-label="Icon" className="flex flex-wrap gap-2">
+                    {['', ...ICONS, ...(field.value && !ICONS.includes(field.value.toLowerCase()) ? [field.value] : [])].map((name) => {
+                      const selected = (field.value ?? '').toLowerCase() === name.toLowerCase()
+                      return (
+                        <button
+                          key={name || 'none'}
+                          type="button"
+                          aria-pressed={selected}
+                          aria-label={name || 'Default tag'}
+                          title={name || 'Default tag'}
+                          onClick={() => field.onChange(name)}
+                          className={`flex h-11 w-11 items-center justify-center rounded-xl border-2 ${
+                            selected ? 'border-info bg-info-muted text-info' : 'border-border text-muted-foreground'
+                          }`}
+                        >
+                          <CategoryIcon name={name} className="h-5 w-5" />
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <p className="text-xs text-muted-foreground">Selected: {field.value || 'default tag'}</p>
                   <FormMessage />
                 </FormItem>
               )}
@@ -222,24 +256,14 @@ export function CategoryDialog({ open, onOpenChange, editing, defaultParentId }:
                 <FormItem>
                   <FormLabel>Sort order <span className="text-xs text-muted-foreground">(lower = appears first)</span></FormLabel>
                   <FormControl>
-                    <Input type="number" min={0} {...field} />
+                    <Input className="h-11" type="number" min={0} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
-
-            <DialogFooter className="mt-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isPending}>
-                {isPending ? (editing ? 'Saving…' : 'Creating…') : (editing ? 'Save changes' : 'Create category')}
-              </Button>
-            </DialogFooter>
           </form>
         </Form>
-      </DialogContent>
-    </Dialog>
+    </ResponsiveDialog>
   )
 }

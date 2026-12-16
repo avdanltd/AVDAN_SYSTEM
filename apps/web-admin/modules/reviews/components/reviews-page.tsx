@@ -1,26 +1,26 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import type { AdminReview } from '@avdan/types'
-
 import {
-  Badge,
+  ActionDialog,
   Button,
-  Column,
-  DataTable,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
+  FilterBar,
+  FilterSelect,
+  FilterTabs,
+  PageHeader,
+  RecordStatusPill,
+  RecordTable,
   StarRating,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  Textarea,
+  StateView,
+  StatusPill,
+  type RecordColumn,
 } from '@avdan/ui'
+import { PageWrapper } from '@/components/layout/page-wrapper'
+import { ROUTES } from '@/config/routes'
 import { formatDate } from '@/lib/format'
-import { Pagination } from '@/modules/shared/components/pagination'
+import { useSession } from '@/modules/auth/hooks/use-session'
 import { useAdminReviews, useDismissReports, useHideReview, useUnhideReview } from '../hooks/use-reviews'
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -34,14 +34,43 @@ const OUTCOME_LABEL: Record<string, string> = {
   DISPUTE_RESOLVED: 'Dispute resolved',
 }
 
+const TARGET_LABEL: Record<string, string> = { product: 'Product', vendor: 'Vendor', rider: 'Rider' }
+
+type Action = { kind: 'hide' | 'restore' | 'dismiss'; review: AdminReview }
+
+function subject(r: AdminReview): string {
+  if (r.target_type === 'product') return r.product_name ?? 'Product'
+  if (r.target_type === 'rider') return r.rider_name ?? 'Rider'
+  return r.vendor_name ?? 'Vendor'
+}
+
+/** Moderation is admin only; Support opening the address is told so and nothing is fetched. */
 export function ReviewsPage() {
+  const { role } = useSession()
+  if (role === null) return null
+  if (role !== 'admin') {
+    return (
+      <PageWrapper>
+        <PageHeader className="mb-0" title="Reviews" />
+        <StateView
+          art="lock"
+          title="Administrators only"
+          message="Review moderation is not available to your account."
+          action={{ label: 'Go to dashboard', href: ROUTES.home }}
+        />
+      </PageWrapper>
+    )
+  }
+  return <ReviewModeration />
+}
+
+function ReviewModeration() {
   const [status, setStatus] = useState('visible')
   const [target, setTarget] = useState('ALL')
   const [lowOnly, setLowOnly] = useState(false)
   const [reportedOnly, setReportedOnly] = useState(false)
   const [page, setPage] = useState(1)
-  const [hiding, setHiding] = useState<AdminReview | null>(null)
-  const [reason, setReason] = useState('')
+  const [action, setAction] = useState<Action | null>(null)
   const hide = useHideReview()
   const unhide = useUnhideReview()
   const dismiss = useDismissReports()
@@ -52,48 +81,64 @@ export function ReviewsPage() {
   if (lowOnly) params.max_rating = '2'
   if (reportedOnly) params.reported = 'true'
   const query = useAdminReviews(params)
-  const items = query.data?.items ?? []
-  const pages = query.data ? Math.ceil(query.data.total / (query.data.page_size || 20)) : 1
+  const total = query.data?.total ?? 0
+  const pageSize = query.data?.page_size || 20
+  const filtered = target !== 'ALL' || lowOnly || reportedOnly
 
-  const columns: Column<AdminReview>[] = [
-    {
-      key: 'rating',
-      header: 'Rating',
-      cell: (r) => <StarRating value={r.rating} size={14} />,
-    },
+  function close() {
+    hide.reset()
+    unhide.reset()
+    dismiss.reset()
+    setAction(null)
+  }
+
+  const columns: RecordColumn<AdminReview>[] = [
     {
       key: 'about',
       header: 'About',
+      primary: true,
       cell: (r) => (
         <div>
-          <p className="font-medium text-foreground">
-            {r.target_type === 'product'
-              ? (r.product_name ?? 'Product')
-              : r.target_type === 'rider'
-                ? (r.rider_name ?? 'Rider')
-                : (r.vendor_name ?? 'Vendor')}
-          </p>
+          <p className="font-bold">{subject(r)}</p>
           <p className="text-xs text-muted-foreground">
-            {r.target_type === 'product' ? `Product · ${r.vendor_name ?? ''}` : r.target_type === 'rider' ? 'Rider' : 'Vendor'}
+            {TARGET_LABEL[r.target_type] ?? r.target_type}
+            {r.target_type === 'product' && r.vendor_name ? ` · ${r.vendor_name}` : ''}
           </p>
         </div>
       ),
     },
     {
+      key: 'reviewer',
+      header: 'Reviewer',
+      cell: (r) => (
+        <div>
+          <p>{r.customer_name ?? 'Customer'}</p>
+          <p className="text-xs text-muted-foreground">{formatDate(r.created_at)}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'rating',
+      header: 'Rating',
+      cell: (r) => (
+        <span role="img" aria-label={`${r.rating} out of 5`} className="inline-flex">
+          <StarRating value={r.rating} size={14} />
+        </span>
+      ),
+    },
+    {
       key: 'comment',
       header: 'Review',
+      className: 'lg:max-w-sm',
       cell: (r) => (
-        <div className="max-w-sm">
-          <p className="line-clamp-3 text-sm text-foreground">{r.comment ?? <span className="text-muted-foreground">No comment</span>}</p>
+        <div>
+          <p className="whitespace-pre-wrap">{r.comment ?? <span className="text-muted-foreground">No comment</span>}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {r.customer_name ?? 'Customer'} · {OUTCOME_LABEL[r.order_outcome] ?? r.order_outcome} ·{' '}
-            {formatDate(r.created_at)}
+            <Link href={ROUTES.order(r.order_id)} className="font-bold text-info underline-offset-2 hover:underline">
+              Order
+            </Link>{' '}
+            · {OUTCOME_LABEL[r.order_outcome] ?? r.order_outcome}
           </p>
-          {r.report_count > 0 && (
-            <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-[11px] font-semibold text-destructive-foreground">
-              {r.report_count} report{r.report_count === 1 ? '' : 's'}: {r.report_reasons.join(', ')}
-            </p>
-          )}
           {r.status === 'hidden' && (
             <p className="mt-1 text-xs text-destructive">
               Hidden by {r.hidden_by_name ?? 'an admin'}: {r.hidden_reason}
@@ -103,118 +148,141 @@ export function ReviewsPage() {
       ),
     },
     {
-      key: 'status',
-      header: 'Status',
-      cell: (r) => <Badge variant={r.status === 'visible' ? 'secondary' : 'outline'}>{r.status === 'visible' ? 'Visible' : 'Hidden'}</Badge>,
+      key: 'reports',
+      header: 'Reports',
+      cell: (r) =>
+        (r.report_count ?? 0) > 0 ? (
+          <div>
+            <StatusPill tone="red">
+              {r.report_count} report{r.report_count === 1 ? '' : 's'}
+            </StatusPill>
+            <p className="mt-1 text-xs text-muted-foreground">{r.report_reasons?.join(', ')}</p>
+          </div>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
     },
+    { key: 'status', header: 'Status', cell: (r) => <RecordStatusPill status={r.status} /> },
     {
       key: 'actions',
-      header: '',
+      header: 'Actions',
+      actions: true,
       cell: (r) =>
         r.status === 'visible' ? (
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => { setHiding(r); setReason('') }}>
+          <>
+            <Button size="sm" variant="outline" className="min-h-11" onClick={() => setAction({ kind: 'hide', review: r })}>
               Hide
             </Button>
-            {r.report_count > 0 && (
-              <Button size="sm" variant="ghost" disabled={dismiss.isPending} onClick={() => dismiss.mutate(r.id)}>
+            {(r.report_count ?? 0) > 0 && (
+              <Button size="sm" variant="ghost" className="min-h-11 text-info" onClick={() => setAction({ kind: 'dismiss', review: r })}>
                 Dismiss reports
               </Button>
             )}
-          </div>
+          </>
         ) : (
-          <Button size="sm" variant="outline" disabled={unhide.isPending} onClick={() => unhide.mutate(r.id)}>
+          <Button size="sm" variant="outline" className="min-h-11" onClick={() => setAction({ kind: 'restore', review: r })}>
             Restore
           </Button>
         ),
     },
   ]
 
+  const dialog = {
+    hide: {
+      title: 'Hide this review?',
+      description: 'It will stop counting toward the rating and disappear from the storefront. You can restore it later. Your name is recorded.',
+      confirm: 'Hide review',
+      mutation: hide,
+    },
+    restore: {
+      title: 'Restore this review?',
+      description: 'It will show on the storefront again and count toward the rating.',
+      confirm: 'Restore review',
+      mutation: unhide,
+    },
+    dismiss: {
+      title: 'Dismiss reports?',
+      description: 'The review stays up and its open reports are closed.',
+      confirm: 'Dismiss reports',
+      mutation: dismiss,
+    },
+  }[action?.kind ?? 'hide']
+
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div>
-        <h1 className="font-display text-2xl font-semibold text-foreground">Reviews</h1>
-        <p className="text-sm text-muted-foreground">
-          Customer ratings of products and vendors, left after an order ends. Hide anything abusive or
-          off-topic — hidden reviews stop counting toward ratings and disappear from the storefront.
-        </p>
-      </div>
+    <PageWrapper>
+      <PageHeader
+        className="mb-0"
+        title="Reviews"
+        description="Customer ratings left after an order ends. Hidden reviews stop counting toward ratings and leave the storefront."
+      />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={status} onValueChange={(v) => { setStatus(v); setPage(1) }}>
-          <TabsList>
-            <TabsTrigger value="visible">Visible</TabsTrigger>
-            <TabsTrigger value="hidden">Hidden</TabsTrigger>
-            <TabsTrigger value="ALL">All</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        <div className="flex flex-wrap items-center gap-3">
-          <Tabs value={target} onValueChange={(v) => { setTarget(v); setPage(1) }}>
-            <TabsList>
-              <TabsTrigger value="ALL">Everything</TabsTrigger>
-              <TabsTrigger value="product">Products</TabsTrigger>
-              <TabsTrigger value="vendor">Vendors</TabsTrigger>
-              <TabsTrigger value="rider">Riders</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <Button
-            variant={reportedOnly ? 'destructive' : 'outline'}
-            size="sm"
-            onClick={() => { setReportedOnly(!reportedOnly); setPage(1) }}
-          >
-            {reportedOnly ? 'Showing reported only' : 'Reported by users'}
-          </Button>
-          <Button variant={lowOnly ? 'default' : 'outline'} size="sm" onClick={() => { setLowOnly(!lowOnly); setPage(1) }}>
-            {lowOnly ? 'Showing 1–2★ only' : 'Low ratings only'}
-          </Button>
-        </div>
-      </div>
-
-      <div className="rounded-lg border border-border bg-background">
-        <DataTable
-          columns={columns}
-          data={items}
-          keyExtractor={(r) => r.id}
-          loading={query.isLoading}
-          error={query.isError}
-          errorMessage="Couldn't load reviews."
-          onRetry={() => query.refetch()}
-          emptyMessage="No reviews here yet."
+      <FilterTabs
+        label="Review visibility"
+        value={status}
+        onChange={(v) => { setStatus(v); setPage(1) }}
+        options={[
+          { value: 'visible', label: 'Visible' },
+          { value: 'hidden', label: 'Hidden' },
+          { value: 'ALL', label: 'All' },
+        ]}
+      />
+      <FilterBar>
+        <FilterSelect
+          label="Review type"
+          value={target}
+          onChange={(v) => { setTarget(v); setPage(1) }}
+          options={[
+            { value: 'ALL', label: 'All types' },
+            { value: 'product', label: 'Products' },
+            { value: 'vendor', label: 'Vendors' },
+            { value: 'rider', label: 'Riders' },
+          ]}
         />
-        <Pagination page={page} pages={pages} total={query.data?.total ?? 0} onPageChange={setPage} />
-      </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+          <input type="checkbox" className="h-4 w-4 accent-info" checked={reportedOnly} onChange={(e) => { setReportedOnly(e.target.checked); setPage(1) }} />
+          Reported only
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+          <input type="checkbox" className="h-4 w-4 accent-info" checked={lowOnly} onChange={(e) => { setLowOnly(e.target.checked); setPage(1) }} />
+          Low ratings (1–2★)
+        </label>
+      </FilterBar>
 
-      <Dialog open={hiding !== null} onOpenChange={(open) => !open && setHiding(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Hide this review?</DialogTitle>
-            <DialogDescription>
-              It will stop counting toward the rating and disappear from the storefront. You can restore it
-              later. Your name is recorded.
-            </DialogDescription>
-          </DialogHeader>
-          {hiding?.comment && <p className="rounded-md bg-secondary p-3 text-sm">{hiding.comment}</p>}
-          <Textarea
-            rows={3}
-            maxLength={500}
-            placeholder="Reason (required) — e.g. abusive language, spam, wrong vendor"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setHiding(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={reason.trim().length < 3 || hide.isPending}
-              onClick={() => hiding && hide.mutate({ id: hiding.id, reason: reason.trim() }, { onSuccess: () => setHiding(null) })}
-            >
-              {hide.isPending ? 'Hiding…' : 'Hide review'}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+      <RecordTable
+        label="Review moderation"
+        columns={columns}
+        rows={query.data?.items ?? []}
+        rowKey={(r) => r.id}
+        loading={query.isLoading}
+        error={query.isError && "Couldn't load reviews."}
+        onRetry={() => void query.refetch()}
+        filtered={filtered}
+        onClearFilters={() => { setTarget('ALL'); setLowOnly(false); setReportedOnly(false); setPage(1) }}
+        empty={{ art: 'review', title: 'No reviews here yet' }}
+        pagination={{ page, pages: Math.ceil(total / pageSize), total, pageSize, noun: 'reviews', onPageChange: setPage }}
+      />
+
+      <ActionDialog
+        key={action ? `${action.kind}-${action.review.id}` : 'closed'}
+        open={action !== null}
+        onOpenChange={(open) => !open && close()}
+        title={dialog.title}
+        description={dialog.description}
+        confirmLabel={dialog.confirm}
+        destructive={action?.kind === 'hide'}
+        reason={action?.kind === 'hide' ? { label: 'Reason', placeholder: 'e.g. abusive language, spam, wrong vendor', minLength: 3, maxLength: 500 } : undefined}
+        loading={dialog.mutation.isPending}
+        error={dialog.mutation.error?.message}
+        onConfirm={({ reason }) => {
+          if (!action) return
+          const id = action.review.id
+          if (action.kind === 'hide') hide.mutate({ id, reason }, { onSuccess: close })
+          else if (action.kind === 'restore') unhide.mutate(id, { onSuccess: close })
+          else dismiss.mutate(id, { onSuccess: close })
+        }}
+      >
+        {action?.review.comment && <p className="rounded-xl bg-secondary p-3 text-sm">{action.review.comment}</p>}
+      </ActionDialog>
+    </PageWrapper>
   )
 }

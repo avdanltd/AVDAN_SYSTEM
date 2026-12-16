@@ -1,22 +1,30 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useQueryClient } from '@tanstack/react-query'
+import { Bike, ChevronRight, Plus, RefreshCw } from 'lucide-react'
+
 import {
-  Badge,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  OrderStatusBadge,
+  FilterTabs,
+  InlineError,
+  OrderStatusPill,
+  PageHeader,
+  Pagination,
+  Panel,
+  RecordStatusPill,
   Skeleton,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
+  StatCard,
+  StateView,
 } from '@avdan/ui'
-import { Bike, CheckCircle2, MapPin, RefreshCw, Truck, Users, Wifi, WifiOff } from 'lucide-react'
+import { PageWrapper } from '@/components/layout/page-wrapper'
+import { ReadOnlyNotice } from '@/components/common/read-only-notice'
+import { formatKobo, formatRelativeTime } from '@/lib/format'
+import { ROUTES } from '@/config/routes'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useOnlineRiders } from '@/modules/analytics/hooks/use-drilldowns'
+import { mapsLink } from '@/modules/analytics/components/format-distance'
 import {
   useAllRiders,
   useAtHubOrders,
@@ -27,413 +35,264 @@ import {
   usePickedUpOrders,
   useReadyOrders,
 } from '../hooks/use-dispatch'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import type { DispatchOrder } from '../types'
 import { AssignRiderDialog } from './assign-rider-dialog'
-import { formatKobo, formatRelativeTime } from '@/lib/format'
-import { Pagination } from '@/modules/shared/components/pagination'
-import type { AvailableRider, DispatchOrder } from '../types'
 
-function RidersBadge() {
-  const { data: riders, isLoading, isError } = useAvailableRiders()
-  const count = riders?.length ?? 0
-  return (
-    <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2">
-      <Users className="h-4 w-4 text-muted-foreground" />
-      {isLoading ? (
-        <Skeleton className="h-4 w-16" />
-      ) : isError && !riders ? (
-        <span className="text-sm text-destructive">Couldn&apos;t load riders</span>
-      ) : (
-        <span className="text-sm">
-          <span className={count > 0 ? 'font-semibold text-success' : 'font-semibold text-destructive'}>
-            {count}
-          </span>
-          <span className="ml-1 text-muted-foreground">rider{count !== 1 ? 's' : ''} online</span>
-        </span>
-      )}
-    </div>
-  )
-}
+type Stage = 'ready' | 'picked' | 'transit' | 'at-hub' | 'out-for-delivery' | 'delivered'
 
-function OrderRow({ order, showAssign }: { order: DispatchOrder; showAssign: boolean }) {
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const isAdmin = useIsAdmin()
+function OrderCard({ order, onAssign }: { order: DispatchOrder; onAssign?: () => void }) {
   const itemCount = order.items.reduce((sum, i) => sum + i.quantity, 0)
+  const cells = [
+    { label: 'Pickup', value: order.vendor_name ?? '—' },
+    { label: 'Drop-off', value: [order.delivery_address?.city, order.hub_name && `via ${order.hub_name}`].filter(Boolean).join(' · ') || '—' },
+    { label: 'Items', value: `${itemCount} item${itemCount === 1 ? '' : 's'}` },
+    { label: 'Order value', value: formatKobo(order.total_kobo + order.delivery_fee_kobo) },
+  ]
 
   return (
-    <>
-      <div className="flex items-center justify-between rounded-lg border border-border bg-background px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs text-muted-foreground">#{order.id.slice(0, 8)}</span>
-            <OrderStatusBadge status={order.status} />
+    <article className="min-w-0 rounded-xl border border-border p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-mono text-xs font-bold">#{order.id.slice(0, 8).toUpperCase()}</p>
+        <OrderStatusPill status={order.status} />
+      </div>
+      <dl className="tnum mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+        {cells.map((c) => (
+          <div key={c.label} className="min-w-0">
+            <dt className="text-xs text-muted-foreground">{c.label}</dt>
+            <dd className="font-bold [overflow-wrap:anywhere]">{c.value}</dd>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-sm">
-            <span className="font-medium">{formatKobo(order.total_kobo + order.delivery_fee_kobo)}</span>
-            <span className="text-muted-foreground">
-              {itemCount} item{itemCount !== 1 ? 's' : ''}
-            </span>
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <MapPin className="h-3 w-3" />
-              {order.delivery_address?.city ?? '—'}
-            </span>
-            <span className="text-muted-foreground">{formatRelativeTime(order.updated_at)}</span>
-          </div>
-        </div>
-        {showAssign && (
-          order.rider_id ? (
-            <span className="ml-4 flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
-              <span className="flex flex-col leading-tight">
-                <span className="font-medium text-foreground">{order.rider_name ?? 'Rider assigned'}</span>
+        ))}
+        <div className="col-span-2 min-w-0">
+          <dt className="text-xs text-muted-foreground">Rider</dt>
+          <dd className="font-bold">
+            {order.rider_id ? (
+              <>
+                {order.rider_name ?? 'Rider assigned'}
                 {order.rider_phone && (
-                  <a href={`tel:${order.rider_phone}`} className="text-xs text-primary hover:underline">
+                  <a href={`tel:${order.rider_phone}`} className="ml-2 inline-flex min-h-6 items-center font-normal text-info hover:underline max-lg:min-h-11">
                     {order.rider_phone}
                   </a>
                 )}
-              </span>
-            </span>
-          ) : isAdmin && (
-            <Button
-              size="sm"
-              onClick={() => setDialogOpen(true)}
-              className="ml-4 shrink-0"
-            >
-              <Bike className="mr-1.5 h-3.5 w-3.5" />
-              Assign Rider
-            </Button>
-          )
-        )}
-      </div>
-
-      {dialogOpen && (
-        <AssignRiderDialog
-          orderId={order.id}
-          totalKobo={order.total_kobo + order.delivery_fee_kobo}
-          onOpenChange={(o) => !o && setDialogOpen(false)}
-        />
-      )}
-    </>
-  )
-}
-
-function OrderList({
-  orders,
-  isLoading,
-  isError,
-  onRetry,
-  showAssign,
-  page,
-  total,
-  pageSize,
-  onPage,
-}: {
-  orders: DispatchOrder[]
-  isLoading: boolean
-  isError?: boolean
-  onRetry?: () => void
-  showAssign: boolean
-  page: number
-  total: number
-  pageSize: number
-  onPage: (p: number) => void
-}) {
-  if (isLoading) {
-    return (
-      <div className="space-y-2">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-16 w-full rounded-lg" />
-        ))}
-      </div>
-    )
-  }
-
-  if (isError) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12 text-center">
-        <Truck className="mb-3 h-10 w-10 text-destructive/40" />
-        <p className="text-sm font-medium text-destructive">Couldn't load this queue.</p>
-        {onRetry && (
-          <Button variant="outline" size="sm" className="mt-3" onClick={onRetry}>
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-            Retry
+              </>
+            ) : (
+              'Unassigned'
+            )}
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <span className="text-xs text-muted-foreground">Updated {formatRelativeTime(order.updated_at)}</span>
+        <span className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="min-h-11">
+            <Link href={ROUTES.order(order.id)}>View order</Link>
           </Button>
-        )}
+          {onAssign && (
+            <Button className="min-h-11" onClick={onAssign}>
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden /> Assign rider
+            </Button>
+          )}
+        </span>
       </div>
-    )
-  }
-
-  if (orders.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12 text-center">
-        <Truck className="mb-3 h-10 w-10 text-muted-foreground/40" />
-        <p className="text-sm text-muted-foreground">No orders in this queue</p>
-      </div>
-    )
-  }
-
-  const totalPages = Math.ceil(total / pageSize)
-
-  return (
-    <div className="space-y-3">
-      <div className="space-y-2">
-        {orders.map((order) => (
-          <OrderRow key={order.id} order={order} showAssign={showAssign} />
-        ))}
-      </div>
-      {totalPages > 1 && (
-        <Pagination page={page} pages={totalPages} total={total} onPageChange={onPage} />
-      )}
-    </div>
+    </article>
   )
 }
 
-function AllRidersList() {
+function AllRiders() {
   const { data: riders, isLoading, isError, refetch } = useAllRiders()
+  const { data: online } = useOnlineRiders()
+  const jobs = new Map(online?.map((r) => [r.id, r.active_assignments]))
+  const sorted = [...(riders ?? [])].sort((a, b) => Number(b.online) - Number(a.online))
 
   return (
-    <Card className="shadow-card">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-sm font-medium">All Riders</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-10 w-full" />
-            ))}
-          </div>
-        ) : isError && !riders ? (
-          <div className="py-4 text-center">
-            <p className="text-sm text-destructive">Couldn&apos;t load riders.</p>
-            <Button variant="outline" size="sm" className="mt-3" onClick={() => void refetch()}>
-              Retry
-            </Button>
-          </div>
-        ) : !riders?.length ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">
-            No riders yet. Create a rider account from Users.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {riders.map((rider: AvailableRider) => (
-              <li
-                key={rider.id}
-                className="flex items-center justify-between rounded-md border border-border px-3 py-2"
-              >
-                <div className="flex items-center gap-2">
-                  {rider.online ? (
-                    <Wifi className="h-3 w-3 text-success" />
-                  ) : (
-                    <WifiOff className="h-3 w-3 text-muted-foreground" />
-                  )}
-                  <span className="text-sm font-medium text-foreground">
-                    {rider.name ?? `Rider ${rider.id.slice(0, 8)}`}
+    <Panel className="min-w-0">
+      <h2 className="text-base font-bold">All riders</h2>
+      <p className="text-xs text-muted-foreground">Availability, assignments and last shared location</p>
+      {isLoading ? (
+        <div className="mt-3 space-y-2">
+          {Array.from({ length: 3 }, (_, i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : isError && !riders ? (
+        <InlineError className="mt-3" message="Couldn't load riders." onRetry={() => void refetch()} />
+      ) : !sorted.length ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">No riders yet. Create a rider account from Users.</p>
+      ) : (
+        <ul className="mt-2">
+          {sorted.map((rider) => {
+            const active = jobs.get(rider.id) ?? 0
+            const map = mapsLink(rider.lat, rider.lng)
+            return (
+              <li key={rider.id} className="border-t border-border py-2 first:border-t-0">
+                <Link href={ROUTES.rider(rider.id)} className="flex min-h-11 items-center gap-2 hover:text-info">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-bold">{rider.name ?? `Rider ${rider.id.slice(0, 8)}`}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      <span className="capitalize">{rider.vehicle_type}</span>
+                      {rider.vehicle_type && active ? ' · ' : ''}
+                      {active ? `${active} active` : ''}
+                    </span>
                   </span>
-                  {rider.vehicle_type && (
-                    <Badge variant="secondary" className="text-xs">
-                      {rider.vehicle_type}
-                    </Badge>
-                  )}
-                </div>
-                <span className="text-xs text-muted-foreground">
-                  {rider.lat != null
-                    ? `${Number(rider.lat).toFixed(4)}, ${Number(rider.lng).toFixed(4)}`
-                    : 'No GPS'}
-                </span>
+                  <RecordStatusPill status={!rider.online ? 'offline' : active ? 'on_delivery' : 'available'} />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                </Link>
+                {map ? (
+                  <a href={map} target="_blank" rel="noreferrer" className="tnum inline-flex min-h-6 items-center text-xs text-info hover:underline max-lg:min-h-11">
+                    {Number(rider.lat).toFixed(4)}, {Number(rider.lng).toFixed(4)}
+                  </a>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No GPS</p>
+                )}
               </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+            )
+          })}
+        </ul>
+      )}
+    </Panel>
   )
 }
 
 export function DispatchPage() {
   const queryClient = useQueryClient()
-  const [readyPage, setReadyPage] = useState(1)
-  const [pickedPage, setPickedPage] = useState(1)
-  const [transitPage, setTransitPage] = useState(1)
-  const [atHubPage, setAtHubPage] = useState(1)
-  const [outPage, setOutPage] = useState(1)
-  const [deliveredPage, setDeliveredPage] = useState(1)
+  const isAdmin = useIsAdmin()
+  const [stage, setStage] = useState<Stage>('ready')
+  const [assignId, setAssignId] = useState<string | null>(null)
+  const [pages, setPages] = useState<Record<Stage, number>>({
+    ready: 1,
+    picked: 1,
+    transit: 1,
+    'at-hub': 1,
+    'out-for-delivery': 1,
+    delivered: 1,
+  })
 
-  const { data: readyData, isLoading: loadingReady, isError: errorReady, refetch: refetchReady } = useReadyOrders(readyPage)
-  const { data: pickedData, isLoading: loadingPicked, isError: errorPicked, refetch: refetchPicked } = usePickedUpOrders(pickedPage)
-  const { data: transitData, isLoading: loadingTransit, isError: errorTransit, refetch: refetchTransit } = useInTransitOrders(transitPage)
-  const { data: atHubData, isLoading: loadingAtHub, isError: errorAtHub, refetch: refetchAtHub } = useAtHubOrders(atHubPage)
-  const { data: outData, isLoading: loadingOut, isError: errorOut, refetch: refetchOut } = useOutForDeliveryOrders(outPage)
-  const { data: deliveredData, isLoading: loadingDelivered, isError: errorDelivered, refetch: refetchDelivered } = useDeliveredOrders(deliveredPage)
+  const queues = {
+    ready: { label: 'Ready for pickup', query: useReadyOrders(pages.ready) },
+    picked: { label: 'Picked up', query: usePickedUpOrders(pages.picked) },
+    transit: { label: 'To hub', query: useInTransitOrders(pages.transit) },
+    'at-hub': { label: 'At hub / QA', query: useAtHubOrders(pages['at-hub']) },
+    'out-for-delivery': { label: 'Out for delivery', query: useOutForDeliveryOrders(pages['out-for-delivery']) },
+    delivered: { label: 'Delivered', query: useDeliveredOrders(pages.delivered) },
+  }
+  const available = useAvailableRiders()
 
-  function handleRefresh() {
-    void queryClient.invalidateQueries({ queryKey: ['dispatch-ready'] })
-    void queryClient.invalidateQueries({ queryKey: ['dispatch-picked-up'] })
-    void queryClient.invalidateQueries({ queryKey: ['dispatch-in-transit'] })
-    void queryClient.invalidateQueries({ queryKey: ['dispatch-at-hub'] })
-    void queryClient.invalidateQueries({ queryKey: ['dispatch-out-for-delivery'] })
-    void queryClient.invalidateQueries({ queryKey: ['dispatch-delivered'] })
-    void queryClient.invalidateQueries({ queryKey: ['dispatch-riders'] })
-    void queryClient.invalidateQueries({ queryKey: ['dispatch-all-riders'] })
+  const { label, query } = queues[stage]
+  const orders = query.data?.items ?? []
+  const total = query.data?.total ?? 0
+  const totalPages = Math.ceil(total / (query.data?.page_size ?? 20))
+  const assigning = queues.ready.query.data?.items.find((o) => o.id === assignId && !o.rider_id)
+
+  function refresh() {
+    for (const key of [
+      'dispatch-ready',
+      'dispatch-picked-up',
+      'dispatch-in-transit',
+      'dispatch-at-hub',
+      'dispatch-out-for-delivery',
+      'dispatch-delivered',
+      'dispatch-riders',
+      'dispatch-all-riders',
+      'admin-online-riders',
+    ]) {
+      void queryClient.invalidateQueries({ queryKey: [key] })
+    }
   }
 
   return (
-    <div className="space-y-6 p-6 max-sm:p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-foreground">Dispatch</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Assign riders to ready orders and monitor active deliveries.
+    <PageWrapper>
+      <PageHeader
+        title="Dispatch"
+        description="Coordinate rider assignments and monitor hub-to-customer fulfilment."
+        actions={
+          <>
+            <Button variant="outline" className="min-h-11" onClick={refresh}>
+              <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden /> Refresh
+            </Button>
+            <Button asChild variant="outline" className="min-h-11">
+              <Link href={ROUTES.onlineRiders}>
+                <Bike className="mr-1.5 h-4 w-4" aria-hidden /> Live riders
+              </Link>
+            </Button>
+          </>
+        }
+      />
+      <ReadOnlyNotice />
+
+      <div className="grid gap-3.5 sm:grid-cols-3">
+        <StatCard label="Ready for pickup" value={queues.ready.query.data?.total ?? '—'} loading={queues.ready.query.isLoading} />
+        <StatCard
+          label="Online riders"
+          value={available.data?.length ?? '—'}
+          hint={available.isError && !available.data ? "Couldn't load riders" : 'Available for assignment'}
+          loading={available.isLoading}
+          href={ROUTES.onlineRiders}
+          linkAs={Link}
+        />
+        <StatCard label="At hub / QA" value={queues['at-hub'].query.data?.total ?? '—'} hint="Across active hubs" loading={queues['at-hub'].query.isLoading} />
+      </div>
+
+      <FilterTabs
+        label="Dispatch stage"
+        value={stage}
+        onChange={setStage}
+        options={(Object.keys(queues) as Stage[]).map((key) => ({
+          value: key,
+          label: queues[key].label,
+          count: queues[key].query.data?.total,
+        }))}
+      />
+
+      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Panel className="min-w-0">
+          <h2 className="text-base font-bold">Order queue</h2>
+          <p className="text-xs text-muted-foreground">
+            {query.data ? `${total} order${total === 1 ? '' : 's'} · ${label}` : label}
           </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <RidersBadge />
-          <Button variant="outline" size="sm" onClick={handleRefresh}>
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-            Refresh
-          </Button>
-        </div>
+          <div className="mt-3 space-y-3" aria-busy={query.isLoading}>
+            {query.isLoading ? (
+              Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-44 w-full rounded-xl" />)
+            ) : query.isError && !query.data ? (
+              <InlineError message="Couldn't load this queue." onRetry={() => void query.refetch()} />
+            ) : orders.length === 0 ? (
+              <StateView title="Queue is clear" message="Orders appear here when they reach this stage." className="border-0" />
+            ) : (
+              <>
+                {query.isError && <InlineError message="Couldn't refresh this queue. Showing the last loaded orders." onRetry={() => void query.refetch()} />}
+                {orders.map((order) => (
+                  <OrderCard
+                    key={order.id}
+                    order={order}
+                    onAssign={
+                      isAdmin && order.status === 'READY_FOR_PICKUP' && !order.rider_id
+                        ? () => setAssignId(order.id)
+                        : undefined
+                    }
+                  />
+                ))}
+              </>
+            )}
+          </div>
+          {totalPages > 1 && (
+            <Pagination
+              variant="bar"
+              page={pages[stage]}
+              totalPages={totalPages}
+              total={total}
+              onPageChange={(page) => setPages((p) => ({ ...p, [stage]: page }))}
+            />
+          )}
+        </Panel>
+        <AllRiders />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2">
-          <Tabs defaultValue="ready">
-            <TabsList className="mb-4 flex h-auto max-w-full justify-start overflow-x-auto">
-              <TabsTrigger value="ready">
-                Ready for Pickup
-                {(readyData?.total ?? 0) > 0 && (
-                  <Badge variant="destructive" className="ml-2 text-xs">
-                    {readyData!.total}
-                  </Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="picked">
-                Picked Up
-                {(pickedData?.total ?? 0) > 0 && (
-                  <Badge variant="secondary" className="ml-2 text-xs">
-                    {pickedData!.total}
-                  </Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="transit">
-                To Hub
-                {(transitData?.total ?? 0) > 0 && (
-                  <Badge variant="secondary" className="ml-2 text-xs">
-                    {transitData!.total}
-                  </Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="at-hub">
-                At Hub / QA
-                {(atHubData?.total ?? 0) > 0 && (
-                  <Badge variant="secondary" className="ml-2 text-xs">
-                    {atHubData!.total}
-                  </Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="out-for-delivery">
-                Out for Delivery
-                {(outData?.total ?? 0) > 0 && (
-                  <Badge variant="secondary" className="ml-2 text-xs">
-                    {outData!.total}
-                  </Badge>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="delivered">
-                Delivered
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="ready">
-              <OrderList
-                orders={readyData?.items ?? []}
-                isLoading={loadingReady}
-                isError={errorReady}
-                onRetry={() => refetchReady()}
-                showAssign={true}
-                page={readyPage}
-                total={readyData?.total ?? 0}
-                pageSize={readyData?.page_size ?? 20}
-                onPage={setReadyPage}
-              />
-            </TabsContent>
-
-            <TabsContent value="picked">
-              <OrderList
-                orders={pickedData?.items ?? []}
-                isLoading={loadingPicked}
-                isError={errorPicked}
-                onRetry={() => refetchPicked()}
-                showAssign={false}
-                page={pickedPage}
-                total={pickedData?.total ?? 0}
-                pageSize={pickedData?.page_size ?? 20}
-                onPage={setPickedPage}
-              />
-            </TabsContent>
-
-            <TabsContent value="transit">
-              <OrderList
-                orders={transitData?.items ?? []}
-                isLoading={loadingTransit}
-                isError={errorTransit}
-                onRetry={() => refetchTransit()}
-                showAssign={false}
-                page={transitPage}
-                total={transitData?.total ?? 0}
-                pageSize={transitData?.page_size ?? 20}
-                onPage={setTransitPage}
-              />
-            </TabsContent>
-
-            <TabsContent value="at-hub">
-              <OrderList
-                orders={atHubData?.items ?? []}
-                isLoading={loadingAtHub}
-                isError={errorAtHub}
-                onRetry={() => refetchAtHub()}
-                showAssign={false}
-                page={atHubPage}
-                total={atHubData?.total ?? 0}
-                pageSize={atHubData?.page_size ?? 20}
-                onPage={setAtHubPage}
-              />
-            </TabsContent>
-
-            <TabsContent value="out-for-delivery">
-              <OrderList
-                orders={outData?.items ?? []}
-                isLoading={loadingOut}
-                isError={errorOut}
-                onRetry={() => refetchOut()}
-                showAssign={false}
-                page={outPage}
-                total={outData?.total ?? 0}
-                pageSize={outData?.page_size ?? 20}
-                onPage={setOutPage}
-              />
-            </TabsContent>
-
-            <TabsContent value="delivered">
-              <OrderList
-                orders={deliveredData?.items ?? []}
-                isLoading={loadingDelivered}
-                isError={errorDelivered}
-                onRetry={() => refetchDelivered()}
-                showAssign={false}
-                page={deliveredPage}
-                total={deliveredData?.total ?? 0}
-                pageSize={deliveredData?.page_size ?? 20}
-                onPage={setDeliveredPage}
-              />
-            </TabsContent>
-          </Tabs>
-        </div>
-
-        <div>
-          <AllRidersList />
-        </div>
-      </div>
-    </div>
+      {isAdmin && assigning && (
+        <AssignRiderDialog
+          orderId={assigning.id}
+          totalKobo={assigning.total_kobo + assigning.delivery_fee_kobo}
+          vendorName={assigning.vendor_name}
+          onOpenChange={(open) => !open && setAssignId(null)}
+        />
+      )}
+    </PageWrapper>
   )
 }
