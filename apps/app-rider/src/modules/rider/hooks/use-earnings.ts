@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Share } from 'react-native'
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@avdan/mobile'
 import { walletCsv, walletRangeParams, type PaginatedResponse, type WalletRangeValue } from '@avdan/types'
 
@@ -17,18 +17,22 @@ export function useWallet(range: WalletRangeValue) {
   const summary = useQuery({
     queryKey: ['rider-wallet', params],
     queryFn: () => riderService.getWallet(params),
+    // A new period must not blank the screen while it loads: that unmounts the date fields.
+    placeholderData: keepPreviousData,
   })
   const entries = useInfiniteQuery({
     queryKey: ['rider-wallet-entries', params],
     queryFn: ({ pageParam }) => riderService.getWalletEntries(params, PAGE_SIZE, pageParam),
     initialPageParam: 1,
     getNextPageParam: nextPage,
+    placeholderData: keepPreviousData,
   })
   const requests = useInfiniteQuery({
     queryKey: ['rider-wallet-requests', params],
     queryFn: ({ pageParam }) => riderService.getPayoutRequests(params, PAGE_SIZE, pageParam),
     initialPageParam: 1,
     getNextPageParam: nextPage,
+    placeholderData: keepPreviousData,
   })
   return {
     summary,

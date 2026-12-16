@@ -1,9 +1,8 @@
 import { useMemo } from 'react'
 import { Image, Pressable, StyleSheet, View } from 'react-native'
-import { Icon, Money, StatusPill, Txt, formatKobo, formatRelative, orderRef, useDesign } from '@avdan/mobile'
+import { Icon, Money, StatusPill, Txt, formatKobo, formatRelative, orderRef, useDesign, useMinuteTick } from '@avdan/mobile'
 
 import { statusLabel } from '@/constants/status'
-import { useMinuteTick } from '../hooks/use-minute-tick'
 import { itemOption, statusInfo } from '../lib/orders'
 import type { VendorOrder } from '../types'
 

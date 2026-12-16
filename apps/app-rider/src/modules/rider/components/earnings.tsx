@@ -37,8 +37,14 @@ export function Earnings() {
   const { t } = useDesign()
   const online = useNetworkStatus()
   const [range, setRange] = useState<WalletRangeValue>(DEFAULT_WALLET_RANGE)
-  const { summary, entries, requests, refetchAll } = useWallet(range)
-  const exportCsv = useWalletExport(range)
+  // A half-typed date is not a filter: only complete dates reach the server.
+  const applied = {
+    ...range,
+    customFrom: isDate(range.customFrom) ? range.customFrom : '',
+    customTo: isDate(range.customTo) ? range.customTo : '',
+  }
+  const { summary, entries, requests, refetchAll } = useWallet(applied)
+  const exportCsv = useWalletExport(applied)
   const data = summary.data
 
   const requestRows = requests.data?.pages.flatMap((p) => p.items) ?? []
@@ -96,7 +102,7 @@ export function Earnings() {
           </View>
           {period ? (
             <Txt variant="caption" color="muted">
-              Showing {WALLET_RANGE_LABELS[range.preset].toLowerCase()}: net available movement {formatKobo(period.available_kobo)}. Withdrawals use your all-time balance.
+              Showing {range.preset === 'custom' ? 'your chosen dates' : WALLET_RANGE_LABELS[range.preset].toLowerCase()}: net available movement {formatKobo(period.available_kobo)}. Withdrawals use your all-time balance.
             </Txt>
           ) : null}
 

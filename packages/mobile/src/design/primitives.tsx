@@ -191,7 +191,8 @@ export function Field({ label, icon, error, right, style, ...input }: FieldProps
           {...input}
           style={[{ flex: 1, minHeight: 28, padding: 0, color: t.ink, fontFamily: designFont.regular, fontSize: 15 }, style]}
         />
-        {right}
+        {/* A 44-48pt button must not make this field taller than its neighbours. */}
+        {right ? <View style={{ marginVertical: -10, marginRight: -10 }}>{right}</View> : null}
       </Pressable>
       {error ? <Txt color="red" variant="small" accessibilityLiveRegion="polite">{error}</Txt> : null}
     </View>

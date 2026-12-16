@@ -87,6 +87,7 @@ export { guessImageMime, uploadImage, type UploadPrefix, type UploadResult } fro
 export { toast } from './lib/toast'
 export { PUSH_AVAILABLE, usePushNotifications } from './lib/push'
 export { usePushOptIn } from './lib/push-optin'
+export { useMinuteTick } from './lib/use-minute-tick'
 export { toastConfig } from './lib/toast-config'
 export {
   formatDateTime,

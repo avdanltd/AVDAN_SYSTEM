@@ -32,6 +32,9 @@ export function ForgotFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
   const changeCode = (value: string) => {
     setCode(value)
     setGrant('')
+    // Typing a new code retires the message about the old one. An emptied box keeps it: that
+    // is the screen clearing an expired code, and the rider still needs to read why.
+    if (value) setError(null)
   }
 
   const send = useMutation({
@@ -73,6 +76,8 @@ export function ForgotFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
     send.mutate()
   }
   const submitReset = () => {
+    // Only a server rejection marks the code boxes; a mismatched password is not the code's fault.
+    reset.reset()
     if (!grant && code.length !== CODE_LENGTH) return setError('Enter the six-digit code from your email.')
     if (password.length < 8) return setError('Password must be at least 8 characters.')
     if (password !== confirm) return setError('Passwords do not match.')
@@ -96,7 +101,7 @@ export function ForgotFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
         {notice}
         <View style={{ gap: 7 }}>
           <Txt bold style={{ fontSize: 14 }}>Reset code</Txt>
-          <CodeInput value={code} onChange={changeCode} invalid={!!error && !grant && code.length === CODE_LENGTH} autoFocus />
+          <CodeInput value={code} onChange={changeCode} invalid={reset.isError && !!error && !grant && code.length === CODE_LENGTH} autoFocus />
         </View>
         <Field label="New password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry={!show} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" right={eye} />
         <Field label="Confirm new password" value={confirm} onChangeText={setConfirm} placeholder="Repeat your password" secureTextEntry={!show} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={submitReset} right={eye} />

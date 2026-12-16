@@ -1,5 +1,6 @@
+import { useMemo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { Icon, Money, Pill, Txt, formatKobo, formatRelative, orderRef, useDesign } from '@avdan/mobile'
+import { Icon, Money, Pill, Txt, formatKobo, formatRelative, orderRef, useDesign, useMinuteTick } from '@avdan/mobile'
 
 import { statusLabel, statusTone } from '@/constants/status'
 import { addressLine, revealsAddress, toneIcon } from '../lib/order-view'
@@ -8,6 +9,9 @@ import type { RiderOrder } from '../types'
 /** One assigned order: status, the rider's fee, where the current leg ends, and who it is for. */
 export function OrderCard({ order, onPress }: { order: RiderOrder; onPress: () => void }) {
   const { t } = useDesign()
+  const tick = useMinuteTick()
+  // tick is a dependency on purpose: it is what makes the age move while the order is unchanged.
+  const age = useMemo(() => formatRelative(order.updated_at), [order.updated_at, tick])
   const customerLeg = revealsAddress(order)
   const destination = customerLeg ? addressLine(order.delivery_address) : (order.hub_name ?? 'Drop-off hub')
   const label = statusLabel(order.status)
@@ -45,7 +49,7 @@ export function OrderCard({ order, onPress }: { order: RiderOrder; onPress: () =
       <View style={[styles.foot, { borderTopColor: t.line }]}>
         <View style={{ flex: 1 }}>
           <Txt bold numberOfLines={1} style={{ fontSize: 13 }}>{who}</Txt>
-          <Txt variant="caption" color="blue">{`${count} · ${formatRelative(order.updated_at)}`}</Txt>
+          <Txt variant="caption" color="blue">{`${count} · ${age}`}</Txt>
         </View>
         <Icon name="right" size={18} color={t.muted} />
       </View>

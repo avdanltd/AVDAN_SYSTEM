@@ -3,6 +3,8 @@ import { useRouter, type Href } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon, Txt, initials, useDesign, useSession, useUnreadNotifications } from '@avdan/mobile'
 
+import { NewPickupAlert } from '@/modules/rider/components/new-pickup-alert'
+
 const MARK = require('../../assets/brand/logo-badge.png')
 const WORDMARK = require('../../assets/brand/logo-wordmark.png')
 const WORDMARK_LIGHT = require('../../assets/brand/logo-wordmark-light.png')
@@ -17,44 +19,47 @@ export function RiderHeader({ title, subtitle, brand }: { title: string; subtitl
   const count = unread ?? 0
 
   return (
-    <View style={[styles.bar, { paddingTop: insets.top, borderBottomColor: t.line, backgroundColor: t.bg }]}>
-      <View style={styles.row}>
-        {brand ? (
-          <View style={styles.brand} accessible accessibilityRole="header" accessibilityLabel="AVDAN Rider">
-            <Image source={MARK} style={[styles.mark, isDark && styles.markDark]} />
-            <Image source={isDark ? WORDMARK_LIGHT : WORDMARK} style={styles.wordmark} resizeMode="contain" />
-            <View style={[styles.rule, { backgroundColor: t.line }]} />
-            <Txt bold color="muted" style={{ fontSize: 13 }}>Rider</Txt>
-          </View>
-        ) : (
-          <View style={{ flex: 1, paddingLeft: 4 }}>
-            <Txt variant="section" accessibilityRole="header" numberOfLines={1}>{title}</Txt>
-            {subtitle ? <Txt variant="caption" color="muted" numberOfLines={1}>{subtitle}</Txt> : null}
-          </View>
-        )}
-        <Pressable
-          onPress={() => router.push('/profile/notifications' as Href)}
-          accessibilityRole="button"
-          accessibilityLabel={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
-          style={styles.bell}
-        >
-          <Icon name="bell" size={22} color={t.ink} />
-          {count > 0 ? (
-            <View style={[styles.badge, { backgroundColor: t.primary, borderColor: t.bg }]}>
-              <Txt bold color="white" maxFontSizeMultiplier={1.2} style={{ fontSize: 10, lineHeight: 13 }}>{count > 99 ? '99+' : String(count)}</Txt>
+    <>
+      <View style={[styles.bar, { paddingTop: insets.top, borderBottomColor: t.line, backgroundColor: t.bg }]}>
+        <View style={styles.row}>
+          {brand ? (
+            <View style={styles.brand} accessible accessibilityRole="header" accessibilityLabel="AVDAN Rider">
+              <Image source={MARK} style={[styles.mark, isDark && styles.markDark]} />
+              <Image source={isDark ? WORDMARK_LIGHT : WORDMARK} style={styles.wordmark} resizeMode="contain" />
+              <View style={[styles.rule, { backgroundColor: t.line }]} />
+              <Txt bold color="muted" maxFontSizeMultiplier={1.3} style={{ fontSize: 13 }}>Rider</Txt>
             </View>
-          ) : null}
-        </Pressable>
-        <Pressable
-          onPress={() => router.push('/profile')}
-          accessibilityRole="button"
-          accessibilityLabel="Open profile"
-          style={[styles.avatar, { backgroundColor: t.faint, borderColor: t.line }]}
-        >
-          <Txt bold color="blue" style={{ fontSize: 13 }}>{initials(user?.name)}</Txt>
-        </Pressable>
+          ) : (
+            <View style={{ flex: 1, paddingLeft: 4 }}>
+              <Txt variant="section" accessibilityRole="header" numberOfLines={1}>{title}</Txt>
+              {subtitle ? <Txt variant="caption" color="muted" numberOfLines={1}>{subtitle}</Txt> : null}
+            </View>
+          )}
+          <Pressable
+            onPress={() => router.push('/profile/notifications' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
+            style={styles.bell}
+          >
+            <Icon name="bell" size={22} color={t.ink} />
+            {count > 0 ? (
+              <View style={[styles.badge, { backgroundColor: t.primary, borderColor: t.bg }]}>
+                <Txt bold color="white" maxFontSizeMultiplier={1.2} style={{ fontSize: 10, lineHeight: 13 }}>{count > 99 ? '99+' : String(count)}</Txt>
+              </View>
+            ) : null}
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/profile')}
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
+            style={[styles.avatar, { backgroundColor: t.faint, borderColor: t.line }]}
+          >
+            <Txt bold color="blue" maxFontSizeMultiplier={1.2} style={{ fontSize: 13 }}>{initials(user?.name)}</Txt>
+          </Pressable>
+        </View>
       </View>
-    </View>
+      <NewPickupAlert />
+    </>
   )
 }
 

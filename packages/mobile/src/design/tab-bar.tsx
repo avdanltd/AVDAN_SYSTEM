@@ -33,7 +33,7 @@ export function DesignTabBar({ tabs, activeKey, onTab, onLongPress }: { tabs: De
             onLongPress={() => onLongPress?.(tab.key)}
             style={[styles.tab, { minHeight: android ? 58 : 52 }]}
           >
-            <View style={[styles.iconWrap, { backgroundColor: selected ? t.faint : 'transparent', minWidth: android && selected ? 58 : 34 }]}>
+            <View key={selected ? 'on' : 'off'} style={[styles.iconWrap, { backgroundColor: selected ? t.faint : 'transparent', minWidth: android && selected ? 58 : 34 }]}>
               <Icon name={tab.icon} size={22} color={color} />
               {n > 0 ? (
                 <View style={[styles.badge, { backgroundColor: t.primary, borderColor: t.bg }]}>

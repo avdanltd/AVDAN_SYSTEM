@@ -52,7 +52,7 @@ export function DeliveryCode({ value, onChange, error, locked, disabled }: Props
                   },
                 ]}
               >
-                <Txt bold style={{ fontSize: 22, lineHeight: 28, color: value[i] ? t.ink : t.muted }}>{value[i] ?? '·'}</Txt>
+                <Txt bold maxFontSizeMultiplier={1.4} style={{ fontSize: 22, lineHeight: 28, color: value[i] ? t.ink : t.muted }}>{value[i] ?? '·'}</Txt>
               </View>
             ))}
             <TextInput

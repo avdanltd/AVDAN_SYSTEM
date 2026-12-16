@@ -4,6 +4,8 @@ import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Box, EmptyBlock, ShimmerBlock, SquareBtn, Txt, useDesign } from '@avdan/mobile'
 
+import { NewPickupAlert } from '@/modules/rider/components/new-pickup-alert'
+
 interface Props {
   title: string
   onRefresh?: () => void
@@ -23,6 +25,7 @@ export function ScreenFrame({ title, onRefresh, refreshing = false, children }: 
         <SquareBtn icon="left" label="Back" size={25} onPress={back} />
         <Txt variant="section" accessibilityRole="header" numberOfLines={1} style={{ flex: 1 }}>{title}</Txt>
       </View>
+      <NewPickupAlert />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={styles.body}

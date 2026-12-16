@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useMutation } from '@tanstack/react-query'
 import {
-  ApiClientError, Btn, CodeInput, Field, LinkBtn, Notice, SquareBtn, Txt, authService, loginSchema, toast,
+  ApiClientError, Btn, CodeInput, Divider, Field, LinkBtn, Notice, SquareBtn, Txt, authService, loginSchema, toast,
   useDesign, useNetworkStatus, useSessionNotice, useStartSession, type LoginResponse,
 } from '@avdan/mobile'
 
@@ -64,6 +64,8 @@ export function LoginScreen() {
     onSuccess: () => {
       if (step === 'code') toast.success('A new code has been sent')
       setCode('')
+      // A resent code starts clean: the old code's error no longer applies.
+      setProblem(null)
       setSeconds(RESEND_SECONDS)
       setStep('code')
     },
@@ -137,7 +139,7 @@ export function LoginScreen() {
         {notice}
         <View style={{ gap: 7 }}>
           <Txt bold style={{ fontSize: 14 }}>Email code</Txt>
-          <CodeInput value={code} onChange={setCode} invalid={!!problem} autoFocus onSubmit={submitCode} />
+          <CodeInput value={code} onChange={(v) => { setCode(v); setProblem(null) }} invalid={!!problem} autoFocus onSubmit={submitCode} />
         </View>
         <Btn label="Verify and sign in" busy={verify.isPending} busyLabel="Verifying…" disabled={code.length !== CODE_LENGTH} onPress={submitCode} />
         <View style={{ alignItems: 'center' }}>
@@ -196,7 +198,16 @@ export function LoginScreen() {
         <LinkBtn label="Forgot password?" onPress={() => router.push('/forgot-password')} />
       </View>
       <Btn label="Sign in" busy={login.isPending} busyLabel="Signing in…" onPress={submitPassword} />
+      <View style={styles.or}>
+        <View style={{ flex: 1 }}><Divider /></View>
+        <Txt variant="caption" color="muted">or</Txt>
+        <View style={{ flex: 1 }}><Divider /></View>
+      </View>
       <Btn label="Sign in with email code" icon="mail" variant="secondary" onPress={() => goTo('email')} />
     </AuthFrame>
   )
 }
+
+const styles = StyleSheet.create({
+  or: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+})

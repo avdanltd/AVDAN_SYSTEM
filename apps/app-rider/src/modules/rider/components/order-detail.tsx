@@ -16,6 +16,7 @@ import {
 import { ORDER_ACTIONS, type RiderOrder } from '../types'
 import { CODE_LENGTH, DeliveryCode } from './delivery-code'
 import { DeliveryMap } from './delivery-map'
+import { NewPickupAlert } from './new-pickup-alert'
 import { OrderJourney } from './order-journey'
 
 function CardHead({ icon, eyebrow, title }: { icon: IconName; eyebrow?: string; title: string }) {
@@ -115,7 +116,12 @@ export function OrderDetail({ orderId }: { orderId: string }) {
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/orders'))
   const retry = () => void refetch()
-  const toolbar = <Toolbar title="Order detail" onBack={back} />
+  const toolbar = (
+    <>
+      <Toolbar title="Order detail" onBack={back} />
+      <NewPickupAlert />
+    </>
+  )
 
   const gone = error instanceof ApiClientError && (error.status === 403 || error.status === 404)
   if (gone || !order) {

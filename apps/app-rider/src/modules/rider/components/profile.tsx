@@ -17,6 +17,9 @@ import { usePayoutAccount } from '../hooks/use-payout'
 
 type SheetName = 'signout' | 'delete' | 'help' | null
 
+/** The API stores vehicle types in lowercase. */
+const capitalize = (s: string | null | undefined) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : null)
+
 export function Profile() {
   const { user } = useSession()
   const { t } = useDesign()
@@ -65,7 +68,7 @@ export function Profile() {
           label="Rating"
           value={reviews > 0 ? `${(rider.data?.rating ?? 0).toFixed(1)} · ${reviews} ${reviews === 1 ? 'rating' : 'ratings'}` : 'No ratings yet'}
         />
-        <Fact label="Vehicle type" value={rider.data?.vehicle_type ?? 'Not set'} last />
+        <Fact label="Vehicle type" value={capitalize(rider.data?.vehicle_type) ?? 'Not set'} last />
       </Box>
 
       <BlockTitle title="Settings" />
