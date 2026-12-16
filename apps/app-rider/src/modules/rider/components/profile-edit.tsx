@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
+import { useMutation } from '@tanstack/react-query'
+import { Btn, Field, Notice, Txt, authService, toast, useAuthStore, useSession } from '@avdan/mobile'
 import { z } from 'zod'
-import { Button, Card, fonts, radius, spacing, useSession, useTheme, useUpdateProfile } from '@avdan/mobile'
+
+import { ScreenFrame } from '@/components/screen-frame'
 
 // Matches what PATCH /auth/me accepts (UpdateProfileRequest: name, phone).
 const profileSchema = z.object({
@@ -15,24 +17,34 @@ const profileSchema = z.object({
 
 export function ProfileEdit() {
   const { user } = useSession()
-  const { colors } = useTheme()
+  const setUser = useAuthStore((s) => s.setUser)
   const router = useRouter()
-  const { mutate: save, isPending } = useUpdateProfile(() => router.back())
 
   const [name, setName] = useState(user?.name ?? '')
   const [phone, setPhone] = useState(user?.phone ?? '')
-  const [focused, setFocused] = useState<'name' | 'phone' | null>(null)
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<{ name?: string; phone?: string; server?: string }>({})
+
+  const save = useMutation({
+    mutationFn: (payload: { name?: string; phone?: string }) => authService.updateMe(payload),
+    networkMode: 'always',
+    onSuccess: (updated) => {
+      setUser(updated)
+      toast.success('Profile updated', 'Your changes have been saved.')
+      router.back()
+    },
+    // The backend rejects a phone already claimed by another account and says so.
+    onError: (e: Error) => setErrors({ server: e.message || 'Could not save your changes. Please try again.' }),
+  })
 
   const dirty = name !== (user?.name ?? '') || phone !== (user?.phone ?? '')
 
   const handleSave = () => {
     const result = profileSchema.safeParse({ name, phone })
     if (!result.success) {
-      const next: Record<string, string> = {}
+      const next: { name?: string; phone?: string } = {}
       for (const issue of result.error.issues) {
         const key = issue.path[0]
-        if (typeof key === 'string' && !next[key]) next[key] = issue.message
+        if ((key === 'name' || key === 'phone') && !next[key]) next[key] = issue.message
       }
       setErrors(next)
       return
@@ -43,104 +55,29 @@ export function ProfileEdit() {
     const payload: { name?: string; phone?: string } = {}
     if (result.data.name !== user?.name) payload.name = result.data.name
     if (result.data.phone !== user?.phone) payload.phone = result.data.phone
-    save(payload)
+    save.mutate(payload)
   }
 
-  const field = (key: 'name' | 'phone') => [
-    styles.inputWrap,
-    {
-      backgroundColor: colors.card,
-      borderColor: errors[key] ? colors.destructive : focused === key ? colors.primary : colors.border,
-      borderWidth: focused === key || errors[key] ? 1.6 : 1,
-    },
-  ]
-
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={90}
-    >
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Card style={styles.card}>
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Full name</Text>
-            <View style={field('name')}>
-              <TextInput
-                style={[styles.input, { color: colors.foreground }]}
-                value={name}
-                onChangeText={setName}
-                onFocus={() => setFocused('name')}
-                onBlur={() => setFocused(null)}
-                placeholder="e.g. Babatunde Ojo"
-                placeholderTextColor={colors.subtleForeground}
-                autoCapitalize="words"
-                returnKeyType="next"
-              />
-            </View>
-            {errors.name ? (
-              <Text style={[styles.error, { color: colors.destructive }]}>{errors.name}</Text>
-            ) : null}
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Phone number</Text>
-            <View style={field('phone')}>
-              <TextInput
-                style={[styles.input, { color: colors.foreground }]}
-                value={phone}
-                onChangeText={setPhone}
-                onFocus={() => setFocused('phone')}
-                onBlur={() => setFocused(null)}
-                placeholder="+2348012345678"
-                placeholderTextColor={colors.subtleForeground}
-                keyboardType="phone-pad"
-                autoCorrect={false}
-                returnKeyType="done"
-                onSubmitEditing={handleSave}
-              />
-            </View>
-            {errors.phone ? (
-              <Text style={[styles.error, { color: colors.destructive }]}>{errors.phone}</Text>
-            ) : null}
-          </View>
-
-          <View style={styles.readonly}>
-            <Text style={[styles.readonlyLabel, { color: colors.mutedForeground }]}>Email</Text>
-            <Text style={[styles.readonlyValue, { color: colors.mutedForeground }]}>
-              {user?.email ?? '—'}
-            </Text>
-          </View>
-          <Text style={[styles.hint, { color: colors.subtleForeground }]}>
-            Your email is used to sign in and cannot be changed here. Ask an administrator if it
-            needs updating.
-          </Text>
-        </Card>
-
-        <Button
-          label={isPending ? 'Saving…' : 'Save changes'}
-          onPress={handleSave}
-          loading={isPending}
-          disabled={!dirty}
-          size="lg"
-        />
-        <Button label="Cancel" variant="ghost" onPress={() => router.back()} />
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <ScreenFrame title="Edit profile">
+      <Txt variant="small" color="muted">Update your rider account details.</Txt>
+      {errors.server ? <Notice tone="danger" icon="alert">{errors.server}</Notice> : null}
+      <Field label="Full name" value={name} onChangeText={setName} autoCapitalize="words" error={errors.name} />
+      <Field
+        label="Phone number"
+        value={phone}
+        onChangeText={setPhone}
+        keyboardType="phone-pad"
+        autoCorrect={false}
+        returnKeyType="done"
+        onSubmitEditing={handleSave}
+        placeholder="+2348012345678"
+        error={errors.phone}
+      />
+      <Field label="Email address" value={user?.email ?? ''} editable={false} />
+      <Txt variant="caption" color="muted">Your email is used to sign in. It is managed by the AVDAN team.</Txt>
+      <Btn label="Save changes" busy={save.isPending} busyLabel="Saving…" disabled={!dirty} onPress={handleSave} />
+      <Btn label="Cancel" variant="secondary" onPress={() => router.back()} />
+    </ScreenFrame>
   )
 }
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  container: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxxl },
-  card: { gap: spacing.lg },
-  field: { gap: spacing.sm },
-  label: { fontFamily: fonts.sansSemiBold, fontSize: 13, letterSpacing: 0.2 },
-  inputWrap: { borderRadius: radius.md, paddingHorizontal: spacing.lg, minHeight: 52, justifyContent: 'center' },
-  input: { fontSize: 15, fontFamily: fonts.sans, paddingVertical: spacing.md },
-  error: { fontSize: 12.5, fontFamily: fonts.sansMedium },
-  readonly: { gap: 4 },
-  readonlyLabel: { fontFamily: fonts.sansSemiBold, fontSize: 13 },
-  readonlyValue: { fontFamily: fonts.sans, fontSize: 15 },
-  hint: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 18 },
-})

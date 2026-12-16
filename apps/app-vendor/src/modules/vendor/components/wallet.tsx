@@ -28,6 +28,7 @@ import {
   Txt,
   formatDateTime,
   formatKobo,
+  nairaToKobo,
   useDesign,
   type DesignTone,
 } from '@avdan/mobile'
@@ -53,16 +54,6 @@ const ENTRY_LABEL: Record<string, string> = {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-
-/** Naira text to integer kobo without touching floats. Null when it is not a valid amount. */
-export function nairaToKobo(text: string): number | null {
-  const clean = text.replace(/[,\s₦]/g, '')
-  const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(clean)
-  if (!m) return null
-  const whole = Number(m[1])
-  const frac = Number((m[2] ?? '').padEnd(2, '0') || '0')
-  return whole * 100 + frac
-}
 
 function validDate(s: string): boolean {
   return DATE_RE.test(s) && !Number.isNaN(new Date(`${s}T00:00:00`).getTime())

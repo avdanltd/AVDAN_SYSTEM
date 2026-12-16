@@ -7,16 +7,16 @@ import { useTheme } from '../theme/context'
 import { apiClient } from '../lib/api-client'
 import { Button, Card, Skeleton } from './ui'
 
-interface Notification {
+export interface InboxNotification {
   id: string
   type: string
-  content: { title?: string; body?: string }
+  content: { title?: string; body?: string; order_id?: string }
   read_at: string | null
   created_at: string
 }
 
 interface NotificationsResponse {
-  items: Notification[]
+  items: InboxNotification[]
   unread_count: number
 }
 
@@ -41,11 +41,10 @@ function when(iso: string): string {
   return new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })
 }
 
-/** The in-app notification list shared by every app (the web portals have had one all along). */
-export function NotificationsScreen() {
-  const { colors } = useTheme()
+/** The inbox query and its read actions, for apps that draw their own notification list. */
+export function useNotificationInbox() {
   const qc = useQueryClient()
-  const { data, isLoading, refetch, isRefetching } = useQuery({
+  const { data, isLoading, isError, refetch, isRefetching } = useQuery({
     queryKey: KEY,
     queryFn: () => apiClient.get<NotificationsResponse>('/notifications', { page: '1', page_size: '50' }),
     refetchInterval: 30_000,
@@ -53,6 +52,14 @@ export function NotificationsScreen() {
   const refresh = () => void qc.invalidateQueries({ queryKey: KEY })
   const markRead = useMutation({ mutationFn: (id: string) => apiClient.post(`/notifications/${id}/read`, {}), onSettled: refresh })
   const markAll = useMutation({ mutationFn: () => apiClient.post('/notifications/read-all', {}), onSettled: refresh })
+
+  return { data, isLoading, isError, refetch, isRefetching, markRead, markAll }
+}
+
+/** The in-app notification list shared by every app (the web portals have had one all along). */
+export function NotificationsScreen() {
+  const { colors } = useTheme()
+  const { data, isLoading, refetch, isRefetching, markRead, markAll } = useNotificationInbox()
 
   const items = data?.items ?? []
   return (

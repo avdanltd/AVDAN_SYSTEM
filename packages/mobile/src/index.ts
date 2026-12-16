@@ -45,6 +45,7 @@ export { AvdanLogo, AvdanMark } from './components/brand-logo'
 export { AuthSplitShell } from './components/auth-split-shell'
 export { ForgotPasswordScreen } from './components/forgot-password'
 export { OtpCodeStep } from './components/otp-code-step'
+export { CodeInput } from './components/code-input'
 export { CodeLoginForm } from './components/code-login-form'
 export { ChangePasswordScreen } from './components/change-password'
 export { ConfirmDialog } from './components/confirm-dialog'
@@ -64,7 +65,7 @@ export { OptionsEditor, emptyOptions, hasOptions, optionsDraftFrom, optionsPaylo
 export type { OptionRow, OptionsDraft, OptionsFields, OptionsKind, OptionsPayload } from './components/options-editor'
 export { OptionChoice, hasPriceRange, unitsLeft, missingChoice, optionLabel } from './components/option-choice'
 export type { OptionStock } from './components/option-choice'
-export { NotificationsScreen, useUnreadNotifications } from './components/notifications-screen'
+export { NotificationsScreen, useNotificationInbox, useUnreadNotifications, type InboxNotification } from './components/notifications-screen'
 export { MAPS_AVAILABLE } from './lib/maps'
 export {
   fetchRoadRoute,
@@ -93,6 +94,7 @@ export {
   formatRelative,
   initials,
   isToday,
+  nairaToKobo,
   orderRef,
 } from './lib/format'
 
@@ -107,6 +109,7 @@ export {
   type User,
 } from './auth/services/auth.service'
 export { useAuthStore } from './auth/store/auth.store'
+export { useSessionNotice } from './auth/store/session-notice.store'
 export { useLogin, useStartSession } from './auth/hooks/use-login'
 export { useLogout } from './auth/hooks/use-logout'
 export { useSession } from './auth/hooks/use-session'

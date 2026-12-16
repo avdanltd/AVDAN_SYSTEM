@@ -1,254 +1,211 @@
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import Constants from 'expo-constants'
 import {
-  BadgeDollarSign,
-  ChevronRight,
-  CircleUser,
-  KeyRound,
-  LogOut,
-  Mail,
-  Moon,
-  Phone,
-  ShieldCheck,
-  Star,
-  Truck,
-  Wallet, Bell,
-} from 'lucide-react-native'
-
-import { useRiderProfile } from '../hooks/use-availability'
-import { usePayoutAccount } from '../hooks/use-payout'
-import { AvdanMark, Badge, Button, Card, ConfirmDialog, fonts, initials, radius, spacing, useLogout, useSession, useTheme, ContactSupport, AccountLegal, useUnreadNotifications } from '@avdan/mobile'
+  BlockTitle, Box, Btn, Field, Icon, Notice, Pill, Sheet, Txt, authService, initials, openLegal,
+  secureStorage, toast, useAuthStore, useDesign, useSession, useTheme, useUnreadNotifications, type IconName,
+} from '@avdan/mobile'
 import { CONTACT_EMAILS } from '@avdan/types'
 
-function NavRow({
-  icon,
-  label,
-  value,
-  onPress,
-}: {
-  icon: React.ReactNode
-  label: string
-  value?: string
-  onPress: () => void
-}) {
-  const { colors } = useTheme()
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.navRow, pressed && { opacity: 0.65 }]}
-    >
-      <View style={[styles.navIcon, { backgroundColor: colors.muted }]}>{icon}</View>
-      <Text style={[styles.navLabel, { color: colors.foreground }]}>{label}</Text>
-      {value ? (
-        <Text style={[styles.navValue, { color: colors.mutedForeground }]} numberOfLines={1}>
-          {value}
-        </Text>
-      ) : null}
-      <ChevronRight size={17} color={colors.subtleForeground} />
-    </Pressable>
-  )
-}
+import { ErrorCard, LoadingBlocks } from '@/components/screen-frame'
+import { useSignOut } from '@/modules/auth/hooks/use-sign-out'
+import { stopLocationUpdates } from '@/modules/auth/lib/stop-location'
+import { useRiderProfile } from '../hooks/use-availability'
+import { usePayoutAccount } from '../hooks/use-payout'
+
+type SheetName = 'signout' | 'delete' | 'help' | null
 
 export function Profile() {
   const { user } = useSession()
-  const { mutate: logout, isPending } = useLogout()
-  const { colors, preference } = useTheme()
-  const { data: rider } = useRiderProfile()
-  const { data: payoutAccount } = usePayoutAccount()
+  const { t } = useDesign()
+  const { preference } = useTheme()
   const router = useRouter()
+  const rider = useRiderProfile()
+  const { data: payout } = usePayoutAccount()
   const { data: unread } = useUnreadNotifications()
-  const [confirmingLogout, setConfirmingLogout] = useState(false)
+  const [sheet, setSheet] = useState<SheetName>(null)
+  const { signOut, busy } = useSignOut()
 
   const themeLabel = preference === 'system' ? 'System' : preference === 'dark' ? 'Dark' : 'Light'
+  const reviews = rider.data?.review_count ?? 0
+  const version = Constants.expoConfig?.version
+  const close = () => setSheet(null)
+
+  if (!rider.data && (rider.isLoading || rider.isError)) {
+    return (
+      <View style={styles.container}>
+        {rider.isLoading ? <LoadingBlocks /> : <ErrorCard onRetry={() => void rider.refetch()} />}
+      </View>
+    )
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Identity */}
-      <Card style={styles.identity}>
-        <View style={[styles.avatar, { backgroundColor: colors.primaryMuted, borderColor: colors.border }]}>
-          <Text style={[styles.avatarText, { color: colors.primary }]}>{initials(user?.name)}</Text>
+      <Box style={styles.identity}>
+        <View style={[styles.avatar, { backgroundColor: t.faint, borderColor: t.line }]}>
+          <Txt bold color="blue" style={{ fontSize: 22, lineHeight: 28 }}>{initials(user?.name)}</Txt>
         </View>
-        <Text style={[styles.name, { color: colors.foreground }]}>{user?.name ?? 'Rider'}</Text>
-        <View style={styles.badgeRow}>
-          <Badge
-            label={rider?.online ? 'Online' : 'Offline'}
-            bg={rider?.online ? colors.successMuted : colors.muted}
-            fg={rider?.online ? colors.success : colors.mutedForeground}
-          />
-          {user?.status === 'active' ? (
-            <Badge label="Verified" bg={colors.primaryMuted} fg={colors.primary} />
-          ) : null}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Txt variant="section">{user?.name ?? 'Rider'}</Txt>
+          <Txt variant="caption" color="muted">AVDAN Rider</Txt>
+          <View style={styles.pills}>
+            <Pill label={rider.data?.online ? 'Online' : 'Offline'} tone={rider.data?.online ? 'ok' : 'soft'} />
+            {user?.status === 'active' ? <Pill label="Verified" tone="ok" icon="check" /> : null}
+          </View>
         </View>
-      </Card>
+      </Box>
 
-      {/* Contact details */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>ACCOUNT</Text>
-        <Card style={styles.group}>
-          <View style={styles.infoRow}>
-            <Mail size={16} color={colors.subtleForeground} />
-            <Text style={[styles.infoValue, { color: colors.foreground }]} numberOfLines={1}>
-              {user?.email ?? '—'}
-            </Text>
-          </View>
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <View style={styles.infoRow}>
-            <Phone size={16} color={colors.subtleForeground} />
-            <Text style={[styles.infoValue, { color: colors.foreground }]} numberOfLines={1}>
-              {user?.phone ?? 'Not set'}
-            </Text>
-          </View>
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <View style={styles.infoRow}>
-            <Star size={16} color={colors.subtleForeground} />
-            <Text style={[styles.infoValue, { color: colors.foreground }]}>
-              {rider && (rider.review_count ?? 0) > 0
-                ? `${(rider.rating ?? 0).toFixed(1)} · ${rider.review_count} ${rider.review_count === 1 ? 'rating' : 'ratings'}`
-                : 'No ratings yet'}
-            </Text>
-          </View>
-          {rider?.vehicle_type ? (
-            <>
-              <View style={[styles.sep, { backgroundColor: colors.border }]} />
-              <View style={styles.infoRow}>
-                <Truck size={16} color={colors.subtleForeground} />
-                <Text style={[styles.infoValue, { color: colors.foreground }]}>
-                  {rider.vehicle_type}
-                </Text>
-              </View>
-            </>
-          ) : null}
-        </Card>
-      </View>
+      <BlockTitle title="Account" />
+      <Box style={{ paddingVertical: 4 }}>
+        <Fact label="Email" value={user?.email ?? '—'} />
+        <Fact label="Phone" value={user?.phone ?? 'Not set'} />
+        <Fact
+          label="Rating"
+          value={reviews > 0 ? `${(rider.data?.rating ?? 0).toFixed(1)} · ${reviews} ${reviews === 1 ? 'rating' : 'ratings'}` : 'No ratings yet'}
+        />
+        <Fact label="Vehicle type" value={rider.data?.vehicle_type ?? 'Not set'} last />
+      </Box>
 
-      {/* Settings */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>SETTINGS</Text>
-        <Card style={styles.groupTight}>
-          <NavRow
-            icon={<CircleUser size={17} color={colors.primary} />}
-            label="Edit profile"
-            onPress={() => router.push('/profile/edit')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<KeyRound size={17} color={colors.primary} />}
-            label="Change password"
-            onPress={() => router.push('/profile/password')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<Bell size={17} color={colors.primary} />}
-            label="Notifications"
-            value={unread ? `${unread} new` : undefined}
-            onPress={() => router.push('/profile/notifications' as Href)}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<Moon size={17} color={colors.primary} />}
-            label="Appearance"
-            value={themeLabel}
-            onPress={() => router.push('/profile/appearance')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<Wallet size={17} color={colors.primary} />}
-            label="Payout account"
-            value={payoutAccount?.has_payout_account ? 'Active' : 'Not set'}
-            onPress={() => router.push('/profile/payout')}
-          />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          <NavRow
-            icon={<BadgeDollarSign size={17} color={colors.primary} />}
-            label="Earnings"
-            onPress={() => router.push('/profile/earnings')}
-          />
-        </Card>
-      </View>
+      <BlockTitle title="Settings" />
+      <Box style={styles.list}>
+        <Row icon="pen" label="Edit profile" onPress={() => router.push('/profile/edit')} />
+        <Row icon="lock" label="Change password" onPress={() => router.push('/profile/password')} />
+        <Row icon="bell" label="Notifications" value={unread ? `${unread} new` : undefined} onPress={() => router.push('/profile/notifications' as Href)} />
+        <Row icon="moon" label="Appearance" value={themeLabel} onPress={() => router.push('/profile/appearance')} />
+        <Row
+          icon="bank"
+          label="Payout account"
+          value={payout ? (payout.has_payout_account ? (payout.bank_name ?? 'Added') : 'Not set') : undefined}
+          onPress={() => router.push('/profile/payout')}
+        />
+        <Row icon="wallet" label="Earnings" onPress={() => router.push('/profile/earnings')} last />
+      </Box>
 
-      <Button
-        label={isPending ? 'Signing out…' : 'Sign out'}
-        variant="destructive"
-        icon={<LogOut size={16} color={colors.destructiveForeground} />}
-        onPress={() => setConfirmingLogout(true)}
-        loading={isPending}
-      />
+      <BlockTitle title="Support & legal" />
+      <Box style={styles.list}>
+        <Row icon="help" label="Need help?" onPress={() => setSheet('help')} />
+        <Row icon="shield" label="Privacy policy" onPress={() => openLegal('privacy')} />
+        <Row icon="book" label="Terms of service" onPress={() => openLegal('terms')} />
+        <Row icon="trash" label="Delete my account" onPress={() => setSheet('delete')} last />
+      </Box>
 
-      <ConfirmDialog
-        visible={confirmingLogout}
-        onClose={() => setConfirmingLogout(false)}
-        title="Sign out?"
-        description="You will stop receiving delivery assignments until you sign in again."
-        confirmLabel="Sign out"
-        destructive
-        loading={isPending}
-        onConfirm={() => {
-          setConfirmingLogout(false)
-          logout()
-        }}
-      />
+      <Btn label="Sign out" icon="logout" variant="danger" onPress={() => setSheet('signout')} />
 
-      <AccountLegal />
-      <ContactSupport email={CONTACT_EMAILS.business} />
+      <Txt variant="caption" color="muted" style={{ textAlign: 'center' }}>
+        Your location is only shared while you are online.{version ? `\nVersion ${version}` : ''}
+      </Txt>
 
-      <View style={styles.footer}>
-        <AvdanMark size={26} />
-        <Text style={[styles.footerText, { color: colors.subtleForeground }]}>
-          AVDAN Rider · v1.0.0
-        </Text>
-        <View style={styles.footerNote}>
-          <ShieldCheck size={12} color={colors.subtleForeground} />
-          <Text style={[styles.footerNoteText, { color: colors.subtleForeground }]}>
-            Your location is only shared while you are online.
-          </Text>
+      <Sheet visible={sheet === 'signout'} title="Sign out?" onClose={close}>
+        <Txt color="muted">You will go offline and stop receiving new assignments. Existing orders remain assigned.</Txt>
+        <View style={styles.buttons}>
+          <Btn label="Cancel" variant="secondary" disabled={busy} onPress={close} style={{ flex: 1 }} />
+          <Btn label="Sign out" variant="danger" busy={busy} busyLabel="Signing out…" onPress={() => void signOut()} style={{ flex: 1 }} />
         </View>
-      </View>
+      </Sheet>
+
+      <Sheet visible={sheet === 'help'} title="AVDAN support" onClose={close}>
+        <Txt color="muted">For account, delivery or payment issues, contact the AVDAN team.</Txt>
+        <Btn label={CONTACT_EMAILS.business} icon="mail" variant="secondary" onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAILS.business}`)} />
+        <Btn label="Close" onPress={close} />
+      </Sheet>
+
+      <DeleteAccountSheet visible={sheet === 'delete'} onClose={close} />
     </ScrollView>
   )
 }
 
+/** Deletion needs the password; the server refuses while orders or money are outstanding. */
+function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const router = useRouter()
+  const queryClient = useQueryClient()
+  const clearUser = useAuthStore((s) => s.clearUser)
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const remove = useMutation({
+    mutationFn: () => authService.deleteAccount(password),
+    networkMode: 'always',
+    onSuccess: async () => {
+      toast.success('Account deleted', 'Your account has been removed.')
+      await stopLocationUpdates()
+      await secureStorage.clear()
+      clearUser()
+      queryClient.clear()
+      router.replace('/login')
+    },
+    onError: (e: Error) => setError(e.message),
+  })
+
+  const close = () => {
+    if (remove.isPending) return
+    setPassword('')
+    setError(null)
+    onClose()
+  }
+
+  return (
+    <Sheet visible={visible} title="Delete my account" onClose={close} keyboardAware>
+      <Txt color="muted">
+        This removes your name, email and phone and signs you out for good. It can’t be undone. Order and payment records are kept as the law requires, without your personal details.
+      </Txt>
+      {error ? <Notice tone="danger" icon="alert">{error}</Notice> : null}
+      <Notice tone="warn" icon="info">Complete any active deliveries and resolve outstanding payouts first. Contact support for help.</Notice>
+      <Field
+        label="Your password"
+        value={password}
+        onChangeText={(v) => { setPassword(v); setError(null) }}
+        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholder="Enter your password"
+      />
+      <View style={styles.buttons}>
+        <Btn label="Cancel" variant="secondary" onPress={close} style={{ flex: 1 }} />
+        <Btn label="Delete account" variant="danger" busy={remove.isPending} busyLabel="Deleting…" disabled={!password} onPress={() => remove.mutate()} style={{ flex: 1 }} />
+      </View>
+    </Sheet>
+  )
+}
+
+function Fact({ label, value, last }: { label: string; value: string; last?: boolean }) {
+  const { t } = useDesign()
+  return (
+    <View style={[styles.fact, !last && { borderBottomWidth: 1, borderBottomColor: t.line }]}>
+      <Txt variant="small" color="muted">{label}</Txt>
+      <Txt bold numberOfLines={1} style={{ flex: 1, textAlign: 'right', fontSize: 13 }}>{value}</Txt>
+    </View>
+  )
+}
+
+function Row({ icon, label, value, onPress, last }: { icon: IconName; label: string; value?: string; onPress: () => void; last?: boolean }) {
+  const { t } = useDesign()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={value ? `${label}, ${value}` : label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, !last && { borderBottomWidth: 1, borderBottomColor: t.line }, pressed && { opacity: 0.6 }]}
+    >
+      <View style={[styles.rowIcon, { backgroundColor: t.soft }]}>
+        <Icon name={icon} size={18} color={t.muted} />
+      </View>
+      <Txt bold style={{ flex: 1, fontSize: 14.5 }}>{label}</Txt>
+      {value ? <Txt variant="small" color="muted" numberOfLines={1} style={{ maxWidth: 130 }}>{value}</Txt> : null}
+      <Icon name="right" size={16} color={t.muted} />
+    </Pressable>
+  )
+}
+
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xxxl },
-  identity: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xxl },
-  avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  avatarText: { fontFamily: fonts.sansBold, fontSize: 26 },
-  name: { fontFamily: fonts.display, fontSize: 22 },
-  badgeRow: { flexDirection: 'row', gap: spacing.sm },
-  section: { gap: spacing.sm },
-  sectionLabel: { fontFamily: fonts.sansBold, fontSize: 11, letterSpacing: 1.4, marginLeft: spacing.xs },
-  group: { gap: 0, paddingVertical: spacing.xs },
-  groupTight: { padding: 0, overflow: 'hidden' },
-  infoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
-  infoValue: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 14.5 },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: spacing.xl },
-  navRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md + 2,
-    paddingHorizontal: spacing.lg,
-    minHeight: 56,
-  },
-  navIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navLabel: { flex: 1, fontFamily: fonts.sansMedium, fontSize: 15 },
-  navValue: { fontFamily: fonts.sans, fontSize: 13.5, maxWidth: 120 },
-  footer: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
-  footerText: { fontFamily: fonts.sansMedium, fontSize: 12 },
-  footerNote: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: spacing.xl },
-  footerNoteText: { fontFamily: fonts.sans, fontSize: 11.5, textAlign: 'center' },
+  container: { padding: 16, gap: 12, paddingBottom: 28 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 66, height: 66, borderRadius: 33, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 6 },
+  fact: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50 },
+  list: { paddingVertical: 2, paddingHorizontal: 13 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58 },
+  rowIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  buttons: { flexDirection: 'row', gap: 10 },
 })

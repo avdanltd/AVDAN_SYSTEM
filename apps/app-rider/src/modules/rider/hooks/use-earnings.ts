@@ -1,12 +1,16 @@
 import { useMemo } from 'react'
 import { Share } from 'react-native'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@avdan/mobile'
-import { walletCsv, walletRangeParams, type WalletRangeValue } from '@avdan/types'
+import { walletCsv, walletRangeParams, type PaginatedResponse, type WalletRangeValue } from '@avdan/types'
 
 import { riderService } from '../services/rider.service'
 
 const WALLET_KEYS = ['rider-wallet', 'rider-wallet-entries', 'rider-wallet-requests'] as const
+const PAGE_SIZE = 20
+
+const nextPage = <T,>(last: PaginatedResponse<T>, all: PaginatedResponse<T>[]) =>
+  all.reduce((n, p) => n + p.items.length, 0) < last.total && last.items.length > 0 ? all.length + 1 : undefined
 
 export function useWallet(range: WalletRangeValue) {
   const params = useMemo(() => walletRangeParams(range), [range])
@@ -14,19 +18,27 @@ export function useWallet(range: WalletRangeValue) {
     queryKey: ['rider-wallet', params],
     queryFn: () => riderService.getWallet(params),
   })
-  const entries = useQuery({
+  const entries = useInfiniteQuery({
     queryKey: ['rider-wallet-entries', params],
-    queryFn: () => riderService.getWalletEntries(params),
+    queryFn: ({ pageParam }) => riderService.getWalletEntries(params, PAGE_SIZE, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
   })
-  const requests = useQuery({
+  const requests = useInfiniteQuery({
     queryKey: ['rider-wallet-requests', params],
-    queryFn: () => riderService.getPayoutRequests(params),
+    queryFn: ({ pageParam }) => riderService.getPayoutRequests(params, PAGE_SIZE, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
   })
   return {
     summary,
     entries,
     requests,
-    refetchAll: () => Promise.all([summary.refetch(), entries.refetch(), requests.refetch()]),
+    refetchAll: () => {
+      void summary.refetch()
+      void entries.refetch()
+      void requests.refetch()
+    },
   }
 }
 
@@ -34,6 +46,7 @@ export function useRequestWithdrawal() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (amountKobo: number) => riderService.requestWithdrawal(amountKobo),
+    networkMode: 'always',
     onSuccess: () => {
       WALLET_KEYS.forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }))
       toast.success('Withdrawal requested', 'An admin will review it shortly.')
@@ -52,6 +65,7 @@ export function useWalletExport(range: WalletRangeValue) {
       }
       await Share.share({ title: 'AVDAN wallet.csv', message: walletCsv(requests, entries) })
     },
+    networkMode: 'always',
     onError: () => toast.error('Could not prepare the file', 'Please try again.'),
   })
 }

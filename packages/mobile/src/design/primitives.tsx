@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Easing,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -295,7 +296,7 @@ export function ShimmerBlock({ height, width = '100%', radius = 9 }: { height: n
 
 /* ── Sheet ───────────────────────────────────────────────────────────────── */
 
-export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ visible, title, onClose, children, keyboardAware }: { visible: boolean; title: string; onClose: () => void; children: ReactNode; /** Lift the sheet above the keyboard (for sheets with inputs). */ keyboardAware?: boolean }) {
   const { t } = useDesign()
   const insets = useSafeAreaInsets()
   const fade = useRef(new Animated.Value(0)).current
@@ -314,7 +315,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,9,30,0.45)', opacity: fade }]}>
         <Pressable accessibilityLabel="Close" accessibilityRole="button" style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
-      <View pointerEvents="box-none" style={styles.sheetWrap}>
+      <KeyboardAvoidingView pointerEvents="box-none" behavior="padding" enabled={!!keyboardAware} style={styles.sheetWrap}>
         <Animated.View
           accessibilityViewIsModal
           style={[styles.sheet, { backgroundColor: t.bg, paddingBottom: 13 + insets.bottom, maxHeight: '88%', transform: [{ translateY: slide }] }]}
@@ -326,7 +327,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16 }}>{children}</ScrollView>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }

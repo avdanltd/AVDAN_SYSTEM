@@ -1,4 +1,4 @@
-import { createStatusLabel } from '@avdan/mobile'
+import { createStatusLabel, type DesignTone } from '@avdan/mobile'
 
 /**
  * Rider-facing wording for statuses whose raw name describes back-office bookkeeping rather than
@@ -14,6 +14,7 @@ const RIDER_STATUS_LABELS: Record<string, string> = {
   QA_IN_PROGRESS: 'Hub inspection',
   QA_PASSED: 'Passed inspection',
   QA_FAILED: 'Failed inspection',
+  VENDOR_REMEDIATION: 'Correction needed',
   FAILED_DELIVERY: 'Delivery failed',
   READY_FOR_PICKUP: 'Ready for pickup',
   OUT_FOR_DELIVERY: 'Out for delivery',
@@ -23,3 +24,25 @@ const RIDER_STATUS_LABELS: Record<string, string> = {
 }
 
 export const statusLabel = createStatusLabel(RIDER_STATUS_LABELS)
+
+const STATUS_TONES: Record<string, DesignTone> = {
+  READY_FOR_PICKUP: 'info',
+  PICKED_UP: 'info',
+  IN_TRANSIT_TO_HUB: 'warn',
+  ARRIVED_AT_HUB: 'info',
+  AT_HUB: 'info',
+  QA_IN_PROGRESS: 'other',
+  QA_PASSED: 'ok',
+  QA_FAILED: 'danger',
+  VENDOR_REMEDIATION: 'warn',
+  OUT_FOR_DELIVERY: 'info',
+  FAILED_DELIVERY: 'danger',
+  CANCELLED: 'danger',
+  DELIVERED: 'ok',
+  PAYMENT_RELEASE_PENDING: 'ok',
+  PAYMENT_RELEASED: 'ok',
+  COMPLETED: 'ok',
+}
+
+/** Pill tone for a status; unknown states read as neutral information. */
+export const statusTone = (status: string): DesignTone => STATUS_TONES[status] ?? 'info'

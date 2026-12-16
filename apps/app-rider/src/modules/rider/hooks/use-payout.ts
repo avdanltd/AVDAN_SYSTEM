@@ -34,7 +34,8 @@ export function useVerifyAccount() {
   return useMutation({
     mutationFn: ({ accountNumber, bankCode }: { accountNumber: string; bankCode: string }) =>
       riderService.verifyAccount(accountNumber, bankCode),
-    onError: (e: Error) => toast.error('Could not verify that account', e.message),
+    // Failures are shown on the form itself.
+    networkMode: 'always',
   })
 }
 
@@ -42,12 +43,12 @@ export function useSavePayoutAccount(onDone?: () => void) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: riderService.savePayoutAccount,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['rider-payout-account'] })
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['rider-payout-account'] })
       qc.invalidateQueries({ queryKey: ['rider-profile'] })
       toast.success('Payout account saved', 'Your delivery fees will now reach this account.')
       onDone?.()
     },
-    onError: (e: Error) => toast.error('Could not save payout account', e.message),
+    networkMode: 'always',
   })
 }

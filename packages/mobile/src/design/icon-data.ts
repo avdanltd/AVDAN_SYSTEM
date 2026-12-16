@@ -5,6 +5,13 @@ export type IconElement = [
   attrs: Record<string, string>,
 ]
 export const iconData: Record<string, IconElement[]> = {
+ // Rider handoff (assets/*.svg).
+ "bank": [["path", { "d": "M2 8l10-6 10 6zm3 3v7m5-7v7m4-7v7m5-7v7M2 21h20" }]],
+ "wallet": [["path", { "d": "M20 8H5a2 2 0 0 1 0-4h12v4M3 6v12q0 2 2 2h15zM20 12h-6v4h6" }]],
+ "trend": [["path", { "d": "M3 17l7-8 4 4 7-8m-6 0h6v6" }]],
+ "branch": [["path", { "d": "M6 3v11q0 4 4 4h4m-8-6h5q6 0 6-5M6 2a2 2 0 1 0 .01 0M17 3a2 2 0 1 0 .01 0M17 16a2 2 0 1 0 .01 0" }]],
+ "downfile": [["path", { "d": "M4 16v5h16v-5M12 3v13m-5-5 5 5 5-5" }]],
+ "alert": [["path", { "d": "M12 2 1 21h22zM12 9v4m0 4v.2" }]],
  "bag": [
   [
    "path",
@@ -671,6 +678,22 @@ export const iconData: Record<string, IconElement[]> = {
    "path",
    {
     "d": "M15 5V3H4v13h1"
+   }
+  ]
+ ],
+ "sound": [
+  [
+   "path",
+   {
+    "d": "M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6m3-9q6 6 0 12"
+   }
+  ]
+ ],
+ "mute": [
+  [
+   "path",
+   {
+    "d": "M3 9h4l5-5v16l-5-5H3zm13 0 6 6m-6 0 6-6"
    }
   ]
  ]
