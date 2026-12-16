@@ -915,9 +915,10 @@ class AdminService:
         if new_status in OVERRIDE_FORBIDDEN_TARGETS or order.status in OVERRIDE_FORBIDDEN_SOURCES:
             raise AppError(
                 409, "OVERRIDE_MOVES_MONEY",
-                f"An override can't change {order.status} to {new_status}: that records money as paid, "
-                "released or refunded without moving any. Use payment verification, dispute resolution "
-                "or refund instead.",
+                f"An override can't change an order from {order.status.lower().replace('_', ' ')} to "
+                f"{new_status.lower().replace('_', ' ')}: that would record money as paid, released or "
+                "refunded without moving any. Use payment verification, dispute resolution or a refund "
+                "instead.",
             )
 
         self.db.add(

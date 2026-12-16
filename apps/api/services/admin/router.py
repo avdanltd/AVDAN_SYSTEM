@@ -476,6 +476,15 @@ async def update_vendor_status(
 
 # ── Product approval ──────────────────────────────────────────────────────────
 
+def _listed_gain_kobo(product) -> int:  # type: ignore[no-untyped-def]
+    """The platform's gain per unit at the listed price. Sizes priced by hand can have the lowest
+    customer price and the lowest vendor price on different sizes, so both come from one size."""
+    if product.size_prices:
+        cheapest = min(product.size_prices.values(), key=lambda o: (o["price"], o["vendor"]))
+        return cheapest["price"] - cheapest["vendor"]
+    return product.price_kobo - product.vendor_price_kobo
+
+
 def _admin_product_response(p: object) -> AdminProductResponse:
     from services.vendor.models import Product
     product: Product = p  # type: ignore[assignment]
@@ -502,7 +511,7 @@ def _admin_product_response(p: object) -> AdminProductResponse:
         compare_at_price_kobo=product.compare_at_price_kobo,
         discount_type=product.discount_type,
         discount_value=product.discount_value,
-        markup_kobo=product.price_kobo - product.vendor_price_kobo,
+        markup_kobo=_listed_gain_kobo(product),
         pricing_model=product.pricing_model,
         commission_percent=product.commission_percent,
         special_delivery_fee_kobo=product.special_delivery_fee_kobo,

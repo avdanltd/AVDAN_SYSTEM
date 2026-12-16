@@ -70,7 +70,10 @@ export function ProductEditor({ product, onBack, onChanged }: ProductEditorProps
 
   // Discount: fixed is entered in naira, percentage as a whole number.
   const discountValue =
-    discountType === 'FIXED' ? (nairaTextToKobo(discountInput) ?? NaN) : Math.floor(Number(discountInput))
+    discountType === 'FIXED' ? (nairaTextToKobo(discountInput) ?? NaN) : Number(discountInput)
+  // The API only takes whole percentages: say so rather than quietly rounding what was typed.
+  const fractionalPercent =
+    discountOn && discountType === 'PERCENT' && Number.isFinite(discountValue) && !Number.isInteger(discountValue)
   const discountEntered = discountOn && Number.isFinite(discountValue) && discountValue > 0
   const discountedKobo = !priceValid
     ? shownKobo
@@ -83,12 +86,12 @@ export function ProductEditor({ product, onBack, onChanged }: ProductEditorProps
   const maxDiscountKobo = shownKobo - product.vendor_price_kobo
   const discountValid =
     !discountOn ||
-    (discountEntered && (discountType !== 'PERCENT' || discountValue < 100) && discountedKobo >= product.vendor_price_kobo)
+    (discountEntered && !fractionalPercent && (discountType !== 'PERCENT' || discountValue < 100) && discountedKobo >= product.vendor_price_kobo)
   // Optional extra delivery charge per unit (naira), blank = none.
   const specialFeeKobo = specialFeeInput.trim() === '' ? 0 : (nairaTextToKobo(specialFeeInput) ?? NaN)
   const specialFeeValid = Number.isFinite(specialFeeKobo) && specialFeeKobo >= 0
   const optionRows = hasOptions(product)
-    ? priceOptions(product, shownKobo, overrides, { on: discountOn && discountEntered, type: discountType, value: discountValue })
+    ? priceOptions(product, shownKobo, overrides, { on: discountOn && discountEntered && !fractionalPercent, type: discountType, value: discountValue })
     : []
   const optionsValid = optionRows.every((r) => r.valid)
   const canSubmit = priceValid && discountValid && specialFeeValid && optionsValid
@@ -225,7 +228,9 @@ export function ProductEditor({ product, onBack, onChanged }: ProductEditorProps
                 )}
                 {discountOn && discountEntered && !discountValid && priceValid && (
                   <p role="alert" className="text-sm text-destructive">
-                    {discountType === 'PERCENT' && discountValue >= 100
+                    {fractionalPercent
+                      ? 'Enter a whole number for the percentage, for example 12 or 13.'
+                      : discountType === 'PERCENT' && discountValue >= 100
                       ? 'A percentage discount must be below 100%.'
                       : `Too large: the vendor must still be paid ${formatNaira(product.vendor_price_kobo)}. The biggest discount here is ${formatNaira(maxDiscountKobo)}.`}
                   </p>
@@ -242,7 +247,7 @@ export function ProductEditor({ product, onBack, onChanged }: ProductEditorProps
                   rows={optionRows}
                   overrides={overrides}
                   onOverride={(label, value) => setOverrides((prev) => ({ ...prev, [label]: value }))}
-                  discountOn={discountOn && discountEntered}
+                  discountOn={discountOn && discountEntered && !fractionalPercent}
                 />
               </fieldset>
             </Panel>

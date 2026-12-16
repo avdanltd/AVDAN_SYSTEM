@@ -392,6 +392,20 @@ class PaymentService:
             )
         return escrow
 
+    async def refunded_kobo(self, order_id: uuid.UUID) -> int | None:
+        """What has been sent back to the customer for this order, or None if nothing has.
+        Refunds made before the column existed only recorded the amount in the metadata."""
+        escrows = (await self.db.execute(
+            select(EscrowTransaction).where(EscrowTransaction.order_id == order_id)
+        )).scalars().all()
+        total = sum(
+            e.refunded_amount_kobo
+            if e.refunded_amount_kobo is not None
+            else int((e.provider_metadata or {}).get("refund_amount_kobo") or 0)
+            for e in escrows
+        )
+        return total or None
+
     # ── Private helpers ───────────────────────────────────────────────────────
 
     async def _get_order(self, order_id: str) -> Order:

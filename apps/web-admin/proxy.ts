@@ -159,5 +159,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  matcher: ['/((?!set-password|_next|favicon|.*\\.(?:png|jpg|jpeg|svg|gif|webp|ico)$).*)'],
+  // /api/* is listed on its own so that uploaded files (evidence photos ending .jpg, .png) are
+  // still forwarded to the API; the extension exclusion is only for this app's own static files.
+  matcher: [
+    '/api/:path*',
+    '/((?!set-password|_next|favicon|.*\\.(?:png|jpg|jpeg|svg|gif|webp|ico)$).*)',
+  ],
 }

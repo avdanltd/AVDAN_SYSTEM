@@ -245,7 +245,7 @@ class DispatchService:
                 return current  # a repeated request: already done, don't notify again
             raise AppError(
                 409, "RIDER_ALREADY_ASSIGNED",
-                "This order already has a rider. Choose to reassign it if you want to replace them.",
+                "Someone has already assigned a rider to this order, so nothing was changed.",
             )
 
         from services.vendor.models import Vendor
