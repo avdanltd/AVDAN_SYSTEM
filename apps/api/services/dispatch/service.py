@@ -241,6 +241,11 @@ class DispatchService:
             nearest = result.scalar_one_or_none()
             if not nearest:
                 raise NotFoundException("Rider not found")
+            from services.auth.models import User
+
+            account = await self.db.get(User, nearest.user_id)
+            if account and account.status in ("suspended", "banned"):
+                raise AppError(400, "RIDER_NOT_ELIGIBLE", "This rider's account is suspended or banned.")
         else:
             zone_id = vendor.zone_id if vendor else None
 

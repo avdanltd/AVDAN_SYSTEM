@@ -729,9 +729,12 @@ class WalletService:
 
     async def admin_names(self, requests: list[PayoutRequest]) -> dict[uuid.UUID, str]:
         """Names of the admins who decided these requests. Admin portal only — never sent to owners."""
+        ids = {r.decided_by for r in requests if r.decided_by}
+        return await self.user_names(ids)
+
+    async def user_names(self, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
         from services.auth.models import User
 
-        ids = {r.decided_by for r in requests if r.decided_by}
         if not ids:
             return {}
         rows = (await self.db.execute(select(User.id, User.name, User.email).where(User.id.in_(ids)))).all()

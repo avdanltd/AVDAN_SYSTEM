@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 class LoginRequest(BaseModel):
@@ -80,8 +80,18 @@ class AdminCreateUserRequest(BaseModel):
     """Admin invites a staff member: no password here. They set their own via the emailed link."""
     email: EmailStr
     phone: str | None = None
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     role: Literal["admin", "support", "agent", "rider"]
+
+    @field_validator("name", "phone", mode="before")
+    @classmethod
+    def trim(cls, v: object) -> object:
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator("phone")
+    @classmethod
+    def blank_phone_is_none(cls, v: str | None) -> str | None:
+        return v or None
 
 
 class InvitePreviewResponse(BaseModel):

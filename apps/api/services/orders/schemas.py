@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # ── Shared sub-objects ────────────────────────────────────────────────────────
 
@@ -152,6 +152,8 @@ class RejectOrderRequest(BaseModel):
 # ── Admin ─────────────────────────────────────────────────────────────────────
 
 class AdminOverrideStatusRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     status: str = Field(min_length=1)
     reason: str = Field(min_length=1)
 
