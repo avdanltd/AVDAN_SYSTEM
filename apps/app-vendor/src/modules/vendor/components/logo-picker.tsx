@@ -1,19 +1,21 @@
 import { useState } from 'react'
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native'
+import { Image, StyleSheet, View } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
-import { Store as StoreIcon } from 'lucide-react-native'
-import { Button, fonts, radius, spacing, toast, uploadImage, useTheme } from '@avdan/mobile'
+import { Btn, Icon, Pill, Txt, toast, uploadImage, useDesign } from '@avdan/mobile'
 
+import { useOnline } from '../hooks/use-account'
 import { useUpdateLogo } from '../hooks/use-vendor'
 
 /**
  * The store logo customers see on the marketplace and the store page. Pick a square photo, it is
- * uploaded straight to storage and saved at once; "Remove" clears it.
+ * uploaded straight to storage (/uploads/presign) and saved at once; "Remove" clears it.
  */
 export function LogoPicker({ logoUrl }: { logoUrl: string | null | undefined }) {
-  const { colors } = useTheme()
+  const { t } = useDesign()
+  const online = useOnline()
   const { mutate: saveLogo, isPending } = useUpdateLogo()
   const [uploading, setUploading] = useState(false)
+  const [removed, setRemoved] = useState(false)
   const busy = uploading || isPending
 
   const pick = async () => {
@@ -35,6 +37,7 @@ export function LogoPicker({ logoUrl }: { logoUrl: string | null | undefined }) 
       return
     }
     setUploading(true)
+    setRemoved(false)
     try {
       const { publicUrl } = await uploadImage({
         uri: asset.uri,
@@ -51,36 +54,50 @@ export function LogoPicker({ logoUrl }: { logoUrl: string | null | undefined }) 
     }
   }
 
+  const remove = () => saveLogo('', { onSuccess: () => setRemoved(true) })
+
   return (
-    <View style={styles.row}>
-      {logoUrl ? (
-        <Image source={{ uri: logoUrl }} style={[styles.logo, { borderColor: colors.border }]} />
-      ) : (
-        <View style={[styles.logo, styles.empty, { backgroundColor: colors.primaryMuted, borderColor: colors.border }]}>
-          <StoreIcon size={28} color={colors.primary} />
+    <View style={{ gap: 12 }}>
+      <View style={styles.row}>
+        <View
+          accessibilityLabel={uploading ? 'Uploading logo' : logoUrl ? 'Store logo' : 'No store logo'}
+          style={[styles.logo, { borderColor: t.line, backgroundColor: t.faint }]}
+        >
+          {logoUrl && !uploading ? (
+            <Image source={{ uri: logoUrl }} style={StyleSheet.absoluteFill} />
+          ) : (
+            <Icon name={uploading ? 'refresh' : 'store'} size={30} color={t.blue} />
+          )}
         </View>
-      )}
-      <View style={styles.side}>
-        <Text style={[styles.label, { color: colors.foreground }]}>Store logo</Text>
-        <Text style={[styles.hint, { color: colors.subtleForeground }]}>
-          Shown to customers on the marketplace and your store page. A square image works best.
-        </Text>
-        <View style={styles.actions}>
-          <Button label={logoUrl ? 'Change logo' : 'Upload logo'} size="sm" variant="outline" fullWidth={false} onPress={pick} disabled={busy} />
-          {logoUrl ? <Button label="Remove" size="sm" variant="ghost" fullWidth={false} onPress={() => saveLogo('')} disabled={busy} /> : null}
-          {busy ? <ActivityIndicator color={colors.primary} /> : null}
+        <View style={{ flex: 1, gap: 4 }}>
+          <Txt bold>Store logo</Txt>
+          <Txt variant="caption" color="muted">
+            Shown to customers on the marketplace and your store page. A square image works best.
+          </Txt>
+          {uploading ? <Pill label="Uploading…" tone="info" /> : null}
+          {removed && !logoUrl && !busy ? <Pill label="Logo removed" tone="soft" /> : null}
         </View>
+      </View>
+      <View style={styles.actions}>
+        <Btn
+          small
+          variant="secondary"
+          label={logoUrl ? 'Change logo' : 'Upload logo'}
+          icon="plus"
+          onPress={pick}
+          disabled={busy || !online}
+          style={{ flex: 1 }}
+        />
+        {logoUrl ? (
+          <Btn small variant="danger" label="Remove" onPress={remove} disabled={busy || !online} style={{ flex: 1 }} />
+        ) : null}
       </View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  logo: { width: 76, height: 76, borderRadius: radius.lg, borderWidth: 1 },
-  empty: { alignItems: 'center', justifyContent: 'center' },
-  side: { flex: 1, gap: 4 },
-  label: { fontFamily: fonts.sansSemiBold, fontSize: 14 },
-  hint: { fontFamily: fonts.sans, fontSize: 12, lineHeight: 16 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 4 },
+  row: { flexDirection: 'row', gap: 14, alignItems: 'center' },
+  logo: { width: 78, height: 78, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  actions: { flexDirection: 'row', gap: 10 },
 })

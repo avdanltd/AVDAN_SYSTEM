@@ -1,148 +1,140 @@
-import { useState } from 'react'
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, ScrollView, View } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { AlertTriangle, Check, ClipboardCheck } from 'lucide-react-native'
-import { Button, Card, fonts, formatKobo, radius, spacing, useTheme } from '@avdan/mobile'
+import { Btn, Icon, SquareBtn, StatusBanner, Txt, formatKobo, useDesign } from '@avdan/mobile'
 
 import { useRoutineCheck, useRoutineCheckActions } from '../hooks/use-vendor'
+import { useDailyCheckState } from '../hooks/use-daily-check-state'
 import { CHECK_ITEMS } from '../lib/daily-check-items'
 
 /**
- * Once a day, on the first visit, the vendor confirms eight things before carrying on. Opening
- * one of the pages tucks the check into a button, with the ticks kept, so it is not in the way
- * on every screen. The server decides when it is due.
+ * "Keep your store ready": once a day, on the first visit, the vendor confirms eight things. The
+ * server decides when it is due. It cannot be swiped away: closing it only tucks it into the
+ * strip under the header (ticks kept), "Remind me later" snoozes it for 2 hours, and only the
+ * confirm button tells the server the check is done. Mount ONCE, from the main layout.
  */
 export function DailyCheck() {
-  const { colors } = useTheme()
+  const { t } = useDesign()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { data } = useRoutineCheck()
   const { confirm, snooze } = useRoutineCheckActions()
-  const [ticked, setTicked] = useState<string[]>([])
-  const [minimised, setMinimised] = useState(false)
+  const ticked = useDailyCheckState((s) => s.ticked)
+  const minimised = useDailyCheckState((s) => s.minimised)
+  const toggle = useDailyCheckState((s) => s.toggle)
+  const setMinimised = useDailyCheckState((s) => s.setMinimised)
+  const reset = useDailyCheckState((s) => s.reset)
 
-  if (!data?.due) return null
+  if (!data?.due || minimised) return null
 
+  const total = CHECK_ITEMS.length
   const allTicked = CHECK_ITEMS.every((i) => ticked.includes(i.key))
-  const finish = () => {
-    setTicked([])
-    setMinimised(false)
-  }
   const go = (href: string) => {
     setMinimised(true)
     router.push(href as Href)
   }
-
-  if (minimised) {
-    return (
-      <View style={[styles.floating, { bottom: insets.bottom + 70 }]} pointerEvents="box-none">
-        <Button
-          label={`Daily check · ${ticked.length} of ${CHECK_ITEMS.length}`}
-          icon={<ClipboardCheck size={16} color={colors.primaryForeground} />}
-          onPress={() => setMinimised(false)}
-          fullWidth={false}
-        />
-      </View>
-    )
-  }
+  const slow = data.slow_orders
 
   return (
-    <Modal visible animationType="slide" onRequestClose={() => {}}>
-      <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top + spacing.md }]}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <Text style={[styles.title, { color: colors.foreground }]}>Daily Vendor Routine Check</Text>
-          <Text style={[styles.body, { color: colors.mutedForeground }]}>
-            Please confirm the following before you continue today:
-          </Text>
-
-          {data.slow_orders.length > 0 ? (
-            <Card style={[styles.alert, { backgroundColor: colors.destructiveMuted, borderColor: colors.destructive }]}>
-              <View style={styles.row}>
-                <AlertTriangle size={16} color={colors.destructive} />
-                <Text style={[styles.strong, { color: colors.destructive }]}>
-                  {data.slow_orders.length} order{data.slow_orders.length === 1 ? '' : 's'} waiting over 30 minutes
-                </Text>
+    <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={() => setMinimised(true)}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,9,30,0.45)', justifyContent: 'flex-end' }}>
+        <View
+          accessibilityViewIsModal
+          style={{ backgroundColor: t.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, maxHeight: '92%', paddingTop: 10, paddingBottom: insets.bottom + 12 }}
+        >
+          <View style={{ width: 38, height: 5, borderRadius: 12, backgroundColor: t.line, alignSelf: 'center', marginBottom: 10 }} />
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}>
+                <Txt variant="caption" color="muted" bold>Daily routine</Txt>
+                <Txt variant="section" accessibilityRole="header">Keep your store ready</Txt>
               </View>
-              {data.slow_orders.map((o) => (
-                <Pressable key={o.id} onPress={() => go(`/orders/${o.id}`)}>
-                  <Text style={[styles.body, { color: colors.destructive }]}>
-                    #{o.ref} · {formatKobo(o.total_kobo)} · waiting {o.minutes_waiting} min
-                  </Text>
-                </Pressable>
+              <View style={{ backgroundColor: t.faint, borderRadius: 12, paddingHorizontal: 9, paddingVertical: 5 }}>
+                <Txt bold style={{ color: t.blue, fontSize: 12 }} accessibilityLabel={`${ticked.length} of ${total} confirmed`}>{ticked.length}/{total}</Txt>
+              </View>
+              <SquareBtn icon="x" label="Minimise the daily check" onPress={() => setMinimised(true)} />
+            </View>
+            <Txt color="muted">Confirm everything is up to date before taking orders.</Txt>
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              {CHECK_ITEMS.map((i) => (
+                <View key={i.key} style={{ flex: 1, height: 4, borderRadius: 4, backgroundColor: ticked.includes(i.key) ? t.primary : t.line }} />
               ))}
-            </Card>
-          ) : null}
+            </View>
 
-          {CHECK_ITEMS.map((item, i) => {
-            const on = ticked.includes(item.key)
-            return (
-              <View key={item.key} style={styles.item}>
-                <Pressable
-                  onPress={() => setTicked(on ? ticked.filter((k) => k !== item.key) : [...ticked, item.key])}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: on }}
-                  style={styles.itemMain}
-                >
-                  <View
-                    style={[
-                      styles.box,
-                      { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : 'transparent' },
-                    ]}
+            {slow.length > 0 ? (
+              <StatusBanner
+                tone="danger"
+                title="Orders need attention first"
+                text={`${slow.length} ${slow.length === 1 ? 'order has' : 'orders have'} waited over 30 minutes. Respond to paid orders within 30 minutes.`}
+              />
+            ) : null}
+            {slow.map((o) => (
+              <Pressable key={o.id} accessibilityRole="button" onPress={() => go(`/orders/${o.id}`)} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Txt variant="small" color="red">#{o.ref} · {formatKobo(o.total_kobo)} · waiting {o.minutes_waiting} min</Txt>
+              </Pressable>
+            ))}
+
+            {CHECK_ITEMS.map((item) => {
+              const on = ticked.includes(item.key)
+              return (
+                <View key={item.key} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 60, borderTopWidth: 1, borderTopColor: t.line }}>
+                  <Pressable
+                    onPress={() => toggle(item.key)}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`${item.title}. ${item.text}`}
+                    accessibilityState={{ checked: on }}
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 60 }}
                   >
-                    {on ? <Check size={14} color={colors.primaryForeground} /> : null}
-                  </View>
-                  <View style={styles.flex}>
-                    <Text style={[styles.strong, { color: colors.foreground }]}>
-                      {i + 1}. {item.title}
-                    </Text>
-                    <Text style={[styles.body, { color: colors.mutedForeground }]}>{item.text}</Text>
-                  </View>
-                </Pressable>
-                <View style={styles.links}>
-                  {item.links.map((l) => (
-                    <Button key={l.href} label={l.label} variant="outline" size="sm" fullWidth={false} onPress={() => go(l.href)} />
-                  ))}
+                    <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: on ? t.primary : t.muted, backgroundColor: on ? t.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                      {on ? <Icon name="check" size={14} color="#ffffff" strokeWidth={3} /> : null}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Txt bold>{item.title}</Txt>
+                      <Txt variant="caption" color="muted">{item.short}</Txt>
+                    </View>
+                  </Pressable>
+                  <Pressable onPress={() => go(item.links[0]!.href)} accessibilityRole="button" accessibilityLabel={`View ${item.title}`} hitSlop={6} style={{ minHeight: 44, minWidth: 48, alignItems: 'flex-end', justifyContent: 'center' }}>
+                    <Txt bold color="blue" style={{ fontSize: 14 }}>View</Txt>
+                  </Pressable>
                 </View>
-              </View>
-            )
-          })}
-        </ScrollView>
+              )
+            })}
+          </ScrollView>
 
-        <View style={[styles.footer, { borderTopColor: colors.border, paddingBottom: insets.bottom + spacing.md }]}>
-          <Button
-            label="✓ I have confirmed all above"
-            disabled={!allTicked}
-            loading={confirm.isPending}
-            onPress={() => confirm.mutate(CHECK_ITEMS.map((i) => i.key), { onSuccess: finish })}
-          />
-          <Button
-            label="Remind me later"
-            variant="outline"
-            loading={snooze.isPending}
-            onPress={() => snooze.mutate(undefined, { onSuccess: finish })}
-          />
-          <Text style={[styles.note, { color: colors.subtleForeground }]}>Remind me later shows this again in 2 hours.</Text>
+          <View style={{ paddingHorizontal: 18, paddingTop: 12, gap: 8, borderTopWidth: 1, borderTopColor: t.line }}>
+            <Btn
+              label="I have confirmed all of the above"
+              disabled={!allTicked}
+              busy={confirm.isPending}
+              busyLabel="Confirming…"
+              onPress={() => confirm.mutate(CHECK_ITEMS.map((i) => i.key), { onSuccess: reset })}
+            />
+            <Btn label="Remind me later" variant="secondary" busy={snooze.isPending} busyLabel="Setting reminder…" onPress={() => snooze.mutate(undefined, { onSuccess: reset })} />
+            <Txt variant="caption" color="muted" style={{ textAlign: 'center' }}>Remind me later shows this again in 2 hours.</Txt>
+          </View>
         </View>
       </View>
     </Modal>
   )
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  screen: { flex: 1 },
-  content: { padding: spacing.lg, gap: spacing.md },
-  title: { fontFamily: fonts.display, fontSize: 22 },
-  body: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 19 },
-  strong: { fontFamily: fonts.sansSemiBold, fontSize: 14.5 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  alert: { gap: spacing.xs, borderWidth: 1 },
-  item: { gap: spacing.sm },
-  itemMain: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
-  box: { width: 22, height: 22, borderRadius: radius.sm, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-  links: { flexDirection: 'row', gap: spacing.sm, paddingLeft: 22 + spacing.md },
-  footer: { padding: spacing.lg, gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
-  note: { fontFamily: fonts.sans, fontSize: 12, textAlign: 'center' },
-  floating: { position: 'absolute', right: spacing.lg, zIndex: 50 },
-})
+/** "Daily check · 3 of 8": the strip that stands in for the sheet while it is minimised. */
+export function DailyCheckStrip() {
+  const { t } = useDesign()
+  const { data } = useRoutineCheck()
+  const ticked = useDailyCheckState((s) => s.ticked)
+  const minimised = useDailyCheckState((s) => s.minimised)
+  const setMinimised = useDailyCheckState((s) => s.setMinimised)
+  if (!data?.due || !minimised) return null
+  return (
+    <Pressable
+      onPress={() => setMinimised(false)}
+      accessibilityRole="button"
+      accessibilityLabel={`Daily check, ${ticked.length} of ${CHECK_ITEMS.length} confirmed. Open.`}
+      style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, backgroundColor: t.warnbg }}
+    >
+      <Txt style={{ color: t.warn, fontSize: 13 }}>Daily check · {ticked.length} of {CHECK_ITEMS.length}</Txt>
+      <Icon name="right" size={18} color={t.warn} />
+    </Pressable>
+  )
+}

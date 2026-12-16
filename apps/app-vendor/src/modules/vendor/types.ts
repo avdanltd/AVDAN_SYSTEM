@@ -37,6 +37,10 @@ export interface Product {
   name: string
   description: string | null
   price_kobo: number
+  /** Original price while a platform deal is on (struck through beside the discounted price_kobo). */
+  compare_at_price_kobo?: number | null
+  /** Per unit, paid by the customer. Read-only for vendors. */
+  special_delivery_fee_kobo?: number
   pricing_model?: 'MARKUP' | 'COMMISSION'
   commission_percent?: number | null
   /** What the vendor is paid per unit. */
@@ -78,6 +82,18 @@ export interface OrderItem {
   price_kobo: number
   quantity: number
   subtotal_kobo: number
+  /** Selected size or unit. */
+  size?: string | null
+  /** Selected colour. */
+  color?: string | null
+}
+
+/** One step in an order's history. `metadata` is always null for vendors. */
+export interface OrderEvent {
+  id: string
+  from_state: string | null
+  to_state: string
+  created_at: string
 }
 
 export interface VendorOrder {
@@ -91,6 +107,10 @@ export interface VendorOrder {
   items: OrderItem[]
   created_at: string
   updated_at: string
+  /** The customer's optional note to the seller (max 300 characters). */
+  customer_note?: string | null
+  /** Present on the single-order response only. */
+  events?: OrderEvent[]
 }
 
 export interface PaginatedOrders {

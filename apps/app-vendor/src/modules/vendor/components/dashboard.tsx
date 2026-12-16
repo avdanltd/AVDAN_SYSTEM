@@ -1,14 +1,30 @@
-import { useMemo } from 'react'
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
-import { AlertTriangle, ChevronRight, Inbox, Package, TrendingUp, Wallet } from 'lucide-react-native'
+import { useMemo, useState } from 'react'
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { useRouter, type Href } from 'expo-router'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  Box,
+  Btn,
+  EmptyBlock,
+  Icon,
+  Money,
+  Notice,
+  ShimmerBlock,
+  Txt,
+  formatKobo,
+  useDesign,
+  useSession,
+  type IconName,
+} from '@avdan/mobile'
 
-import { statusLabel } from '@/constants/status'
-import { useVendorAnalytics, useVendorOrders, useVendorProfile } from '../hooks/use-vendor'
-import { ACTIVE_STATUSES } from '../types'
+import { useAvailableBalance } from '../hooks/use-home'
+import { useIsOnline, useQueueCounts, useRecentOrders } from '../hooks/use-orders'
+import { useAttention, useVendorAnalytics, useVendorProfile } from '../hooks/use-vendor'
+import { LOW_STOCK, stockState } from '../lib/inventory'
+import { formatClock } from '../lib/orders'
 import { BranchPrompt } from './branch-prompt'
 import { OrderHistogram } from './order-histogram'
-import { Badge, Button, Card, EmptyState, Skeleton, fonts, formatKobo, orderRef, radius, spacing, useTheme } from '@avdan/mobile'
+import { OrderRow } from './order-row'
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -17,241 +33,223 @@ function greeting(): string {
   return 'Good evening'
 }
 
+function Tile({ icon, tone, value, label, onPress }: { icon: IconName; tone: 'info' | 'ok' | 'warn'; value: number | string; label: string; onPress: () => void }) {
+  const { t } = useDesign()
+  const c = tone === 'ok' ? { bg: t.greenbg, fg: t.green } : tone === 'warn' ? { bg: t.warnbg, fg: t.warn } : { bg: t.faint, fg: t.blue }
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${value} ${label}`}
+      style={({ pressed }) => [styles.tile, { borderColor: t.line, backgroundColor: t.bg, opacity: pressed ? 0.75 : 1 }]}
+    >
+      <View style={styles.tileTop}>
+        <View style={[styles.tileIcon, { backgroundColor: c.bg }]}><Icon name={icon} size={20} color={c.fg} /></View>
+        <Icon name="right" size={17} color={t.ink} />
+      </View>
+      <Txt variant="section" style={{ fontSize: 26, lineHeight: 30 }}>{value}</Txt>
+      <Txt variant="small" color="muted">{label}</Txt>
+    </Pressable>
+  )
+}
+
+function ActionRow({ icon, label, n, onPress, tone }: { icon: IconName; label: string; n: number; onPress: () => void; tone: 'red' | 'warn' | 'green' }) {
+  const { t } = useDesign()
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${n}`}
+      style={({ pressed }) => [styles.action, { borderColor: t.line, opacity: pressed ? 0.7 : 1 }]}
+    >
+      <Icon name={icon} size={21} color={t[tone]} />
+      <Txt bold style={{ flex: 1, fontSize: 14.5 }}>{label}</Txt>
+      <Txt bold style={{ fontSize: 16 }}>{n}</Txt>
+      <Icon name="right" size={16} color={t.muted} />
+    </Pressable>
+  )
+}
+
 export function Dashboard() {
   const router = useRouter()
-  const { colors, statusColors } = useTheme()
-  const { data: profile } = useVendorProfile()
-  const { data: analytics } = useVendorAnalytics()
-  const { data: orders, isLoading, isError, refetch, isRefetching } = useVendorOrders()
+  const qc = useQueryClient()
+  const { t } = useDesign()
+  const { user } = useSession()
+  const online = useIsOnline()
+  const go = (href: string) => router.push(href as Href)
 
-  const all = useMemo(() => orders?.items ?? [], [orders])
-  const newOrders = useMemo(() => all.filter((o) => o.status === 'PAID'), [all])
-  const active = useMemo(() => all.filter((o) => ACTIVE_STATUSES.has(o.status)), [all])
-  const awaitingPickup = useMemo(
-    () => all.filter((o) => o.status === 'READY_FOR_PICKUP').length,
-    [all],
-  )
+  const profile = useVendorProfile()
+  const analytics = useVendorAnalytics()
+  const balance = useAvailableBalance()
+  const attention = useAttention()
+  const { counts } = useQueueCounts()
+  const recent = useRecentOrders()
+  const [refreshing, setRefreshing] = useState(false)
+
+  const products = useMemo(() => profile.data?.products ?? [], [profile.data])
+  const lowCount = useMemo(() => products.filter((p) => stockState(p) === 'low').length, [products])
+  const ordersToAccept = attention.data?.orders ?? counts.new ?? 0
+  const productsToRevise = attention.data?.products ?? 0
+  const readyCount = counts.ready ?? 0
+  const inProgress = (counts.preparing ?? 0) + (counts.ready ?? 0) + (counts['in-transit'] ?? 0)
+
+  const refresh = async () => {
+    setRefreshing(true)
+    await Promise.all(
+      ['vendor-orders', 'attention', 'vendor-analytics', 'vendor-profile', 'vendor-wallet', 'vendor-order-stats', 'my-business'].map((k) =>
+        qc.refetchQueries({ queryKey: [k] }),
+      ),
+    ).catch(() => undefined)
+    setRefreshing(false)
+  }
+
+  const failed = analytics.isError || recent.isError || profile.isError
+  const stamp = Math.min(...[profile.dataUpdatedAt, analytics.dataUpdatedAt, recent.dataUpdatedAt].filter((n) => n > 0))
+  const first = (user?.name ?? '').trim().split(/\s+/)[0]
+  const allClear = ordersToAccept + productsToRevise + lowCount + readyCount === 0
+  const needsLoaded = !attention.isLoading && !profile.isLoading
+  const noOrdersYet = analytics.data?.total_orders === 0
 
   return (
     <ScrollView
       contentContainerStyle={styles.container}
       showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} tintColor={colors.primary} />
-      }
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={t.primary} />}
     >
-      <View style={styles.greetingBlock}>
-        <Text style={[styles.greeting, { color: colors.mutedForeground }]}>{greeting()},</Text>
-        <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>
-          {profile?.name ?? 'Your store'}
-        </Text>
-        {profile?.status && profile.status !== 'active' ? (
-          <Badge
-            label={statusLabel(profile.status)}
-            bg={colors.warningMuted}
-            fg={colors.warning}
-            style={styles.storeBadge}
-          />
-        ) : null}
+      <View style={styles.greet}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Txt bold color="muted" style={{ fontSize: 14 }}>{greeting()}{first ? `, ${first}` : ''}</Txt>
+          <Txt variant="largeTitle" accessibilityRole="header" numberOfLines={2}>{profile.data?.name ?? 'Your store'}</Txt>
+        </View>
+        {profile.data?.logo_url ? (
+          <Image resizeMethod="resize" source={{ uri: profile.data.logo_url }} style={[styles.logo, { backgroundColor: t.soft }]} accessibilityLabel="Store logo" />
+        ) : (
+          <View style={[styles.logo, styles.logoEmpty, { backgroundColor: t.faint }]}><Icon name="store" size={24} color={t.blue} /></View>
+        )}
+      </View>
+
+      {!online ? (
+        <Notice tone="warn" icon="offline">You’re offline. Showing saved data{Number.isFinite(stamp) ? `, last updated ${formatClock(stamp)}` : ''}.</Notice>
+      ) : failed ? (
+        <Notice tone="danger" icon="info">
+          Some numbers couldn’t load. Pull down to refresh{Number.isFinite(stamp) ? `, or use what was saved at ${formatClock(stamp)}` : ''}.
+        </Notice>
+      ) : null}
+
+      {ordersToAccept > 0 ? (
+        <Pressable
+          onPress={() => go('/orders?tab=new')}
+          accessibilityRole="button"
+          accessibilityLabel={`${ordersToAccept} new ${ordersToAccept === 1 ? 'order needs' : 'orders need'} your response. Respond within 30 minutes. Review new orders.`}
+          style={[styles.alert, { backgroundColor: t.redbg }]}
+        >
+          <Icon name="bell" size={22} color={t.red} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt bold style={{ color: t.red, fontSize: 15 }}>{ordersToAccept} new {ordersToAccept === 1 ? 'order needs' : 'orders need'} your response</Txt>
+            <Txt variant="small" style={{ color: t.red }}>Respond within 30 minutes.</Txt>
+            <Txt bold variant="small" style={{ color: t.red, marginTop: 4 }}>Review new orders</Txt>
+          </View>
+        </Pressable>
+      ) : null}
+
+      <View style={[styles.balance, { backgroundColor: t.primary }]} accessible={false}>
+        <View style={styles.balanceTop}>
+          <Txt bold style={{ color: '#ffffffd9', fontSize: 13 }}>Available to withdraw</Txt>
+          <Icon name="card" size={20} color="#ffffff" />
+        </View>
+        {balance.isLoading ? (
+          <ShimmerBlock height={36} width={150} />
+        ) : (
+          <Money label={balance.data != null ? formatKobo(balance.data) : '—'} size={34} color="white" />
+        )}
+        <View style={styles.balanceMid}>
+          <Txt variant="small" style={{ color: '#ffffffd9', flex: 1 }}>
+            In escrow {analytics.data ? formatKobo(analytics.data.pending_release_kobo) : '—'}
+          </Txt>
+          <Pressable onPress={() => go('/profile/wallet')} accessibilityRole="button" accessibilityLabel="Open earnings" style={styles.earnBtn}>
+            <Txt bold style={{ color: t.blue, fontSize: 14 }}>Earnings</Txt>
+            <Icon name="right" size={16} color={t.blue} />
+          </Pressable>
+        </View>
+        <View style={styles.balanceFoot}>
+          <Txt variant="small" style={{ color: '#ffffffd9' }}>Total revenue</Txt>
+          <Money label={analytics.data ? formatKobo(analytics.data.total_revenue_kobo) : '—'} size={15} color="white" />
+        </View>
+      </View>
+
+      <View style={styles.grid}>
+        <Tile icon="box" tone="info" value={inProgress} label="Orders in progress" onPress={() => go('/orders?tab=preparing')} />
+        <Tile icon="truck" tone="ok" value={readyCount} label="Ready for pickup" onPress={() => go('/orders?tab=ready')} />
+        <Tile icon="store" tone="info" value={products.length} label="Products" onPress={() => go('/catalog')} />
+        <Tile icon="flag" tone="warn" value={lowCount} label="Stock needs attention" onPress={() => go('/catalog/inventory?filter=low')} />
       </View>
 
       <BranchPrompt />
 
-      {/* New orders — the thing a vendor opens this app for */}
-      <Card
-        style={[
-          styles.alertCard,
-          newOrders.length > 0 && { borderColor: colors.accent, borderWidth: 1.5 },
-        ]}
-      >
-        <View style={styles.alertHead}>
-          <View
-            style={[
-              styles.alertIcon,
-              { backgroundColor: newOrders.length ? colors.warningMuted : colors.muted },
-            ]}
-          >
-            <Inbox size={20} color={newOrders.length ? colors.accent : colors.mutedForeground} />
-          </View>
-          <View style={styles.alertText}>
-            <Text style={[styles.alertValue, { color: colors.foreground }]}>
-              {newOrders.length}
-            </Text>
-            <Text style={[styles.alertLabel, { color: colors.mutedForeground }]}>
-              {newOrders.length === 1 ? 'new order waiting' : 'new orders waiting'}
-            </Text>
-          </View>
-        </View>
-        {newOrders.length > 0 ? (
-          <Button label="Review new orders" onPress={() => router.push('/orders')} />
+      <View style={{ gap: 10 }}>
+        <Txt variant="section" accessibilityRole="header" style={styles.h2}>Needs your action</Txt>
+        {!needsLoaded ? (
+          <ShimmerBlock height={150} radius={17} />
+        ) : allClear ? (
+          <Notice tone="ok" icon="check">All clear. New tasks will appear here.</Notice>
         ) : (
-          <Text style={[styles.alertQuiet, { color: colors.mutedForeground }]}>
-            Nothing needs your attention right now.
-          </Text>
+          <View style={{ gap: 8 }}>
+            <ActionRow icon="bell" tone="red" label="Orders to accept" n={ordersToAccept} onPress={() => go('/orders?tab=new')} />
+            <ActionRow icon="edit" tone="warn" label="Products to revise" n={productsToRevise} onPress={() => go('/catalog')} />
+            <ActionRow icon="flag" tone="warn" label={`Running low (${LOW_STOCK} or fewer left)`} n={lowCount} onPress={() => go('/catalog/inventory?filter=low')} />
+            <ActionRow icon="truck" tone="green" label="Ready for pickup" n={readyCount} onPress={() => go('/orders?tab=ready')} />
+          </View>
         )}
-      </Card>
-
-      {/* Money + volume */}
-      <View style={styles.statsRow}>
-        <Card style={styles.statTile}>
-          <View style={[styles.statIcon, { backgroundColor: colors.primaryMuted }]}>
-            <Wallet size={16} color={colors.primary} />
-          </View>
-          <Text style={[styles.statValue, { color: colors.foreground }]} numberOfLines={1}>
-            {analytics ? formatKobo(analytics.total_revenue_kobo) : '—'}
-          </Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Revenue</Text>
-        </Card>
-        <Card style={styles.statTile}>
-          <View style={[styles.statIcon, { backgroundColor: colors.warningMuted }]}>
-            <TrendingUp size={16} color={colors.accent} />
-          </View>
-          <Text style={[styles.statValue, { color: colors.accent }]} numberOfLines={1}>
-            {analytics ? formatKobo(analytics.pending_release_kobo) : '—'}
-          </Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>In escrow</Text>
-        </Card>
       </View>
 
-      <View style={styles.statsRow}>
-        <Card style={styles.statTile}>
-          <Text style={[styles.miniValue, { color: colors.foreground }]}>{active.length}</Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>In progress</Text>
-        </Card>
-        <Card style={styles.statTile}>
-          <Text style={[styles.miniValue, { color: colors.foreground }]}>{awaitingPickup}</Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Awaiting pickup</Text>
-        </Card>
-        <Card style={styles.statTile}>
-          <Text style={[styles.miniValue, { color: colors.foreground }]}>
-            {profile?.products?.length ?? 0}
-          </Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>Products</Text>
-        </Card>
+      <View style={{ gap: 10 }}>
+        <Txt variant="section" accessibilityRole="header" style={styles.h2}>Your orders</Txt>
+        <OrderHistogram />
       </View>
 
-      {/* Orders at a glance */}
-      <View style={styles.sectionHeader}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Your orders</Text>
-      </View>
-      <OrderHistogram />
-
-      {/* Needs action */}
-      <View style={styles.sectionHeader}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Needs your action</Text>
-        {active.length > 3 ? (
-          <Pressable onPress={() => router.push('/orders')} hitSlop={8}>
-            <Text style={[styles.sectionLink, { color: colors.primary }]}>See all</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {isLoading ? (
-        <Card style={styles.skeletonCard}>
-          <Skeleton height={20} width="40%" />
-          <Skeleton height={14} width="75%" />
-          <Skeleton height={14} width="55%" />
-        </Card>
-      ) : isError ? (
-        <Card>
-          <EmptyState
-            icon={<AlertTriangle size={30} color={colors.subtleForeground} />}
-            title="Couldn't load your orders"
-            description="Something went wrong. Please try again."
-            action={<Button label="Retry" variant="outline" onPress={() => refetch()} fullWidth={false} />}
-          />
-        </Card>
-      ) : active.length === 0 ? (
-        <Card>
-          <EmptyState
-            icon={<Package size={30} color={colors.subtleForeground} />}
-            title="All caught up"
-            description="New orders appear here the moment a customer pays."
-          />
-        </Card>
-      ) : (
-        <View style={styles.list}>
-          {active.slice(0, 3).map((order) => {
-            const tone = statusColors[order.status] ?? {
-              bg: colors.muted,
-              fg: colors.mutedForeground,
-            }
-            return (
-              <Pressable
-                key={order.id}
-                onPress={() => router.push(`/orders/${order.id}`)}
-                style={({ pressed }) => pressed && styles.pressed}
-              >
-                <Card style={styles.orderCard}>
-                  <View style={styles.orderTop}>
-                    <Badge label={statusLabel(order.status)} bg={tone.bg} fg={tone.fg} />
-                    <Text style={[styles.orderAmount, { color: colors.foreground }]}>
-                      {formatKobo(order.total_kobo)}
-                    </Text>
-                  </View>
-                  <View style={styles.orderFoot}>
-                    <Text style={[styles.orderMeta, { color: colors.mutedForeground }]}>
-                      {orderRef(order.id)} · {order.items.length}{' '}
-                      {order.items.length === 1 ? 'item' : 'items'}
-                    </Text>
-                    <ChevronRight size={16} color={colors.subtleForeground} />
-                  </View>
-                </Card>
-              </Pressable>
-            )
-          })}
+      <View style={{ gap: 10 }}>
+        <View style={styles.sectionHead}>
+          <Txt variant="section" accessibilityRole="header" style={[styles.h2, { flex: 1 }]}>Recent orders</Txt>
+          <Btn label="View all" small variant="secondary" onPress={() => go('/orders')} />
         </View>
-      )}
+        {recent.isLoading ? (
+          <ShimmerBlock height={150} radius={17} />
+        ) : recent.isError && !recent.data ? (
+          <Box>
+            <EmptyBlock tone="danger" icon="info" title="Couldn’t load recent orders" text="Something went wrong. Please try again." action="Try again" onAction={() => void recent.refetch()} />
+          </Box>
+        ) : (recent.data?.items.length ?? 0) === 0 ? (
+          <Box>
+            <EmptyBlock icon="box" title={noOrdersYet ? 'No orders yet' : 'All caught up'} text="New orders appear here the moment a customer pays." />
+          </Box>
+        ) : (
+          <View style={{ gap: 12 }}>
+            {recent.data?.items.slice(0, 5).map((o) => (
+              <OrderRow key={o.id} order={o} onPress={() => router.push(`/orders/${o.id}`)} />
+            ))}
+          </View>
+        )}
+      </View>
     </ScrollView>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxxl },
-  greetingBlock: { gap: 2 },
-  greeting: { fontFamily: fonts.sans, fontSize: 14 },
-  name: { fontFamily: fonts.display, fontSize: 26 },
-  storeBadge: { marginTop: spacing.xs },
-  alertCard: { gap: spacing.lg },
-  alertHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  alertIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  alertText: { flex: 1 },
-  alertValue: { fontFamily: fonts.display, fontSize: 30, lineHeight: 34 },
-  alertLabel: { fontFamily: fonts.sansMedium, fontSize: 13.5 },
-  alertQuiet: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 19 },
-  statsRow: { flexDirection: 'row', gap: spacing.md },
-  statTile: { flex: 1, gap: spacing.xs, paddingVertical: spacing.lg },
-  statIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xs,
-  },
-  statValue: { fontFamily: fonts.display, fontSize: 19 },
-  miniValue: { fontFamily: fonts.display, fontSize: 24 },
-  statLabel: { fontFamily: fonts.sansMedium, fontSize: 12 },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.xs,
-  },
-  sectionTitle: { fontFamily: fonts.display, fontSize: 19 },
-  sectionLink: { fontFamily: fonts.sansSemiBold, fontSize: 13 },
-  skeletonCard: { gap: spacing.md },
-  list: { gap: spacing.md },
-  pressed: { opacity: 0.75 },
-  orderCard: { gap: spacing.md },
-  orderTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  orderAmount: { fontFamily: fonts.display, fontSize: 17 },
-  orderFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  orderMeta: { fontFamily: fonts.sans, fontSize: 12.5 },
+  container: { padding: 18, gap: 18, paddingBottom: 36 },
+  greet: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  logo: { width: 52, height: 52, borderRadius: 14 },
+  logoEmpty: { alignItems: 'center', justifyContent: 'center' },
+  alert: { flexDirection: 'row', gap: 12, padding: 15, borderRadius: 17, alignItems: 'flex-start' },
+  balance: { borderRadius: 20, padding: 16, gap: 10 },
+  balanceTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  balanceMid: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  earnBtn: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#ffffff', borderRadius: 14, paddingHorizontal: 16 },
+  balanceFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#ffffff40', paddingTop: 10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tile: { width: '47.8%', flexGrow: 1, borderWidth: 1, borderRadius: 17, padding: 13, gap: 3 },
+  tileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  tileIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  h2: { fontSize: 20, lineHeight: 25 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  action: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 14, paddingHorizontal: 13 },
 })

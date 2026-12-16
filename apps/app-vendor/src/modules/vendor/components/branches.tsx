@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Building2, Clock } from 'lucide-react-native'
-import { Button, Card, ConfirmDialog, Skeleton, fonts, radius, spacing, toast, useTheme } from '@avdan/mobile'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { Box, Btn, Field, Icon, LinkBtn, Notice, Pill, Sheet, ShimmerBlock, Txt, toast, useDesign } from '@avdan/mobile'
 
+import { useOnline } from '../hooks/use-account'
 import { useBranchActions, useBusinessSuggestions, useMyBusiness } from '../hooks/use-vendor'
+import { ErrorBlock, LoadingBlocks, ProfileFrame } from './profile-kit'
 
 type Pick = { kind: 'business' | 'vendor' | 'brand'; id?: string; name: string }
 
@@ -13,27 +14,40 @@ type Pick = { kind: 'business' | 'vendor' | 'brand'; id?: string; name: string }
  * by AVDAN before anything changes.
  */
 export function Branches() {
-  const { colors } = useTheme()
-  const { data, isLoading } = useMyBusiness()
+  const { t } = useDesign()
+  const online = useOnline()
+  const q = useMyBusiness()
   const { request, cancel, leave } = useBranchActions()
-  const [q, setQ] = useState('')
+  const [search, setSearch] = useState('')
   const [pick, setPick] = useState<Pick | null>(null)
   const [note, setNote] = useState('')
   const [leaveOpen, setLeaveOpen] = useState(false)
-  const { data: suggestions } = useBusinessSuggestions(q)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const sugg = useBusinessSuggestions(search)
 
-  if (isLoading || !data) {
+  if (q.isLoading) {
     return (
-      <ScrollView contentContainerStyle={styles.container}>
-        <Skeleton height={120} />
-      </ScrollView>
+      <ProfileFrame title="Branches">
+        <LoadingBlocks rows={[110, 150]} />
+      </ProfileFrame>
     )
   }
-  const { business, request: latest } = data
+  if (q.isError || !q.data) {
+    return (
+      <ProfileFrame title="Branches">
+        <ErrorBlock title="Couldn’t load your branch status" onRetry={() => void q.refetch()} />
+      </ProfileFrame>
+    )
+  }
+
+  const { business, request: latest } = q.data
   const pending = latest?.status === 'pending'
+  const term = search.trim()
+  const message = (e: unknown) => (e instanceof Error ? e.message : 'Please try again.')
 
   const submit = () => {
     if (!pick) return
+    setActionError(null)
     request.mutate(
       {
         ...(pick.kind === 'business' ? { business_id: pick.id } : {}),
@@ -45,131 +59,168 @@ export function Branches() {
         onSuccess: () => {
           toast.success('Sent to AVDAN', 'We will check it and let you know.')
           setPick(null)
-          setQ('')
+          setSearch('')
           setNote('')
         },
-        onError: (e) => toast.error('Could not send', e instanceof Error ? e.message : 'Try again.'),
+        onError: (e) => setActionError(message(e)),
       },
     )
   }
 
-  return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={[styles.intro, { color: colors.mutedForeground }]}>
-        If your business has other stores on AVDAN, link them so customers see one brand with all its branches. Each branch keeps
-        its own login, products, orders and money.
-      </Text>
-
-      {business ? (
-        <Card style={styles.card}>
-          <View style={styles.head}>
-            <Building2 size={17} color={colors.primary} />
-            <Text style={[styles.title, { color: colors.foreground }]}>You are a branch of {business.name}</Text>
+  const body = business ? (
+    <Box style={{ gap: 12 }}>
+      <View style={styles.row}>
+        <Icon name="verified" size={20} color={t.green} />
+        <Txt bold style={{ flex: 1 }}>You are a branch of {business.name}</Txt>
+        <Pill label="Linked" tone="ok" />
+      </View>
+      {business.branches.map((b) => (
+        <View key={b.vendor_id} style={styles.branch}>
+          <View style={{ flex: 1 }}>
+            <Txt bold={b.is_you}>{b.name}{b.is_you ? ' (this store)' : ''}</Txt>
+            <Txt variant="small" color="muted">{b.place || 'Location not set'}</Txt>
           </View>
-          {business.branches.map((b) => (
-            <View key={b.vendor_id} style={styles.row}>
-              <Text style={[styles.rowName, { color: colors.foreground, fontFamily: b.is_you ? fonts.sansSemiBold : fonts.sans }]}>
-                {b.name}
-                {b.is_you ? ' (this store)' : ''}
-              </Text>
-              <Text style={[styles.muted, { color: colors.mutedForeground }]}>{b.place || 'location not set'}</Text>
-            </View>
-          ))}
-          <Button label="Leave this business" variant="outline" onPress={() => setLeaveOpen(true)} />
-        </Card>
-      ) : pending ? (
-        <Card style={styles.card}>
-          <View style={styles.head}>
-            <Clock size={17} color={colors.warning} />
-            <Text style={[styles.title, { color: colors.foreground }]}>Waiting for AVDAN</Text>
-          </View>
-          <Text style={[styles.muted, { color: colors.mutedForeground }]}>
-            You asked to be linked as a branch of {latest?.target_name}. We will check it and let you know. You may be asked for
-            proof in Messages.
-          </Text>
-          <Button label="Cancel request" variant="outline" onPress={() => cancel.mutate()} loading={cancel.isPending} />
-        </Card>
-      ) : (
-        <Card style={styles.card}>
-          <Text style={[styles.title, { color: colors.foreground }]}>Is this store a branch of another business?</Text>
-          {latest?.status === 'rejected' ? (
-            <Text style={[styles.muted, { color: colors.destructive }]}>Your last request was not approved: {latest.reason}</Text>
-          ) : null}
-          <TextInput
-            style={[styles.input, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.card }]}
-            value={pick ? pick.name : q}
-            onChangeText={(t) => {
-              setQ(t)
-              setPick(null)
-            }}
-            placeholder="Start typing the business name"
-            placeholderTextColor={colors.subtleForeground}
-          />
-          {!pick && q.trim().length >= 2 ? (
-            <View style={styles.list}>
-              {(suggestions ?? []).map((s) => (
+        </View>
+      ))}
+      <Btn variant="secondary" label="Leave this business" disabled={!online} onPress={() => { setActionError(null); setLeaveOpen(true) }} />
+    </Box>
+  ) : pending ? (
+    <Box style={{ gap: 12 }}>
+      <View style={styles.row}>
+        <Icon name="clock" size={20} color={t.warn} />
+        <Txt bold style={{ flex: 1 }}>Waiting for AVDAN</Txt>
+        <Pill label="Pending" tone="warn" />
+      </View>
+      <Txt color="muted">
+        You asked to be linked as a branch of {latest?.target_name}. We will check it and let you know. You may be asked for proof in Messages.
+      </Txt>
+      {actionError ? <Notice tone="danger" icon="info">{actionError}</Notice> : null}
+      <Btn
+        variant="secondary"
+        label="Cancel request"
+        busy={cancel.isPending}
+        busyLabel="Cancelling"
+        disabled={!online}
+        onPress={() => {
+          setActionError(null)
+          cancel.mutate(undefined, { onError: (e) => setActionError(message(e)) })
+        }}
+      />
+    </Box>
+  ) : (
+    <Box style={{ gap: 14 }}>
+      <Txt bold>Is this store a branch of another business?</Txt>
+      {latest?.status === 'rejected' ? (
+        <Notice tone="danger" icon="info">
+          Your last request was not approved{latest.reason ? `: ${latest.reason}` : '.'}
+        </Notice>
+      ) : null}
+      <Field
+        label="Business name"
+        icon="search"
+        value={pick ? pick.name : search}
+        onChangeText={(v) => {
+          setSearch(v)
+          setPick(null)
+          setActionError(null)
+        }}
+        placeholder="Start typing the business name"
+      />
+      {!pick && term.length >= 2 ? (
+        <View style={{ gap: 8 }}>
+          {sugg.isFetching && !sugg.data ? (
+            <>
+              <ShimmerBlock height={56} radius={14} />
+              <ShimmerBlock height={56} radius={14} />
+            </>
+          ) : (
+            <>
+              {(sugg.data ?? []).map((s) => (
                 <Pressable
                   key={`${s.kind}-${s.id}`}
-                  onPress={() => setPick({ kind: s.kind as 'business' | 'vendor', id: s.id, name: s.name })}
-                  style={[styles.suggest, { borderColor: colors.border }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${s.name}. ${s.detail}`}
+                  onPress={() => setPick({ kind: s.kind === 'vendor' ? 'vendor' : 'business', id: s.id, name: s.name })}
+                  style={({ pressed }) => [styles.suggest, { borderColor: t.line, opacity: pressed ? 0.6 : 1 }]}
                 >
-                  <Text style={[styles.rowName, { color: colors.foreground, fontFamily: fonts.sansSemiBold }]}>{s.name}</Text>
-                  <Text style={[styles.muted, { color: colors.mutedForeground }]} numberOfLines={1}>
-                    {s.detail}
-                  </Text>
+                  <Txt bold>{s.name}</Txt>
+                  <Txt variant="small" color="muted" numberOfLines={1}>{s.detail}</Txt>
                 </Pressable>
               ))}
-              <Pressable onPress={() => setPick({ kind: 'brand', name: q.trim() })} style={[styles.suggest, { borderColor: colors.border }]}>
-                <Text style={[styles.muted, { color: colors.mutedForeground }]}>My business isn&apos;t listed: use “{q.trim()}”</Text>
+              {sugg.isError ? (
+                <Notice tone="warn" icon="offline">Could not search right now. You can still send your business name below.</Notice>
+              ) : sugg.data && sugg.data.length === 0 ? (
+                <Txt variant="small" color="muted">No listed business matches “{term}”.</Txt>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setPick({ kind: 'brand', name: term })}
+                style={({ pressed }) => [styles.suggest, { borderColor: t.line, opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Txt color="muted">My business isn’t listed: use “{term}”</Txt>
               </Pressable>
-            </View>
-          ) : null}
-          {pick ? (
-            <View style={styles.list}>
-              <Text style={[styles.muted, { color: colors.mutedForeground }]}>Request to be linked as a branch of {pick.name}</Text>
-              <TextInput
-                style={[styles.input, styles.note, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.card }]}
-                value={note}
-                onChangeText={setNote}
-                placeholder="Anything that helps us confirm it (optional)"
-                placeholderTextColor={colors.subtleForeground}
-                multiline
-                maxLength={1000}
-              />
-              <Button label="Request to join" onPress={submit} loading={request.isPending} />
-              <Button label="Change" variant="outline" onPress={() => setPick(null)} />
-            </View>
-          ) : null}
-          <Text style={[styles.muted, { color: colors.subtleForeground }]}>
-            Not a branch of anything? You don&apos;t need to do anything: your store shows on its own.
-          </Text>
-        </Card>
-      )}
+            </>
+          )}
+        </View>
+      ) : null}
+      {pick ? (
+        <View style={{ gap: 12 }}>
+          <Txt color="muted">Request to be linked as a branch of {pick.name}</Txt>
+          <Field
+            label="Note (optional)"
+            value={note}
+            onChangeText={setNote}
+            placeholder="Anything that helps us confirm it"
+            multiline
+            maxLength={1000}
+            textAlignVertical="top"
+            style={{ minHeight: 70 }}
+          />
+          {actionError ? <Notice tone="danger" icon="info">{actionError}</Notice> : null}
+          <Btn label="Request to join" busy={request.isPending} busyLabel="Sending" disabled={!online} onPress={submit} />
+          <View style={{ alignItems: 'center' }}>
+            <LinkBtn label="Choose a different business" size={15} onPress={() => setPick(null)} />
+          </View>
+        </View>
+      ) : null}
+      <Txt variant="caption" color="muted">Not a branch of anything? You do not need to do anything: your store shows on its own.</Txt>
+    </Box>
+  )
 
-      <ConfirmDialog
-        visible={leaveOpen}
-        onClose={() => setLeaveOpen(false)}
-        title="Leave this business?"
-        description="Your store will show to customers on its own again. Your products, orders and money are not affected, and the other branches stay linked."
-        confirmLabel="Leave"
-        loading={leave.isPending}
-        onConfirm={() => leave.mutate(undefined, { onSuccess: () => setLeaveOpen(false) })}
-      />
-    </ScrollView>
+  return (
+    <ProfileFrame title="Branches" onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
+      <Txt color="muted">
+        If your business has other stores on AVDAN, link them so customers see one brand with all its branches. Each branch keeps its own login, products, orders and money.
+      </Txt>
+      {body}
+
+      <Sheet visible={leaveOpen} title="Leave this business?" onClose={() => !leave.isPending && setLeaveOpen(false)}>
+        <Txt color="muted">
+          Your store will show to customers on its own again. Your products, orders and money are not affected, and the other branches stay linked.
+        </Txt>
+        {actionError ? <Notice tone="danger" icon="info">{actionError}</Notice> : null}
+        <Btn
+          label="Leave business"
+          variant="danger"
+          busy={leave.isPending}
+          busyLabel="Leaving"
+          onPress={() =>
+            leave.mutate(undefined, {
+              onSuccess: () => setLeaveOpen(false),
+              onError: (e) => setActionError(message(e)),
+            })
+          }
+        />
+        <View style={{ alignItems: 'center' }}>
+          <LinkBtn label="Stay linked" size={15} onPress={() => setLeaveOpen(false)} />
+        </View>
+      </Sheet>
+    </ProfileFrame>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxxl },
-  intro: { fontFamily: fonts.sans, fontSize: 13.5, lineHeight: 19 },
-  card: { gap: spacing.sm },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  title: { fontFamily: fonts.sansSemiBold, fontSize: 15, flex: 1 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
-  rowName: { fontFamily: fonts.sans, fontSize: 14, flexShrink: 1 },
-  muted: { fontFamily: fonts.sans, fontSize: 12.5, lineHeight: 17 },
-  input: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, fontFamily: fonts.sans, fontSize: 15, minHeight: 44 },
-  note: { minHeight: 80, textAlignVertical: 'top' },
-  list: { gap: spacing.sm },
-  suggest: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, gap: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  branch: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  suggest: { borderWidth: 1, borderRadius: 14, padding: 13, gap: 2, minHeight: 48 },
 })

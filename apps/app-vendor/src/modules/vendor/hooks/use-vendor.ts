@@ -98,66 +98,12 @@ export function useRoutineCheckActions() {
 
 /* ── Orders ───────────────────────────────────────────────────────────────── */
 
-export function useVendorOrders() {
-  return useQuery({
-    queryKey: ['vendor-orders'],
-    queryFn: () => vendorService.getOrders(),
-    // New paid orders are the vendor's primary alert; poll the same cadence as web-vendor.
-    refetchInterval: 30_000,
-  })
-}
-
 export function useVendorOrder(orderId: string) {
   return useQuery({
     queryKey: ['vendor-order', orderId],
     queryFn: () => vendorService.getOrder(orderId),
     enabled: !!orderId,
   })
-}
-
-export function useOrderActions(orderId: string) {
-  const qc = useQueryClient()
-
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ['vendor-orders'] })
-    qc.invalidateQueries({ queryKey: ['attention'] })
-    qc.invalidateQueries({ queryKey: ['vendor-order', orderId] })
-    qc.invalidateQueries({ queryKey: ['vendor-analytics'] })
-  }
-
-  const accept = useMutation({
-    mutationFn: () => vendorService.acceptOrder(orderId),
-    onSuccess: () => {
-      invalidate()
-      toast.success('Order accepted', 'It is now marked as preparing.')
-    },
-    onError: (e: Error) => toast.error('Could not accept order', e.message),
-  })
-
-  const reject = useMutation({
-    mutationFn: (reason: string) => vendorService.rejectOrder(orderId, reason),
-    onSuccess: () => {
-      invalidate()
-      toast.info('Order rejected', 'The customer will be refunded automatically.')
-    },
-    onError: (e: Error) => toast.error('Could not reject order', e.message),
-  })
-
-  const markReady = useMutation({
-    mutationFn: () => vendorService.markReady(orderId),
-    onSuccess: () => {
-      invalidate()
-      toast.success('Marked ready for pickup', 'Dispatch can now assign a rider.')
-    },
-    onError: (e: Error) => toast.error('Could not update order', e.message),
-  })
-
-  return {
-    accept,
-    reject,
-    markReady,
-    isPending: accept.isPending || reject.isPending || markReady.isPending,
-  }
 }
 
 /* ── Product mutations ────────────────────────────────────────────────────── */

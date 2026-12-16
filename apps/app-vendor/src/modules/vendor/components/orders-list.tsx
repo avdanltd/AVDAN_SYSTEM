@@ -1,205 +1,171 @@
-import { useMemo, useState } from 'react'
-import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native'
-import { useRouter } from 'expo-router'
-import { AlertTriangle, CheckCircle2, ChevronRight, Inbox, Package } from 'lucide-react-native'
+import { useEffect, useState } from 'react'
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { EmptyBlock, LinkBtn, Notice, ShimmerBlock, SquareBtn, Txt, useDesign } from '@avdan/mobile'
 
-import { statusLabel } from '@/constants/status'
-import { useVendorOrders } from '../hooks/use-vendor'
-import { ACTIVE_STATUSES, type VendorOrder } from '../types'
-import { Badge, Button, Card, EmptyState, Skeleton, fonts, formatKobo, formatRelative, orderRef, radius, spacing, useTheme } from '@avdan/mobile'
+import { QUEUES, formatClock, queueByKey, type QueueKey } from '../lib/orders'
+import { useIsOnline, useOrderQueue, useQueueCounts } from '../hooks/use-orders'
+import { OrderRow } from './order-row'
 
-type Tab = 'new' | 'active' | 'done'
-
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'new', label: 'New' },
-  { key: 'active', label: 'Active' },
-  { key: 'done', label: 'Completed' },
-]
-
-function OrderCard({ order, onPress }: { order: VendorOrder; onPress: () => void }) {
-  const { colors, statusColors } = useTheme()
-  const tone = statusColors[order.status] ?? { bg: colors.muted, fg: colors.mutedForeground }
-
+function QueuePill({ label, count, alert, selected, onPress }: { label: string; count?: number; alert?: boolean; selected: boolean; onPress: () => void }) {
+  const { t, touch } = useDesign()
+  const hasCount = typeof count === 'number'
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => pressed && styles.pressed}>
-      <Card style={styles.card}>
-        <View style={styles.cardTop}>
-          <Badge label={statusLabel(order.status)} bg={tone.bg} fg={tone.fg} />
-          <Text style={[styles.amount, { color: colors.foreground }]}>
-            {formatKobo(order.total_kobo)}
-          </Text>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityLabel={`${label}${hasCount ? `, ${count} ${count === 1 ? 'order' : 'orders'}` : ''}${alert ? ', needs your action' : ''}`}
+      accessibilityState={{ selected }}
+      style={[styles.pill, { minHeight: touch, borderColor: selected ? t.blue : t.line, backgroundColor: selected ? t.faint : t.bg }]}
+    >
+      {alert ? <View accessible={false} style={[styles.alertDot, { backgroundColor: t.red }]} /> : null}
+      <Txt bold style={{ fontSize: 14, color: selected ? t.blue : t.ink }}>{label}</Txt>
+      {hasCount ? (
+        <View style={[styles.count, { backgroundColor: selected ? t.primary : t.soft }]}>
+          <Txt bold style={{ fontSize: 12, lineHeight: 15, color: selected ? '#ffffff' : t.muted }}>{count > 99 ? '99+' : count}</Txt>
         </View>
-
-        <View style={styles.itemsRow}>
-          {order.items[0]?.product_image_url ? (
-            <Image
-resizeMethod="resize"
-              source={{ uri: order.items[0].product_image_url }}
-              style={styles.thumb}
-            />
-          ) : (
-            <View style={[styles.thumb, { backgroundColor: colors.muted }]} />
-          )}
-          <Text style={[styles.items, { color: colors.foreground, flex: 1 }]} numberOfLines={2}>
-            {order.items.map((i) => `${i.quantity}× ${i.product_name}`).join(', ')}
-          </Text>
-        </View>
-
-        <View style={[styles.cardFoot, { borderTopColor: colors.border }]}>
-          <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-            {orderRef(order.id)} · {formatRelative(order.updated_at)}
-          </Text>
-          <ChevronRight size={16} color={colors.subtleForeground} />
-        </View>
-      </Card>
+      ) : null}
     </Pressable>
   )
 }
 
+/**
+ * The five queues: New, Preparing, Ready, In transit, History. Each is one server-side request
+ * per page (`?status=A,B&page=n`), loaded as the vendor scrolls, so no order is hidden past page 1.
+ */
 export function OrdersList() {
   const router = useRouter()
-  const { colors, shadowCard } = useTheme()
-  const [tab, setTab] = useState<Tab>('new')
-  const { data, isLoading, isError, isRefetching, refetch } = useVendorOrders()
+  const { t } = useDesign()
+  const params = useLocalSearchParams<{ tab?: string }>()
+  const [picked, setPicked] = useState<QueueKey | null>(null)
+  // A link from Home (?tab=ready) wins over the last tab picked by hand.
+  useEffect(() => setPicked(null), [params.tab])
+  const active = queueByKey(picked ?? params.tab ?? 'new')
 
-  const all = useMemo(() => data?.items ?? [], [data])
+  const online = useIsOnline()
+  const { counts, refetch: refetchCounts } = useQueueCounts()
+  const queue = useOrderQueue(active.statuses)
+  const refresh = () => {
+    queue.refetch()
+    refetchCounts()
+  }
 
-  const buckets = useMemo(
-    () => ({
-      new: all.filter((o) => o.status === 'PAID'),
-      active: all.filter((o) => ACTIVE_STATUSES.has(o.status) && o.status !== 'PAID'),
-      done: all.filter((o) => !ACTIVE_STATUSES.has(o.status)),
-    }),
-    [all],
-  )
-
-  const orders = buckets[tab]
-
-  const empty = {
-    new: {
-      icon: <Inbox size={30} color={colors.subtleForeground} />,
-      title: 'No new orders',
-      description: 'Paid orders land here the moment a customer checks out.',
-    },
-    active: {
-      icon: <Package size={30} color={colors.subtleForeground} />,
-      title: 'Nothing in progress',
-      description: 'Orders you have accepted appear here until a rider collects them.',
-    },
-    done: {
-      icon: <CheckCircle2 size={30} color={colors.subtleForeground} />,
-      title: 'No completed orders yet',
-      description: 'Delivered, rejected and refunded orders are kept here.',
-    },
-  }[tab]
-
-  return (
-    <View style={styles.screen}>
-      <View style={[styles.segment, { backgroundColor: colors.muted }]}>
-        {TABS.map(({ key, label }) => {
-          const selected = tab === key
-          return (
-            <Pressable
-              key={key}
-              onPress={() => setTab(key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              style={[
-                styles.segmentItem,
-                selected && { backgroundColor: colors.card, ...shadowCard },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.segmentText,
-                  { color: selected ? colors.foreground : colors.mutedForeground },
-                ]}
-              >
-                {label} ({buckets[key].length})
-              </Text>
-            </Pressable>
-          )
-        })}
+  const total = queue.total
+  const header = (
+    <View style={styles.head}>
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Txt bold color="muted" style={{ fontSize: 13 }}>Order management</Txt>
+          <Txt variant="largeTitle" accessibilityRole="header">Orders</Txt>
+        </View>
+        <SquareBtn icon="refresh" label="Refresh orders" onPress={refresh} />
       </View>
 
-      {isLoading ? (
-        <View style={styles.list}>
+      <View style={styles.pills} accessibilityRole="tablist">
+        {QUEUES.map((q) => (
+          <QueuePill
+            key={q.key}
+            label={q.label}
+            count={counts[q.key]}
+            alert={q.key === 'new' && (counts.new ?? 0) > 0}
+            selected={q.key === active.key}
+            onPress={() => setPicked(q.key)}
+          />
+        ))}
+      </View>
+
+      {!online ? (
+        <Notice tone="warn" icon="offline">
+          You’re offline. Showing saved data{queue.dataUpdatedAt ? `, last updated ${formatClock(queue.dataUpdatedAt)}` : ''}. Order actions need a connection.
+        </Notice>
+      ) : queue.isStale ? (
+        <Notice tone="warn" icon="info">
+          Couldn’t refresh. Showing saved data from {formatClock(queue.dataUpdatedAt)}.
+        </Notice>
+      ) : null}
+
+      {!queue.isLoading && !queue.isError ? (
+        <View style={styles.meta}>
+          <Txt variant="small" color="muted" accessibilityLiveRegion="polite">
+            {total} {total === 1 ? 'order' : 'orders'} in {active.label.toLowerCase()}
+          </Txt>
+          <LinkBtn label="Refresh" onPress={refresh} />
+        </View>
+      ) : null}
+    </View>
+  )
+
+  if (queue.isLoading) {
+    return (
+      <View style={[styles.screen, styles.pad]}>
+        {header}
+        <View accessibilityLabel="Loading orders" accessibilityRole="progressbar">
           {[0, 1, 2].map((i) => (
-            <Card key={i} style={styles.card}>
-              <Skeleton height={22} width="35%" />
-              <Skeleton height={15} width="85%" />
-              <Skeleton height={13} width="50%" />
-            </Card>
+            <View key={i} style={[styles.skeleton, { borderColor: t.line }]}>
+              <ShimmerBlock height={18} width="35%" />
+              <ShimmerBlock height={58} />
+              <ShimmerBlock height={22} width="40%" />
+            </View>
           ))}
         </View>
-      ) : isError ? (
-        <View style={styles.listEmpty}>
-          <EmptyState
-            icon={<AlertTriangle size={30} color={colors.subtleForeground} />}
-            title="Couldn't load orders"
-            description="Something went wrong. Please try again."
-            action={<Button label="Retry" variant="outline" onPress={() => refetch()} fullWidth={false} />}
-          />
-        </View>
-      ) : (
-        <FlatList
-          data={orders}
-          keyExtractor={(o) => o.id}
-          contentContainerStyle={orders.length ? styles.list : styles.listEmpty}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={() => void refetch()}
-              tintColor={colors.primary}
-            />
-          }
-          renderItem={({ item }) => (
-            <OrderCard order={item} onPress={() => router.push(`/orders/${item.id}`)} />
-          )}
-          ListEmptyComponent={
-            <EmptyState icon={empty.icon} title={empty.title} description={empty.description} />
-          }
+      </View>
+    )
+  }
+
+  if (queue.isError && queue.items.length === 0) {
+    return (
+      <View style={[styles.screen, styles.pad]}>
+        {header}
+        <EmptyBlock
+          tone="danger"
+          icon={online ? 'info' : 'offline'}
+          title={online ? 'Couldn’t load orders' : 'You’re offline'}
+          text={online ? 'Something went wrong. Please try again.' : 'Reconnect to load your orders.'}
+          action="Try again"
+          onAction={refresh}
         />
-      )}
-    </View>
+      </View>
+    )
+  }
+
+  return (
+    <FlatList
+      style={styles.screen}
+      data={queue.items}
+      keyExtractor={(o) => o.id}
+      contentContainerStyle={styles.list}
+      showsVerticalScrollIndicator={false}
+      ListHeaderComponent={header}
+      refreshControl={<RefreshControl refreshing={queue.isRefetching} onRefresh={refresh} tintColor={t.primary} />}
+      renderItem={({ item }) => <OrderRow order={item} onPress={() => router.push(`/orders/${item.id}`)} />}
+      ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+      onEndReachedThreshold={0.4}
+      onEndReached={() => {
+        if (queue.hasNextPage && !queue.isFetchingNextPage) queue.fetchNextPage()
+      }}
+      ListEmptyComponent={<EmptyBlock icon="box" title={active.emptyTitle} text={active.emptyText} />}
+      ListFooterComponent={
+        queue.isFetchingNextPage ? (
+          <View style={styles.footer}><ActivityIndicator color={t.primary} /></View>
+        ) : queue.hasNextPage ? (
+          <View style={styles.footer}><LinkBtn label="Load more orders" onPress={queue.fetchNextPage} /></View>
+        ) : undefined
+      }
+    />
   )
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  segment: {
-    flexDirection: 'row',
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-    padding: 4,
-    borderRadius: radius.md,
-    gap: 4,
-  },
-  segmentItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radius.sm,
-    minHeight: 40,
-  },
-  segmentText: { fontFamily: fonts.sansSemiBold, fontSize: 13 },
-  list: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md },
-  listEmpty: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: spacing.lg },
-  pressed: { opacity: 0.75 },
-  card: { gap: spacing.md },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  amount: { fontFamily: fonts.display, fontSize: 17 },
-  itemsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  thumb: { width: 36, height: 36, borderRadius: radius.sm },
-  items: { fontFamily: fonts.sansMedium, fontSize: 14.5, lineHeight: 20 },
-  cardFoot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  meta: { fontFamily: fonts.sans, fontSize: 12.5 },
+  head: { gap: 14, paddingBottom: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14 },
+  alertDot: { width: 7, height: 7, borderRadius: 4 },
+  count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  meta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pad: { paddingHorizontal: 18 },
+  list: { paddingHorizontal: 18, paddingBottom: 32 },
+  skeleton: { borderWidth: 1, borderRadius: 17, padding: 13, gap: 12, marginBottom: 12 },
+  footer: { paddingVertical: 16, alignItems: 'center' },
 })

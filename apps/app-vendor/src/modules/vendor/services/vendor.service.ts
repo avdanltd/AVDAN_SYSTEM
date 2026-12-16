@@ -28,6 +28,19 @@ export interface CreateProductPayload {
   pricing_model?: 'MARKUP' | 'COMMISSION'
 }
 
+export interface VendorNotification {
+  id: string
+  type: string
+  content: { title?: string; body?: string; order_id?: string }
+  read_at: string | null
+  created_at: string
+}
+
+export interface VendorNotificationsPage {
+  items: VendorNotification[]
+  unread_count: number
+}
+
 export interface RoutineCheck {
   due: boolean
   confirmed_at: string | null
@@ -56,6 +69,14 @@ export const vendorService = {
   // into active/completed client-side rather than firing one request per status.
   getOrders: (page = 1, pageSize = 100) =>
     apiClient.get<PaginatedOrders>('/orders/vendor/incoming', {
+      page: String(page),
+      page_size: String(pageSize),
+    }),
+
+  /** One queue (a comma-separated status list) at a time, newest first. */
+  getOrdersByStatus: (status: string, page: number, pageSize = 20) =>
+    apiClient.get<PaginatedOrders>('/orders/vendor/incoming', {
+      status,
       page: String(page),
       page_size: String(pageSize),
     }),
@@ -169,4 +190,10 @@ export const vendorService = {
 
   requestWithdrawal: (amountKobo: number) =>
     apiClient.post<PayoutRequest>('/wallet/me/payout-requests', { amount_kobo: amountKobo }),
+
+  /* ── Notifications (profile) ────────────────────────────────────────────── */
+  getNotifications: (page = 1, pageSize = 50) =>
+    apiClient.get<VendorNotificationsPage>('/notifications', { page: String(page), page_size: String(pageSize) }),
+  markNotificationRead: (id: string) => apiClient.post<unknown>(`/notifications/${id}/read`, {}),
+  markAllNotificationsRead: () => apiClient.post<unknown>('/notifications/read-all', {}),
 }
