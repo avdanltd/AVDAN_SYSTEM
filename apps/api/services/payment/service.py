@@ -139,7 +139,13 @@ class PaymentService:
         if not escrows:
             return  # unknown reference, ignore silently
 
-        pending = [e for e in escrows if e.status not in (EscrowStatus.HELD, EscrowStatus.DUPLICATE, EscrowStatus.REFUNDED)]
+        # Anything already settled must be skipped: a webhook re-delivered after release would
+        # otherwise be treated as a duplicate payment and refunded.
+        settled = (
+            EscrowStatus.HELD, EscrowStatus.RELEASED, EscrowStatus.PAYOUT_PENDING, EscrowStatus.DUPLICATE,
+            EscrowStatus.REFUNDED, EscrowStatus.PARTIALLY_REFUNDED,
+        )
+        pending = [e for e in escrows if e.status not in settled]
         if not pending:
             return  # already processed
 
@@ -203,6 +209,7 @@ class PaymentService:
             return False
         result = await get_provider(escrow.provider).refund(escrow.provider_ref, escrow.amount_kobo)
         escrow.status = EscrowStatus.REFUNDED
+        escrow.refunded_amount_kobo = escrow.amount_kobo
         escrow.provider_metadata = {
             **(escrow.provider_metadata or {}), "refund_ref": result.refund_ref,
             "refund_amount_kobo": escrow.amount_kobo, "refund_reason": "duplicate or late payment",
@@ -287,7 +294,7 @@ class PaymentService:
         that, triggers a bank transfer (see WalletService.approve). The rider's delivery fee is
         credited separately when the parcel is delivered.
         """
-        escrow = await self._get_escrow_for_order(order_id)
+        escrow = await self._get_escrow_for_order(order_id, lock=True)
         if not escrow:
             raise NotFoundException("No escrow found for order")
 
@@ -340,7 +347,7 @@ class PaymentService:
     ) -> EscrowTransaction:
         """`admin_id` is None when the system refunds on its own (e.g. a vendor rejected the order):
         the audit log needs a real user as actor, so no entry is written for those."""
-        escrow = await self._get_escrow_for_order(order_id)
+        escrow = await self._get_escrow_for_order(order_id, lock=True)
         if not escrow:
             raise NotFoundException("No escrow found for order")
 
@@ -350,10 +357,9 @@ class PaymentService:
         if amount_kobo > escrow.amount_kobo:
             raise ValidationException("Refund amount cannot exceed original payment amount")
 
-        # Record the order's state change BEFORE the money moves. The state machine only lets the
-        # system perform this transition (the admin's right to refund was already checked by the
-        # route), and if it is refused nothing has been refunded yet. If the provider call below
-        # fails, the whole request rolls back, so the order never says "refund initiated" without one.
+        # Every database write is flushed BEFORE the money moves: if any is refused, nothing has
+        # been refunded. If the provider call fails, the whole request rolls back. The state
+        # machine only lets the system perform this transition (the route checked the admin).
         order_svc = OrderService(self.db)
         await order_svc.transition(
             order_id=order_id,
@@ -362,17 +368,20 @@ class PaymentService:
             actor_role="system",
             metadata={"reason": reason, "refund_amount_kobo": amount_kobo},
         )
-
-        provider = get_provider(escrow.provider)
-        result = await provider.refund(escrow.provider_ref, amount_kobo)
-
-        escrow.status = EscrowStatus.REFUNDED
+        escrow.status = (
+            EscrowStatus.REFUNDED if amount_kobo == escrow.amount_kobo else EscrowStatus.PARTIALLY_REFUNDED
+        )
+        escrow.refunded_amount_kobo = amount_kobo
         escrow.provider_metadata = {
             **(escrow.provider_metadata or {}),
-            "refund_ref": result.refund_ref,
             "refund_amount_kobo": amount_kobo,
             "refund_reason": reason,
         }
+        await self.db.flush()
+
+        provider = get_provider(escrow.provider)
+        result = await provider.refund(escrow.provider_ref, amount_kobo)
+        escrow.provider_metadata = {**escrow.provider_metadata, "refund_ref": result.refund_ref}
 
         if admin_id:
             from services.analytics.audit import record_audit
@@ -394,20 +403,26 @@ class PaymentService:
             raise NotFoundException("Order not found")
         return order
 
-    async def _get_escrow_for_order(self, order_id: str) -> EscrowTransaction | None:
+    async def _get_escrow_for_order(self, order_id: str, *, lock: bool = False) -> EscrowTransaction | None:
         """The escrow that matters for an order. A customer may start payment more than once
         ("proceed to payment again"), which leaves several INITIATED rows; prefer a paid/settled
         one, otherwise the newest attempt. (A plain `scalar_one_or_none` raised on >1 row.)"""
         paid_first = case(
-            (EscrowTransaction.status.in_([EscrowStatus.HELD, EscrowStatus.RELEASED, EscrowStatus.REFUNDED]), 0),
+            (EscrowTransaction.status.in_([
+                EscrowStatus.HELD, EscrowStatus.RELEASED, EscrowStatus.PAYOUT_PENDING,
+                EscrowStatus.REFUNDED, EscrowStatus.PARTIALLY_REFUNDED,
+            ]), 0),
             else_=1,
         )
-        result = await self.db.execute(
+        query = (
             select(EscrowTransaction)
             .where(EscrowTransaction.order_id == uuid.UUID(order_id))
             .order_by(paid_first, EscrowTransaction.created_at.desc())
             .limit(1)
         )
+        if lock:  # money is about to move: serialise, and read the row as it is now
+            query = query.with_for_update().execution_options(populate_existing=True)
+        result = await self.db.execute(query)
         return result.scalar_one_or_none()
 
     async def confirm_unpaid_before_cancel(self, order_id: str) -> None:

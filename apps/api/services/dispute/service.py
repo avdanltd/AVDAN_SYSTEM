@@ -13,7 +13,7 @@ from services.dispute.schemas import RaiseDisputeRequest, ResolveDisputeRequest
 from services.orders.models import Order
 from services.orders.service import OrderService
 from services.orders.state_machine import OrderStatus
-from services.payment.models import EscrowStatus, EscrowTransaction
+from services.payment.models import EscrowStatus
 
 
 class DisputeService:
@@ -87,42 +87,59 @@ class DisputeService:
     async def resolve_dispute(
         self, dispute_id: str, admin_id: str, data: ResolveDisputeRequest
     ) -> Dispute:
-        dispute = await self._get_dispute(dispute_id)
+        # Both rows are locked so two resolutions (or a resolution and an auto-release) cannot
+        # each pay out the same money.
+        dispute = await self._get_dispute(dispute_id, lock=True)
         if dispute.status == "resolved":
             raise AppError(400, "ALREADY_RESOLVED", "Dispute is already resolved")
 
+        from services.payment.service import PaymentService
+        from services.wallet.service import WalletService
+
+        payment_svc = PaymentService(self.db)
         order = await self._get_order(str(dispute.order_id))
-        escrow = await self._get_escrow(str(order.id))
+        escrow = await payment_svc._get_escrow_for_order(str(order.id), lock=True)
+
+        if escrow and data.resolution != "release_to_vendor" and escrow.status != EscrowStatus.HELD:
+            raise AppError(
+                409, "ESCROW_NOT_HELD",
+                f"This payment is no longer held (escrow is {escrow.status}), so it cannot be paid out again",
+            )
 
         if data.resolution == "split":
             if not data.vendor_amount_kobo or not data.refund_amount_kobo:
                 raise ValidationException(
                     "vendor_amount_kobo and refund_amount_kobo are required for split resolution"
                 )
-            total = data.vendor_amount_kobo + data.refund_amount_kobo
-            if escrow and total > escrow.amount_kobo:
+            if not escrow:
+                raise AppError(409, "NO_PAYMENT_TO_SPLIT", "There is no payment held for this order to split")
+            # The delivery fee belongs to the rider, who is credited separately.
+            splittable = escrow.amount_kobo - order.delivery_fee_kobo
+            if data.vendor_amount_kobo + data.refund_amount_kobo > splittable:
                 raise ValidationException(
-                    "Split amounts exceed original payment amount"
+                    "Split amounts exceed the payment less the delivery fee "
+                    f"(at most ₦{splittable / 100:,.2f} can be shared)"
                 )
 
-        # 1. Transition order: DISPUTED → DISPUTE_RESOLVED (admin)
+        # 1. Transition order: DISPUTED → DISPUTE_RESOLVED (admin), and close the dispute. These
+        #    are written before any money moves.
         order_svc = OrderService(self.db)
         await order_svc.transition(
             str(order.id), OrderStatus.DISPUTE_RESOLVED, admin_id, "admin",
             metadata={"resolution": data.resolution, "notes": data.notes},
         )
+        dispute.status = "resolved"
+        dispute.resolution = data.resolution
+        dispute.resolution_notes = data.notes
+        dispute.resolved_by = uuid.UUID(admin_id)
+        dispute.resolved_at = datetime.now(UTC)
 
         # 2. Execute money action then advance order state
-        from services.payment.service import PaymentService
-        payment_svc = PaymentService(self.db)
-
         if data.resolution == "release_to_vendor":
             await payment_svc.release_escrow(str(order.id))
 
         elif data.resolution == "refund_to_customer":
             # The rider still did the delivery, so they are paid whatever the outcome for the vendor.
-            from services.wallet.service import WalletService
-
             await WalletService(self.db).credit_rider_for_order(order)
             if escrow:
                 await payment_svc.process_refund(
@@ -136,30 +153,32 @@ class DisputeService:
         elif data.resolution == "split":
             # Vendor's portion goes to their wallet (no automatic transfer — they withdraw it via
             # a payout request an admin approves); the customer's portion is refunded.
-            from services.wallet.service import WalletService
-
-            await WalletService(self.db).credit_rider_for_order(order)
-            if escrow:
-                await WalletService(self.db).credit_vendor_for_order(
-                    order, amount_kobo=data.vendor_amount_kobo, reason="dispute_split"  # type: ignore[arg-type]
-                )
-                from services.payment.providers.registry import get_provider
-                provider = get_provider(escrow.provider)
-                await provider.refund(escrow.provider_ref, data.refund_amount_kobo)  # type: ignore[arg-type]
-                escrow.status = EscrowStatus.RELEASED
+            assert escrow and data.vendor_amount_kobo and data.refund_amount_kobo
+            wallet = WalletService(self.db)
+            await wallet.credit_rider_for_order(order)
+            await wallet.credit_vendor_for_order(
+                order, amount_kobo=data.vendor_amount_kobo, reason="dispute_split"
+            )
+            escrow.status = EscrowStatus.RELEASED
+            escrow.refunded_amount_kobo = data.refund_amount_kobo
             await order_svc.transition(
                 str(order.id), OrderStatus.PAYMENT_RELEASED, None, "system"
             )
             await order_svc.transition(
                 str(order.id), OrderStatus.COMPLETED, None, "system"
             )
+            # The refund goes last, once everything else is known to be accepted by the database.
+            await self.db.flush()
+            from services.payment.providers.registry import get_provider
 
-        # 3. Update dispute record
-        dispute.status = "resolved"
-        dispute.resolution = data.resolution
-        dispute.resolution_notes = data.notes
-        dispute.resolved_by = uuid.UUID(admin_id)
-        dispute.resolved_at = datetime.now(UTC)
+            result = await get_provider(escrow.provider).refund(escrow.provider_ref, data.refund_amount_kobo)
+            escrow.provider_metadata = {
+                **(escrow.provider_metadata or {}),
+                "refund_ref": result.refund_ref,
+                "refund_amount_kobo": data.refund_amount_kobo,
+                "refund_reason": "dispute_split",
+            }
+
         return dispute
 
     # ── Admin helpers ─────────────────────────────────────────────────────────
@@ -195,19 +214,12 @@ class DisputeService:
             raise NotFoundException("Order not found")
         return order
 
-    async def _get_dispute(self, dispute_id: str) -> Dispute:
-        result = await self.db.execute(
-            select(Dispute).where(Dispute.id == uuid.UUID(dispute_id))
-        )
+    async def _get_dispute(self, dispute_id: str, *, lock: bool = False) -> Dispute:
+        query = select(Dispute).where(Dispute.id == uuid.UUID(dispute_id))
+        if lock:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        result = await self.db.execute(query)
         dispute = result.scalar_one_or_none()
         if not dispute:
             raise NotFoundException("Dispute not found")
         return dispute
-
-    async def _get_escrow(self, order_id: str) -> EscrowTransaction | None:
-        result = await self.db.execute(
-            select(EscrowTransaction).where(
-                EscrowTransaction.order_id == uuid.UUID(order_id)
-            )
-        )
-        return result.scalar_one_or_none()

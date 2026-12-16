@@ -8,7 +8,7 @@ from services.admin.drilldown import DrilldownService, _address_text, haversine_
 from services.admin.service import AdminService
 from services.auth.models import User
 from services.dispatch.models import Rider
-from services.orders.models import Order
+from services.orders.models import Order, OrderEvent
 from services.payment.models import EscrowStatus, EscrowTransaction
 from services.vendor.models import Vendor
 from tests.services.test_admin_attention import run
@@ -136,7 +136,11 @@ def test_revenue_lists_released_for_the_day_and_pending_separately() -> None:
                                     amount_kobo=order.total_kobo, status=status)
             db.add(esc)
             await db.flush()
-            esc.updated_at = when
+            # The row's last change is irrelevant: the release event dates the revenue.
+            esc.updated_at = base
+            if status == EscrowStatus.RELEASED:
+                db.add(OrderEvent(order_id=order.id, to_state="PAYMENT_RELEASED", actor_role="system",
+                                  created_at=when))
         await db.flush()
 
         res = await DrilldownService(db).revenue(date(2034, 6, 5))
