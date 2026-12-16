@@ -36,6 +36,7 @@ const STATUS_OPTIONS = [
   { value: "READY_FOR_PICKUP", label: "Ready for Pickup" },
   { value: "PICKED_UP", label: "Picked Up" },
   { value: "IN_TRANSIT_TO_HUB", label: "In Transit to Hub" },
+  { value: "ARRIVED_AT_HUB", label: "Arrived at Hub" },
   { value: "AT_HUB", label: "At Hub" },
   { value: "QA_IN_PROGRESS", label: "QA In Progress" },
   { value: "QA_PASSED", label: "QA Passed" },

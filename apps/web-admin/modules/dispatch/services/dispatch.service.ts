@@ -19,7 +19,7 @@ export const dispatchService = {
 
   getAtHubOrders: (page = 1, pageSize = 20) =>
     apiClient.get<PaginatedResponse<DispatchOrder>>('/admin/orders', {
-      status: 'AT_HUB,QA_IN_PROGRESS,QA_PASSED,QA_FAILED,VENDOR_REMEDIATION',
+      status: 'ARRIVED_AT_HUB,AT_HUB,QA_IN_PROGRESS,QA_PASSED,QA_FAILED,VENDOR_REMEDIATION',
       page: String(page),
       page_size: String(pageSize),
     }),

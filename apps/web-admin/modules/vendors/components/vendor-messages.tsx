@@ -15,7 +15,7 @@ const QUICK_REPLIES = [
 
 /** The conversation between AVDAN staff and one vendor (polls for replies). */
 export function VendorMessages({ vendorId, vendorName }: { vendorId: string; vendorName: string }) {
-  const { data, isLoading } = useVendorMessages(vendorId)
+  const { data, isLoading, isError, refetch } = useVendorMessages(vendorId)
   const { mutate: send, isPending } = useSendVendorMessage(vendorId)
   const [draft, setDraft] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
@@ -43,6 +43,13 @@ export function VendorMessages({ vendorId, vendorName }: { vendorId: string; ven
         <div className="max-h-80 space-y-2 overflow-y-auto rounded-md bg-muted/40 p-3">
           {isLoading ? (
             <Skeleton className="h-12 w-2/3" />
+          ) : isError && !data ? (
+            <p className="py-6 text-center text-sm text-destructive">
+              Couldn&apos;t load the messages.{' '}
+              <button type="button" className="font-semibold underline" onClick={() => void refetch()}>
+                Retry
+              </button>
+            </p>
           ) : messages.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">No messages yet.</p>
           ) : (

@@ -34,6 +34,7 @@ import {
   Skeleton,
   DataTable,
   type Column,
+  EmptyState,
 } from '@avdan/ui'
 import { formatKobo, formatRelativeTime } from '@/lib/format'
 import { usePlatformOverview } from '../hooks/use-platform-overview'
@@ -99,11 +100,27 @@ const DISPUTE_COLUMNS: Column<AdminDispute>[] = [
 ]
 
 export function DashboardPage() {
-  const { data: overview, isLoading: overviewLoading, refetch, dataUpdatedAt } = usePlatformOverview()
-  const { data: volumeData, isLoading: volumeLoading } = useOrderVolume('day')
-  const { data: disputesData, isLoading: disputesLoading } = useAdminDisputes({
+  const {
+    data: overview,
+    isLoading: overviewLoading,
+    isError: overviewError,
+    refetch,
+    dataUpdatedAt,
+  } = usePlatformOverview()
+  const {
+    data: volumeData,
+    isLoading: volumeLoading,
+    isError: volumeError,
+    refetch: refetchVolume,
+  } = useOrderVolume('30d')
+  const {
+    data: disputesData,
+    isLoading: disputesLoading,
+    isError: disputesError,
+    refetch: refetchDisputes,
+  } = useAdminDisputes({
     page: '1',
-    limit: '5',
+    page_size: '5',
     status: 'open',
   })
 
@@ -125,8 +142,8 @@ export function DashboardPage() {
       ['Ordered Today (kobo)', overview?.gmv_today_kobo ?? 0],
       ['Pending Disputes', overview?.pending_disputes ?? 0],
       [],
-      ['Date', 'Order Count', 'Revenue (kobo)'],
-      ...(volumeData?.data ?? []).map((d) => [d.period, d.order_count, d.volume_kobo]),
+      ['Date', 'Order Count', 'Order value (kobo)'],
+      ...(volumeData?.data ?? []).map((d) => [d.period.slice(0, 10), d.order_count, d.volume_kobo]),
     ]
     downloadCsv(`avdan-dashboard-${new Date().toISOString().slice(0, 10)}.csv`, rows)
   }
@@ -141,9 +158,9 @@ export function DashboardPage() {
         <div className="flex items-center gap-3">
           <span className="hidden items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1.5 text-xs font-medium text-muted-foreground sm:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-success" />
-            Updated {overviewLoading ? '…' : formatSecondsAgo(dataUpdatedAt)}
+            Updated {overviewLoading ? '…' : dataUpdatedAt ? formatSecondsAgo(dataUpdatedAt) : 'never'}
           </span>
-          <Button variant="outline" size="sm" onClick={handleExport}>
+          <Button variant="outline" size="sm" onClick={handleExport} disabled={!overview || !volumeData}>
             <Download className="mr-2 h-4 w-4" />
             Export Data
           </Button>
@@ -154,22 +171,30 @@ export function DashboardPage() {
         </div>
       </div>
 
+      {overviewError && !overview && (
+        <EmptyState
+          title="Couldn't load the platform numbers"
+          description="Check your connection and try again."
+          action={{ label: 'Retry', onClick: () => void refetch() }}
+        />
+      )}
+
       {/* Stats Row: each card opens the full list behind its number. */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Link href={ROUTES.activeOrders} className="block rounded-lg transition-shadow hover:shadow-md">
           <StatsCard
             title="Active Orders"
-            value={overview?.active_orders ?? 0}
+            value={overview?.active_orders ?? '—'}
             icon={<ShoppingBag className="h-5 w-5" />}
             loading={overviewLoading}
-            subtitle={`${overview?.orders_today ?? 0} orders today`}
+            subtitle={overview ? `${overview.orders_today} orders today` : undefined}
             className="h-full"
           />
         </Link>
         <Link href={ROUTES.onlineRiders} className="block rounded-lg transition-shadow hover:shadow-md">
           <StatsCard
             title="Riders Online"
-            value={overview?.riders_online ?? 0}
+            value={overview?.riders_online ?? '—'}
             icon={<Bike className="h-5 w-5" />}
             loading={overviewLoading}
             className="h-full"
@@ -207,6 +232,11 @@ export function DashboardPage() {
           <CardContent className="h-64">
             {volumeLoading ? (
               <Skeleton className="h-full w-full" />
+            ) : volumeError && !volumeData ? (
+              <EmptyState
+                title="Couldn't load this chart"
+                action={{ label: 'Retry', onClick: () => void refetchVolume() }}
+              />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
@@ -252,12 +282,17 @@ export function DashboardPage() {
 
         <Card className="shadow-card">
           <CardHeader>
-            <CardTitle className="font-display">Revenue (30 days)</CardTitle>
-            <CardDescription>Daily revenue in ₦ over the last month</CardDescription>
+            <CardTitle className="font-display">Order value (30 days)</CardTitle>
+            <CardDescription>Orders placed, leaving out unpaid, cancelled and rejected ones</CardDescription>
           </CardHeader>
           <CardContent className="h-64">
             {volumeLoading ? (
               <Skeleton className="h-full w-full" />
+            ) : volumeError && !volumeData ? (
+              <EmptyState
+                title="Couldn't load this chart"
+                action={{ label: 'Retry', onClick: () => void refetchVolume() }}
+              />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
@@ -266,7 +301,7 @@ export function DashboardPage() {
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke={BORDER_COLOR} />
                   <XAxis
-                    dataKey="date"
+                    dataKey="period"
                     tick={{ fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
@@ -284,9 +319,9 @@ export function DashboardPage() {
                       border: `1px solid ${BORDER_COLOR}`,
                       borderRadius: 8,
                     }}
-                    formatter={(value: unknown) => [formatKobo(Number(value)), 'Revenue']}
+                    formatter={(value: unknown) => [formatKobo(Number(value)), 'Order value']}
                   />
-                  <Bar dataKey="volume_kobo" name="Revenue" fill={BRAND_PRIMARY} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="volume_kobo" name="Order value" fill={BRAND_PRIMARY} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
@@ -311,6 +346,9 @@ export function DashboardPage() {
             data={disputesData?.items ?? []}
             keyExtractor={(row) => row.id}
             loading={disputesLoading}
+            error={disputesError && !disputesData}
+            errorMessage="Couldn't load disputes."
+            onRetry={() => void refetchDisputes()}
             emptyMessage="No open disputes."
           />
         </CardContent>

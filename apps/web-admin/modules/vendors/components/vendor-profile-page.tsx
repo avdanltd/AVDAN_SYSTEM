@@ -24,6 +24,7 @@ import {
 } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
 import { formatDate } from '@/lib/format'
+import { useIsAdmin } from '@/modules/auth/hooks/use-session'
 import { useUpdateVendorStatus } from '../hooks/use-update-vendor-status'
 import { useVendorProfile } from '../hooks/use-vendor-profile'
 import { VendorBusinessCard } from './vendor-business-card'
@@ -52,6 +53,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
  */
 export function VendorProfilePage({ vendorId }: { vendorId: string }) {
   const router = useRouter()
+  const isAdmin = useIsAdmin()
   const { data: v, isLoading, isError, refetch } = useVendorProfile(vendorId)
   const { mutate: updateStatus, isPending: updating } = useUpdateVendorStatus()
   const [approveOpen, setApproveOpen] = useState(false)
@@ -119,6 +121,7 @@ export function VendorProfilePage({ vendorId }: { vendorId: string }) {
             </p>
           </div>
         </div>
+        {isAdmin && (
         <div className="flex gap-2">
           {v.status !== 'active' && (
             <Button onClick={() => setApproveOpen(true)}>
@@ -136,6 +139,7 @@ export function VendorProfilePage({ vendorId }: { vendorId: string }) {
             </Button>
           )}
         </div>
+        )}
       </div>
 
       {v.missing.length > 0 && (

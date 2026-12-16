@@ -27,17 +27,17 @@ import { useSession } from '@/modules/auth/hooks/use-session'
 import { useAttention } from '@/modules/attention/hooks/use-attention'
 import type { Attention } from '@/modules/attention/services/attention.service'
 
-export const navItems: { label: string; href: string; icon: typeof Users; attention?: keyof Attention }[] = [
+export const navItems: { label: string; href: string; icon: typeof Users; attention?: keyof Attention; adminOnly?: boolean }[] = [
   { label: 'Dashboard', href: ROUTES.home, icon: LayoutDashboard },
   { label: 'Users', href: ROUTES.users, icon: Users },
   { label: 'Orders', href: ROUTES.orders, icon: ShoppingBag },
   { label: 'Vendors', href: ROUTES.vendors, icon: Store, attention: 'vendors' },
   { label: 'Products', href: ROUTES.products, icon: PackageCheck, attention: 'products' },
   { label: 'Categories', href: ROUTES.categories, icon: Tag },
-  { label: 'Reviews', href: ROUTES.reviews, icon: Star },
+  { label: 'Reviews', href: ROUTES.reviews, icon: Star, adminOnly: true },
   { label: 'Disputes', href: ROUTES.disputes, icon: AlertTriangle, attention: 'disputes' },
   { label: 'Escrow', href: ROUTES.escrow, icon: DollarSign },
-  { label: 'Payouts', href: ROUTES.payouts, icon: Banknote, attention: 'payouts' },
+  { label: 'Payouts', href: ROUTES.payouts, icon: Banknote, attention: 'payouts', adminOnly: true },
   { label: 'Financial Tracker', href: ROUTES.finance, icon: Wallet },
   { label: 'Dispatch', href: ROUTES.dispatch, icon: Truck, attention: 'dispatch' },
   { label: 'Hubs', href: ROUTES.hubs, icon: Building2 },
@@ -71,7 +71,7 @@ export function SidebarContent({ onNav }: { onNav?: () => void }) {
 
       <nav className="flex-1 px-3 py-4">
         <ul className="flex flex-col gap-1">
-          {navItems.map((item) => {
+          {navItems.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => {
             const Icon = item.icon
             const waiting = item.attention ? (attention?.[item.attention] ?? 0) : 0
             return (
