@@ -1,7 +1,7 @@
 # Admin-specific schemas. Shared response types are in services.auth.schemas.
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from services.vendor.schemas import LinkRequestInfo, MyBusiness
 
@@ -69,6 +69,8 @@ class ApproveProductRequest(BaseModel):
 
 
 class RejectProductRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     reason: str = Field(min_length=3, max_length=500)
 
 
@@ -205,6 +207,8 @@ class ApproveBranchRequest(BaseModel):
 
 
 class RejectBranchRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     reason: str = Field(min_length=3, max_length=500)
 
 

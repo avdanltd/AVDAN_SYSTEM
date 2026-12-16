@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # ── Shared sub-objects ────────────────────────────────────────────────────────
 
@@ -40,6 +40,7 @@ class OrderItemResponse(BaseModel):
     quantity: int
     subtotal_kobo: int
     size: str | None = None
+    color: str | None = None
     color: str | None = None
 
     model_config = {"from_attributes": True}
@@ -152,6 +153,8 @@ class RejectOrderRequest(BaseModel):
 # ── Admin ─────────────────────────────────────────────────────────────────────
 
 class AdminOverrideStatusRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     status: str = Field(min_length=1)
     reason: str = Field(min_length=1)
 

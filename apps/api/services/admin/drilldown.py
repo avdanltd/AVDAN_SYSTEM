@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import uuid
 from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -88,6 +89,7 @@ class RevenueRow(BaseModel):
 class RevenueBreakdown(BaseModel):
     date: str
     released_kobo: int
+    released_revenue_kobo: int = 0  # by release event; equals the dashboard's new figure
     pending_kobo: int
     released_count: int
     pending_count: int
@@ -277,8 +279,13 @@ class DrilldownService:
 
         rows = [self._revenue_row(o, v, "released", at, rate) for o, v, _, at in released]
         rows += [self._revenue_row(o, v, "pending", at, rate) for o, v, _, at in pending]
+        from services.admin.finance import FinanceService
+
+        lagos_start = start.replace(tzinfo=ZoneInfo(_LAGOS))
+        by_event = await FinanceService(self.db).released_revenue(lagos_start, lagos_start + timedelta(days=1))
         return RevenueBreakdown(
             date=day.isoformat(),
+            released_revenue_kobo=sum(amount for _, amount in by_event),
             released_kobo=sum(r.revenue_kobo for r in rows if r.state == "released"),
             pending_kobo=sum(r.revenue_kobo for r in rows if r.state == "pending"),
             released_count=len(released), pending_count=len(pending), rows=rows,
@@ -301,8 +308,6 @@ class DrilldownService:
 
     @staticmethod
     def _today_lagos() -> date:
-        from zoneinfo import ZoneInfo
-
         return datetime.now(ZoneInfo(_LAGOS)).date()
 
     # ── GMV ───────────────────────────────────────────────────────────────────

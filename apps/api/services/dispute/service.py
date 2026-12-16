@@ -170,8 +170,10 @@ class DisputeService:
         query = select(Dispute)
         count_query = select(func.count()).select_from(Dispute)
         if status:
-            query = query.where(Dispute.status == status)
-            count_query = count_query.where(Dispute.status == status)
+            # "Open" is everything still waiting on a decision.
+            wanted = ["open", "under_review"] if status == "open" else [status]
+            query = query.where(Dispute.status.in_(wanted))
+            count_query = count_query.where(Dispute.status.in_(wanted))
         total = (await self.db.execute(count_query)).scalar_one()
         offset = (page - 1) * page_size
         result = await self.db.execute(

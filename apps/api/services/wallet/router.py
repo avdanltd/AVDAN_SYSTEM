@@ -37,6 +37,7 @@ def _request_resp(
     events: list[PayoutRequestEvent] | None = None,
     summary: dict | None = None,
     admin_names: dict | None = None,
+    actor_names: dict | None = None,
 ) -> PayoutRequestResponse:
     """`admin_names` is passed only by admin routes. Who approved a payout is internal: owners
     get neither the admin's id nor their name."""
@@ -59,6 +60,7 @@ def _request_resp(
         events=None if events is None else [
             PayoutEventResponse(
                 id=str(e.id), event=e.event, actor_id=str(e.actor_id) if e.actor_id else None,
+                actor_name=(actor_names or {}).get(e.actor_id) if e.actor_id else None,
                 actor_role=e.actor_role, amount_kobo=e.amount_kobo, note=e.note,
                 created_at=e.created_at.isoformat(),
             ) for e in events
@@ -183,7 +185,8 @@ async def admin_get_payout_request(
     svc = WalletService(db)
     request, events, summary = await svc.admin_get_request(request_id)
     return _request_resp(
-        request, await svc.owner_names([request]), events, summary, admin_names=await svc.admin_names([request])
+        request, await svc.owner_names([request]), events, summary, admin_names=await svc.admin_names([request]),
+        actor_names=await svc.user_names({e.actor_id for e in events if e.actor_id}),
     )
 
 

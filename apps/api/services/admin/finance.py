@@ -177,6 +177,10 @@ class FinanceService:
             )
         )).scalars())
 
+    async def released_revenue(self, start: datetime, end: datetime) -> list[tuple[datetime, int]]:
+        """(release time, AVDAN's earnings) for each order released in [start, end)."""
+        return [(line.released_at, line.avdan) for line in await self._released(start, end) if line.released_at]
+
     # ── Summary ───────────────────────────────────────────────────────────────
 
     async def summary(self, start: datetime, end: datetime) -> dict:
