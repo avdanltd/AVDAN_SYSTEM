@@ -39,6 +39,16 @@ class AuthException(AppError):  # noqa: N818
         super().__init__(status.HTTP_401_UNAUTHORIZED, "UNAUTHORIZED", message)
 
 
+class AccountInactiveException(AppError):  # noqa: N818
+    """Sign-in refused because the account is not active. Still a 401 with the same message the
+    clients already show, but the code says why: ACCOUNT_PENDING (not yet activated) or
+    ACCOUNT_SUSPENDED (suspended or banned)."""
+
+    def __init__(self, user_status: str) -> None:
+        code = "ACCOUNT_PENDING" if user_status in ("pending", "invited") else "ACCOUNT_SUSPENDED"
+        super().__init__(status.HTTP_401_UNAUTHORIZED, code, "Account is not active")
+
+
 class ForbiddenException(AppError):  # noqa: N818
     def __init__(self, message: str = "Forbidden") -> None:
         super().__init__(status.HTTP_403_FORBIDDEN, "FORBIDDEN", message)
