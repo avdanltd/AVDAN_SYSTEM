@@ -32,6 +32,16 @@ class RefundResult:
 
 
 @dataclass
+class RefundRecord:
+    """A refund the provider already holds for a payment."""
+
+    refund_ref: str
+    amount_kobo: int
+    status: str  # Paystack: "pending", "processing", "processed", "failed", "needs-attention"
+    note: str  # the merchant note sent with it
+
+
+@dataclass
 class BankInfo:
     name: str
     code: str
@@ -78,7 +88,13 @@ class PaymentProvider(ABC):
         when the provider has no transfer with that reference."""
 
     @abstractmethod
-    async def refund(self, payment_ref: str, amount_kobo: int) -> RefundResult: ...
+    async def refund(self, payment_ref: str, amount_kobo: int, note: str) -> RefundResult:
+        """Send money back. Raises AppError "REFUND_FAILED" only when the provider definitely
+        refused; any other exception means the refund may or may not have been accepted."""
+
+    @abstractmethod
+    async def list_refunds(self, payment_ref: str) -> list[RefundRecord]:
+        """Every refund the provider holds for this payment. Raises if it cannot say for sure."""
 
     @abstractmethod
     async def verify_webhook(

@@ -35,7 +35,10 @@ class Provider:
         self.refunds: list[int] = []
         self.transfers: list[str] = []
 
-    async def refund(self, ref: str, amount: int):  # type: ignore[no-untyped-def]
+    async def list_refunds(self, ref: str):  # type: ignore[no-untyped-def]
+        return []
+
+    async def refund(self, ref: str, amount: int, note: str):  # type: ignore[no-untyped-def]
         if self.fail:
             raise AppError(502, "REFUND_FAILED", "no")
         self.refunds.append(amount)

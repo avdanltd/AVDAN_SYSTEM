@@ -7,7 +7,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from core.exceptions import AppError
@@ -17,14 +17,14 @@ from services.orders.state_machine import OrderStatus
 from services.review.schemas import ProductReviewInput, ReviewInput, SubmitReviewsRequest
 from services.review.service import ReviewService, reviewer_label
 from services.vendor.models import Product, Vendor
-from tests.conftest import TEST_DATABASE_URL
+from tests.conftest import TEST_DATABASE_URL, app_session_factory
 
 
 def run(coro_fn):  # type: ignore[no-untyped-def]
     async def _go():  # type: ignore[no-untyped-def]
         engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
         try:
-            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            async with app_session_factory(engine)() as db:
                 await coro_fn(db)
                 await db.rollback()
         finally:

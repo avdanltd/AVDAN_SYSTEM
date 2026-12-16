@@ -1,6 +1,7 @@
 import uuid
+from datetime import datetime
 
-from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,6 +39,35 @@ class EscrowTransaction(BaseModel):
     )
     # What has been sent back to the customer (full refund, partial refund or dispute split).
     refunded_amount_kobo: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class RefundIntentStatus:
+    SENDING = "SENDING"
+    UNKNOWN = "UNKNOWN"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+
+
+class RefundIntent(BaseModel):
+    """A refund we decided to send, committed before Paystack is called (see refunds.py). One per
+    escrow. No foreign keys on purpose: it is written on a second connection while the caller holds
+    the escrow row locked, and a foreign key check would wait on that lock for ever."""
+
+    __tablename__ = "refund_intents"
+    __table_args__ = (UniqueConstraint("escrow_id", name="uq_refund_intent_escrow"),)
+
+    escrow_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    provider: Mapped[str] = mapped_column(String(30), nullable=False)
+    provider_ref: Mapped[str] = mapped_column(String(100), nullable=False)
+    amount_kobo: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requested_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    refund_ref: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class RiderPayoutStatus:
