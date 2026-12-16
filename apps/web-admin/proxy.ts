@@ -26,6 +26,11 @@ function isAdminOnlyPage(pathname: string): boolean {
   return ADMIN_ONLY_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 
+/** The branded 403: the address stays, the restricted page is never rendered. */
+function forbidden(request: NextRequest): NextResponse {
+  return NextResponse.rewrite(new URL('/forbidden', request.url), { status: 403 })
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl
 
@@ -88,7 +93,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
     // Reviews and payouts are admin only (the API refuses support).
     if (role === 'support' && isAdminOnlyPage(pathname)) {
-      return NextResponse.redirect(new URL('/', request.url))
+      return forbidden(request)
     }
 
     // Attach claims to headers for server components
@@ -128,9 +133,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
             }
 
             const response =
-              role === 'support' && isAdminOnlyPage(pathname)
-                ? NextResponse.redirect(new URL('/', request.url))
-                : NextResponse.next()
+              role === 'support' && isAdminOnlyPage(pathname) ? forbidden(request) : NextResponse.next()
             for (const cookie of setCookies) {
               response.headers.append('Set-Cookie', cookie)
             }
@@ -144,7 +147,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       }
     }
 
+    // A session was there and could not be renewed: the sign-in screen says so.
     const loginUrl = new URL('/login', request.url)
+    loginUrl.searchParams.set('error', 'expired')
+    loginUrl.searchParams.set('from', pathname)
     const response = NextResponse.redirect(loginUrl)
     response.cookies.delete('avdan_token')
     response.cookies.delete('avdan_refresh_token')

@@ -3,7 +3,7 @@
 import { forwardRef, useState, type ComponentProps } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 
-import { Input } from '@avdan/ui'
+import { Input } from '../ui/input'
 
 /** Password input with a labelled, keyboard-reachable 44px show/hide control. */
 export const PasswordField = forwardRef<HTMLInputElement, Omit<ComponentProps<'input'>, 'type'>>(

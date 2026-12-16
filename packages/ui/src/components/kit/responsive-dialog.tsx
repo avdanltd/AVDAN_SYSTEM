@@ -2,7 +2,8 @@
 
 import type { ReactNode } from 'react'
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, cn } from '@avdan/ui'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog'
+import { cn } from '../../lib/utils'
 
 /**
  * Dialog on tablet/desktop (centred, scrolls independently); a bottom sheet below 640px with the

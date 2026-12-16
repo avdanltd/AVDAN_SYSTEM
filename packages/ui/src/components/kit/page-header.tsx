@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { cn } from '@avdan/ui'
+import { cn } from '../../lib/utils'
 
 /** Page title row: h1, optional one-line description, actions on the right (wrapping on phones). */
 export function PageHeader({
@@ -15,7 +15,7 @@ export function PageHeader({
   className?: string
 }) {
   return (
-    <div className={cn('mb-5 flex flex-wrap items-end justify-between gap-3', className)}>
+    <div data-page-header className={cn('mb-5 flex flex-wrap items-end justify-between gap-3', className)}>
       <div className="min-w-0">
         <h1 className="text-[clamp(1.5rem,2.4vw,2rem)] font-bold leading-tight tracking-[-0.02em]">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}

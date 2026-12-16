@@ -44,7 +44,7 @@ export function DataTable<T>({
   onRetry,
 }: DataTableProps<T>) {
   return (
-    <div className={cn('w-full overflow-auto rounded-lg border border-border', className)}>
+    <div className={cn('w-full overflow-auto rounded-lg border border-border bg-card', className)}>
       <table className="w-full caption-bottom text-sm">
         <thead className="border-b border-border bg-secondary">
           <tr>

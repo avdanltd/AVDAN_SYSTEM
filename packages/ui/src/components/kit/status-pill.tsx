@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { cn } from '@avdan/ui'
+import { cn } from '../../lib/utils'
 
 export type PillTone = 'neutral' | 'blue' | 'green' | 'amber' | 'red' | 'purple'
 

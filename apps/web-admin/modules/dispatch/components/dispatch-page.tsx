@@ -278,8 +278,8 @@ export function DispatchPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 p-6 max-sm:p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-foreground">Dispatch</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -296,9 +296,9 @@ export function DispatchPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <Tabs defaultValue="ready">
-            <TabsList className="mb-4">
+            <TabsList className="mb-4 flex h-auto max-w-full justify-start overflow-x-auto">
               <TabsTrigger value="ready">
                 Ready for Pickup
                 {(readyData?.total ?? 0) > 0 && (

@@ -1,10 +1,11 @@
 import type { OrderStatus } from '@avdan/types'
+import { ORDER_STATUS } from '@avdan/ui'
 
 export type TabKey = 'new' | 'preparing' | 'ready' | 'in-transit' | 'history'
 export type Tone = 'info' | 'warning' | 'success' | 'danger' | 'neutral'
 
 interface StatusInfo {
-  /** Vendor wording (Order-status.csv). */
+  /** Shared order wording. */
   label: string
   tab: TabKey
   tone: Tone
@@ -14,30 +15,30 @@ interface StatusInfo {
 
 /** All 24 platform statuses: wording, queue and meaning for a vendor. */
 export const STATUS: Record<OrderStatus, StatusInfo> = {
-  PENDING: { label: 'Awaiting payment', tab: 'history', tone: 'neutral', note: 'The customer has not paid yet. Nothing to do.' },
-  PAID: { label: 'Paid', tab: 'new', tone: 'info', note: 'Accept or reject this order.' },
-  VENDOR_ACCEPTED: { label: 'Accepted', tab: 'preparing', tone: 'warning', note: 'Prepare the items, then mark the order ready.' },
-  VENDOR_REJECTED: { label: 'Rejected', tab: 'history', tone: 'danger', note: 'You declined this order.' },
-  PREPARING: { label: 'Preparing', tab: 'preparing', tone: 'warning', note: 'Mark the order ready once it is packed.' },
-  READY_FOR_PICKUP: { label: 'Ready for pickup', tab: 'ready', tone: 'success', note: 'Waiting for a rider to collect it.' },
-  PICKED_UP: { label: 'Picked up', tab: 'in-transit', tone: 'info', note: 'A rider has collected the order.' },
-  IN_TRANSIT_TO_HUB: { label: 'On the way to hub', tab: 'in-transit', tone: 'info', note: 'Heading to the agent hub for a quality check.' },
-  ARRIVED_AT_HUB: { label: 'Arrived at hub', tab: 'in-transit', tone: 'info', note: 'At the agent hub, waiting for its check.' },
-  AT_HUB: { label: 'At hub', tab: 'in-transit', tone: 'info', note: 'At the agent hub.' },
-  QA_IN_PROGRESS: { label: 'Quality check', tab: 'in-transit', tone: 'warning', note: 'The hub is checking the items.' },
-  QA_PASSED: { label: 'Quality check passed', tab: 'in-transit', tone: 'success', note: 'The items passed. Delivery comes next.' },
-  QA_FAILED: { label: 'Quality check failed', tab: 'in-transit', tone: 'danger', note: 'The hub found a problem. AVDAN will be in touch.' },
-  VENDOR_REMEDIATION: { label: 'Correction needed', tab: 'in-transit', tone: 'danger', note: 'A correction is needed. AVDAN will contact you.' },
-  OUT_FOR_DELIVERY: { label: 'Out for delivery', tab: 'in-transit', tone: 'info', note: 'On its way to the customer.' },
-  DELIVERED: { label: 'Delivered', tab: 'history', tone: 'success', note: 'Delivered. Your payout clears after the review window.' },
-  FAILED_DELIVERY: { label: 'Delivery failed', tab: 'history', tone: 'danger', note: 'The delivery did not complete. AVDAN is handling it.' },
-  PAYMENT_RELEASE_PENDING: { label: 'Payout pending', tab: 'history', tone: 'warning', note: 'Your earnings are being released.' },
-  PAYMENT_RELEASED: { label: 'Payment released', tab: 'history', tone: 'success', note: 'Your earnings were released to your wallet.' },
-  COMPLETED: { label: 'Completed', tab: 'history', tone: 'success', note: 'This order is complete.' },
-  DISPUTED: { label: 'In dispute', tab: 'history', tone: 'danger', note: 'AVDAN is reviewing a dispute. No action is needed from you here.' },
-  DISPUTE_RESOLVED: { label: 'Dispute resolved', tab: 'history', tone: 'neutral', note: 'AVDAN resolved the dispute.' },
-  REFUND_INITIATED: { label: 'Refund initiated', tab: 'history', tone: 'neutral', note: 'AVDAN started a refund to the customer.' },
-  CANCELLED: { label: 'Cancelled', tab: 'history', tone: 'neutral', note: 'This order was cancelled.' },
+  PENDING: { label: ORDER_STATUS.PENDING.label, tab: 'history', tone: 'neutral', note: 'The customer has not paid yet. Nothing to do.' },
+  PAID: { label: ORDER_STATUS.PAID.label, tab: 'new', tone: 'info', note: 'Accept or reject this order.' },
+  VENDOR_ACCEPTED: { label: ORDER_STATUS.VENDOR_ACCEPTED.label, tab: 'preparing', tone: 'warning', note: 'Prepare the items, then mark the order ready.' },
+  VENDOR_REJECTED: { label: ORDER_STATUS.VENDOR_REJECTED.label, tab: 'history', tone: 'danger', note: 'You declined this order.' },
+  PREPARING: { label: ORDER_STATUS.PREPARING.label, tab: 'preparing', tone: 'warning', note: 'Mark the order ready once it is packed.' },
+  READY_FOR_PICKUP: { label: ORDER_STATUS.READY_FOR_PICKUP.label, tab: 'ready', tone: 'success', note: 'Waiting for a rider to collect it.' },
+  PICKED_UP: { label: ORDER_STATUS.PICKED_UP.label, tab: 'in-transit', tone: 'info', note: 'A rider has collected the order.' },
+  IN_TRANSIT_TO_HUB: { label: ORDER_STATUS.IN_TRANSIT_TO_HUB.label, tab: 'in-transit', tone: 'info', note: 'Heading to the agent hub for a quality check.' },
+  ARRIVED_AT_HUB: { label: ORDER_STATUS.ARRIVED_AT_HUB.label, tab: 'in-transit', tone: 'info', note: 'At the agent hub, waiting for its check.' },
+  AT_HUB: { label: ORDER_STATUS.AT_HUB.label, tab: 'in-transit', tone: 'info', note: 'At the agent hub.' },
+  QA_IN_PROGRESS: { label: ORDER_STATUS.QA_IN_PROGRESS.label, tab: 'in-transit', tone: 'warning', note: 'The hub is checking the items.' },
+  QA_PASSED: { label: ORDER_STATUS.QA_PASSED.label, tab: 'in-transit', tone: 'success', note: 'The items passed. Delivery comes next.' },
+  QA_FAILED: { label: ORDER_STATUS.QA_FAILED.label, tab: 'in-transit', tone: 'danger', note: 'The hub found a problem. AVDAN will be in touch.' },
+  VENDOR_REMEDIATION: { label: ORDER_STATUS.VENDOR_REMEDIATION.label, tab: 'in-transit', tone: 'danger', note: 'A correction is needed. AVDAN will contact you.' },
+  OUT_FOR_DELIVERY: { label: ORDER_STATUS.OUT_FOR_DELIVERY.label, tab: 'in-transit', tone: 'info', note: 'On its way to the customer.' },
+  DELIVERED: { label: ORDER_STATUS.DELIVERED.label, tab: 'history', tone: 'success', note: 'Delivered. Your payout clears after the review window.' },
+  FAILED_DELIVERY: { label: ORDER_STATUS.FAILED_DELIVERY.label, tab: 'history', tone: 'danger', note: 'The delivery did not complete. AVDAN is handling it.' },
+  PAYMENT_RELEASE_PENDING: { label: ORDER_STATUS.PAYMENT_RELEASE_PENDING.label, tab: 'history', tone: 'warning', note: 'Your earnings are being released.' },
+  PAYMENT_RELEASED: { label: ORDER_STATUS.PAYMENT_RELEASED.label, tab: 'history', tone: 'success', note: 'Your earnings were released to your wallet.' },
+  COMPLETED: { label: ORDER_STATUS.COMPLETED.label, tab: 'history', tone: 'success', note: 'This order is complete.' },
+  DISPUTED: { label: ORDER_STATUS.DISPUTED.label, tab: 'history', tone: 'danger', note: 'AVDAN is reviewing a dispute. No action is needed from you here.' },
+  DISPUTE_RESOLVED: { label: ORDER_STATUS.DISPUTE_RESOLVED.label, tab: 'history', tone: 'neutral', note: 'AVDAN resolved the dispute.' },
+  REFUND_INITIATED: { label: ORDER_STATUS.REFUND_INITIATED.label, tab: 'history', tone: 'neutral', note: 'AVDAN started a refund to the customer.' },
+  CANCELLED: { label: ORDER_STATUS.CANCELLED.label, tab: 'history', tone: 'neutral', note: 'This order was cancelled.' },
 }
 
 export function statusInfo(status: string): StatusInfo {
