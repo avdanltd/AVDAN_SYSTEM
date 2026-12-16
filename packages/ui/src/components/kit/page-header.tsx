@@ -30,6 +30,15 @@ export function PageContainer({ children, className }: { children: ReactNode; cl
   return <div className={cn('mx-auto w-full max-w-[1376px]', className)}>{children}</div>
 }
 
+/** Page padding and rhythm inside a workspace shell (which already caps the width at 1376px). */
+export function PageBody({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-[18px] px-7 pt-6 max-lg:px-5 max-sm:gap-3.5 max-sm:px-4 max-sm:pt-4 [&>[data-page-header]]:mb-0', className)}>
+      {children}
+    </div>
+  )
+}
+
 /** A bordered 16px-radius surface. `pad` adds the standard padding. */
 export function Panel({
   children,

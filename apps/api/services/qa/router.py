@@ -49,6 +49,8 @@ def _order_resp(
                 price_kobo=i.price_kobo,
                 quantity=i.quantity,
                 subtotal_kobo=i.subtotal_kobo,
+                size=i.size,
+                color=i.color,
             )
             for i in (o.items or [])
         ],

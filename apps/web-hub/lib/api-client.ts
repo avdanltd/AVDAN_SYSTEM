@@ -18,6 +18,13 @@ const PUBLIC_PATHS = ['/login', '/set-password', '/forgot-password', '/reset-pas
 
 const CREDENTIAL_ENDPOINTS = ['/auth/login', '/auth/otp/verify']
 
+// Set while the agent is deliberately signing out: requests still in flight then get a 401, which is
+// the sign-out working, not an expired session, so they must not redirect with the expiry message.
+let signingOut = false
+export function markSigningOut(): void {
+  signingOut = true
+}
+
 let refreshPromise: Promise<boolean> | null = null
 
 function refreshSession(): Promise<boolean> {
@@ -68,8 +75,8 @@ class ApiClient {
       }
       // Public auth pages (sign in, invite/set-password, password reset) have no session by design;
       // the background /auth/me check must not bounce someone off them to the login screen.
-      if (typeof window !== 'undefined' && !PUBLIC_PATHS.some((p) => window.location.pathname.startsWith(p))) {
-        window.location.href = '/login'
+      if (typeof window !== 'undefined' && !signingOut && !PUBLIC_PATHS.some((p) => window.location.pathname.startsWith(p))) {
+        window.location.href = '/login?error=expired'
       }
       throw new ApiClientError(401, 'UNAUTHORIZED', 'Session expired')
     }

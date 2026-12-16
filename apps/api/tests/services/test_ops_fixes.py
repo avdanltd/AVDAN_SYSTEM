@@ -82,7 +82,9 @@ def test_failed_parcel_goes_back_and_a_second_round_can_be_decided() -> None:
         assert (await svc.send_back_to_vendor(agent, oid)).status == "VENDOR_REMEDIATION"
         with pytest.raises(AppError):
             await svc.send_back_to_vendor(agent, oid)
-        assert (await svc.replacement_received(agent, oid)).status == "QA_IN_PROGRESS"
+        replaced = await svc.replacement_received(agent, oid)
+        # The route reads updated_at; a lazy load here is the 500 it used to answer with.
+        assert (replaced.status, replaced.updated_at is not None) == ("QA_IN_PROGRESS", True)
         await svc.add_evidence_url(agent, oid, f"/uploads/qa-evidence/{oid}/c.jpg")
         await db.flush()
         assert (await svc.qa_pass(agent, oid, "  replacement is fine  ")).status == "QA_PASSED"
@@ -95,7 +97,7 @@ def test_failed_parcel_goes_back_and_a_second_round_can_be_decided() -> None:
         data = await svc.get_hub_analytics(agent, 1)
         assert (data["orders_processed"], data["qa_pass_count"], data["qa_fail_count"]) == (1, 1, 1)
 
-    run(body)
+    run(body, autoflush=False)  # as the app does
 
 
 def test_hub_today_starts_at_lagos_midnight_and_open_inspections_do_not_lower_the_pass_rate() -> None:

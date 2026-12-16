@@ -8,12 +8,14 @@ import chat from '../../assets/art/chat.svg'
 import empty from '../../assets/art/empty.svg'
 import error from '../../assets/art/error.svg'
 import lock from '../../assets/art/lock.svg'
+import orders from '../../assets/art/orders.svg'
 import review from '../../assets/art/review.svg'
 import search from '../../assets/art/search.svg'
 import store from '../../assets/art/store.svg'
+import transit from '../../assets/art/transit.svg'
 import { assetUrl } from './asset-url'
 
-const ART = { alert, bell, chat, empty, error, lock, review, search, store }
+const ART = { alert, bell, chat, empty, error, lock, orders, review, search, store, transit }
 
 export type StateArt = keyof typeof ART
 

@@ -3,7 +3,7 @@
 import { Suspense } from 'react'
 import Image from 'next/image'
 import { useSearchParams } from 'next/navigation'
-import { ThemeToggle } from '@avdan/ui'
+import { authPhotoUrl, ThemeToggle } from '@avdan/ui'
 
 import { BrandMark, Notice } from '@/components/ui-vendor'
 
@@ -42,7 +42,7 @@ export function AuthFrame({
       <div className="mx-auto grid w-full max-w-[1160px] overflow-hidden rounded-2xl border border-border bg-card min-[761px]:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <aside className="relative isolate overflow-hidden bg-[#122e72] max-[760px]:flex max-[760px]:min-h-[clamp(104px,30vw,158px)] max-[760px]:items-center max-[760px]:px-5 max-[760px]:py-3 min-[761px]:min-h-[560px] min-[761px]:p-10">
           <Image
-            src="/brand/sell.webp"
+            src={authPhotoUrl}
             alt=""
             fill
             priority

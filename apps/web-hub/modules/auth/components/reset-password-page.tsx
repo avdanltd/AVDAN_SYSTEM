@@ -8,6 +8,7 @@ import { SetPasswordCard, buttonVariants } from '@avdan/ui'
 
 import { ROUTES } from '@/config/routes'
 import { authService } from '../services/auth.service'
+import { AuthFrame } from './auth-frame'
 
 export function ResetPasswordPage() {
   const token = useSearchParams().get('token') ?? ''
@@ -30,6 +31,16 @@ export function ResetPasswordPage() {
 
   return (
     <SetPasswordCard
+      frame={({ title, subtitle, children }) => (
+        <AuthFrame title={title} subtitle={subtitle}>
+          {children}
+          {linkError && (
+            <Link href={ROUTES.login} className={buttonVariants({ variant: 'outline', className: 'min-h-12 w-full font-bold' })}>
+              Back to sign in
+            </Link>
+          )}
+        </AuthFrame>
+      )}
       mode="reset"
       invitee={reset.data ?? null}
       loading={Boolean(token) && reset.isPending}
