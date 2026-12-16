@@ -22,7 +22,7 @@ export function SearchResultsPage() {
   const q = (searchParams.get('q') ?? '').trim()
   const tab: 'products' | 'vendors' = searchParams.get('type') === 'vendors' ? 'vendors' : 'products'
 
-  const { data, isLoading } = useSearch(q, 'all')
+  const { data, isLoading } = useSearch(q, 'all', true)
   const products = data?.products ?? []
   const vendors = data?.vendors ?? []
 
