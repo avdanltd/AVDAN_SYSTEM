@@ -413,6 +413,7 @@ class WalletService:
             requested_kobo=amount_kobo,
             status=PayoutStatus.REQUESTED,
             destination=self._destination(owner),
+            recipient_code=owner.paystack_recipient_code,  # type: ignore[attr-defined]
         )
         self.db.add(request)
         await self.db.flush()
@@ -513,6 +514,29 @@ class WalletService:
             target_id=str(request.id), before=before, after=after,
         ))
 
+    async def _assert_destination_unchanged(self, request: PayoutRequest, owner: object) -> None:
+        """The money must go to the account the admin sees on the request. Requests made before the
+        recipient was stored are accepted only if the saved snapshot still matches and the account
+        has not been replaced since."""
+        from services.analytics.models import AuditLog
+
+        if request.recipient_code:
+            changed = request.recipient_code != owner.paystack_recipient_code  # type: ignore[attr-defined]
+        else:
+            changed = request.destination != self._destination(owner) or (await self.db.execute(
+                select(AuditLog.id).where(
+                    AuditLog.actor_id == request.requested_by,
+                    AuditLog.action == "payout.account_change",
+                    AuditLog.created_at >= request.created_at,
+                ).limit(1)
+            )).first() is not None
+        if changed:
+            raise AppError(
+                409, "PAYOUT_DESTINATION_CHANGED",
+                "The payout bank account has changed since this withdrawal was requested. Reject this "
+                "request and ask them to request the withdrawal again.",
+            )
+
     async def approve(self, request_id: str, admin_id: str, approved_kobo: int, note: str | None) -> PayoutRequest:
         """Approve an amount (≤ what was requested) and send it. The only code path that moves
         wallet money to a bank. If the transfer call itself fails nothing is committed, so the
@@ -528,13 +552,13 @@ class WalletService:
         owner = await self._get_owner_by_id(request.owner_type, request.owner_id, lock=True)
         if not owner.paystack_recipient_code:  # type: ignore[attr-defined]
             raise AppError(422, "PAYOUT_ACCOUNT_NOT_SET", "Owner no longer has a payout bank account saved")
+        await self._assert_destination_unchanged(request, owner)
 
         before = {"status": request.status, "requested_kobo": request.requested_kobo}
         request.approved_kobo = approved_kobo
         request.decided_by = uuid.UUID(admin_id)
         request.decided_at = datetime.now(UTC)
         request.decision_note = note
-        request.destination = self._destination(owner)  # what was actually paid, not what it was at request time
         request.transfer_ref = f"wd-{request.id}"
 
         remainder = request.requested_kobo - approved_kobo

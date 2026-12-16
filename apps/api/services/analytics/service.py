@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import case, func, literal_column, select
+from sqlalchemy import and_, case, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions import ValidationException
@@ -17,6 +17,7 @@ from services.dispute.models import Dispute
 from services.orders.models import Order
 from services.orders.state_machine import OrderStatus
 from services.payment.models import EscrowStatus, EscrowTransaction
+from services.wallet.models import WalletEntry, WalletEntryKind, WalletOwner
 
 LAGOS = ZoneInfo("Africa/Lagos")
 
@@ -33,21 +34,6 @@ _TERMINAL_STATES = {
     OrderStatus.CANCELLED,
     OrderStatus.VENDOR_REJECTED,
 }
-
-
-def _split_sums() -> tuple:
-    """(markup gain on vendor-priced orders, gross total of older orders) as SUM columns. Older
-    orders have no vendor-price snapshot and earn the commission rate instead of a markup."""
-    return (
-        func.coalesce(func.sum(case(
-            (Order.vendor_total_kobo.is_not(None), Order.total_kobo - Order.vendor_total_kobo), else_=0
-        )), 0),
-        func.coalesce(func.sum(case((Order.vendor_total_kobo.is_(None), Order.total_kobo), else_=0)), 0),
-        # AVDAN's cut of the delivery fee (the part not paid to the rider).
-        func.coalesce(func.sum(case(
-            (Order.rider_fee_kobo.is_not(None), Order.delivery_fee_kobo - Order.rider_fee_kobo), else_=0
-        )), 0),
-    )
 
 
 MAX_PROMO_PERCENT = 60
@@ -114,7 +100,6 @@ class AnalyticsService:
         from services.admin.drilldown import NO_VALUE_STATUSES
 
         today_start = lagos_midnight_now()
-        lagos_midnight = today_start.replace(tzinfo=None)
 
         active_orders = (await self.db.execute(
             select(func.count()).select_from(Order).where(
@@ -126,29 +111,11 @@ class AnalyticsService:
             select(func.count()).select_from(Rider).where(Rider.online.is_(True))
         )).scalar_one()
 
-        config = await self.get_config()
-        commission_rate = config["commission_rate_percent"] / 100
-
-        # `EscrowTransaction.amount_kobo` is the full customer charge (order.total_kobo +
-        # delivery_fee_kobo) — most of that is NOT platform revenue: the vendor's payout (order
-        # total minus commission) and the rider's delivery fee are both paid out separately. The
-        # platform's actual revenue is only its commission cut. Summing amount_kobo directly (the
-        # old code here) overstated "revenue" by the vendor payout + rider fee on every released
-        # order. Fixed the same way as `get_vendor_analytics`: sum `Order.total_kobo` for released
-        # orders, then apply commission once.
-        # Orders priced with a vendor price: the platform's revenue is the markup (customer total
-        # minus the vendor's total). Older orders: commission rate on the total.
-        markup_today, legacy_gross_today, delivery_cut_today = (await self.db.execute(
-            select(*_split_sums())
-            .select_from(Order)
-            .join(EscrowTransaction, EscrowTransaction.order_id == Order.id)
-            .where(
-                EscrowTransaction.status == EscrowStatus.RELEASED,
-                # Released today by Lagos time: the same day the Revenue drill-down lists.
-                func.timezone("Africa/Lagos", EscrowTransaction.updated_at) >= lagos_midnight,
-            )
-        )).one()
-        revenue_today = int(markup_today) + int(int(legacy_gross_today) * commission_rate) + int(delivery_cut_today)
+        # Platform earnings on payments released today (Lagos), the same figure as the Financial
+        # Tracker and the revenue drill-down.
+        released_today = sum(
+            amount for _, amount in await self._released_revenue(today_start, today_start + timedelta(days=1))
+        )
 
         gmv_today = int((await self.db.execute(
             select(func.coalesce(func.sum(Order.total_kobo), 0)).where(
@@ -175,10 +142,8 @@ class AnalyticsService:
         return {
             "active_orders": active_orders,
             "riders_online": riders_online,
-            "revenue_today_kobo": revenue_today,
-            "released_revenue_today_kobo": sum(
-                amount for _, amount in await self._released_revenue(today_start, today_start + timedelta(days=1))
-            ),
+            "revenue_today_kobo": released_today,
+            "released_revenue_today_kobo": released_today,
             "gmv_today_kobo": gmv_today,
             "gmv_total_kobo": gmv_total,
             "orders_today": orders_today,
@@ -301,13 +266,22 @@ class AnalyticsService:
         # the platform's, so summing amount_kobo directly overstates vendor revenue by both. The
         # vendor's actual take per order is `order.total_kobo - commission` (release_escrow's own
         # formula) — sum `Order.total_kobo` for matching orders, then apply commission once here.
+        # A dispute split (refunded_amount_kobo set) paid the vendor only the agreed share, which
+        # is what their wallet was credited.
+        split = EscrowTransaction.refunded_amount_kobo.is_not(None)
         vendor_priced, legacy_gross = (await self.db.execute(
             select(
-                func.coalesce(func.sum(Order.vendor_total_kobo), 0),
-                func.coalesce(func.sum(case((Order.vendor_total_kobo.is_(None), Order.total_kobo), else_=0)), 0),
+                func.coalesce(func.sum(case((split, WalletEntry.amount_kobo), else_=Order.vendor_total_kobo)), 0),
+                func.coalesce(func.sum(case(
+                    (and_(Order.vendor_total_kobo.is_(None), ~split), Order.total_kobo), else_=0
+                )), 0),
             )
             .select_from(Order)
             .join(EscrowTransaction, EscrowTransaction.order_id == Order.id)
+            .outerjoin(WalletEntry, and_(
+                WalletEntry.order_id == Order.id, WalletEntry.owner_type == WalletOwner.VENDOR,
+                WalletEntry.kind == WalletEntryKind.ORDER_CREDIT,
+            ))
             .where(
                 Order.vendor_id == v_uuid,
                 EscrowTransaction.status == EscrowStatus.RELEASED,

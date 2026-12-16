@@ -13,7 +13,11 @@ from services.analytics.audit import record_audit
 from services.analytics.service import lagos_midnight_now
 from services.auth.models import User
 from services.orders.models import Order, OrderEvent
-from services.orders.state_machine import OrderStatus
+from services.orders.state_machine import (
+    OVERRIDE_FORBIDDEN_SOURCES,
+    OVERRIDE_FORBIDDEN_TARGETS,
+    OrderStatus,
+)
 from services.vendor.models import Product, Vendor
 from services.vendor.pricing import COMMISSION, apply_commission, selling_price
 
@@ -479,7 +483,8 @@ class AdminService:
                 final = price_kobo - price_kobo * discount_value // 100
             else:
                 final = price_kobo - discount_value
-            if final < product.vendor_price_kobo:
+            # Products priced per size are checked size by size below, against their own prices.
+            if not product.size_prices and final < product.vendor_price_kobo:
                 raise ValidationException(
                     f"This discount takes the price to ₦{max(final, 0) / 100:,.2f}, below the vendor's price of "
                     f"₦{product.vendor_price_kobo / 100:,.2f}. The vendor must still be paid in full, so the "
@@ -907,6 +912,13 @@ class AdminService:
         order = result.scalar_one_or_none()
         if not order:
             raise NotFoundException("Order not found")
+        if new_status in OVERRIDE_FORBIDDEN_TARGETS or order.status in OVERRIDE_FORBIDDEN_SOURCES:
+            raise AppError(
+                409, "OVERRIDE_MOVES_MONEY",
+                f"An override can't change {order.status} to {new_status}: that records money as paid, "
+                "released or refunded without moving any. Use payment verification, dispute resolution "
+                "or refund instead.",
+            )
 
         self.db.add(
             OrderEvent(

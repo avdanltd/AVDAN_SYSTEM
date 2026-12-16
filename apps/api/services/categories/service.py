@@ -65,10 +65,11 @@ class CategoryService:
             slug = self._slugify(data.slug)
             await self._check_unique(slug=slug, exclude_id=category_id)
             cat.slug = slug
-        if data.description is not None:
-            cat.description = data.description
-        if data.icon is not None:
-            cat.icon = data.icon
+        # Sent as null (or "") to clear; left out to keep.
+        if "description" in data.model_fields_set:
+            cat.description = data.description or None
+        if "icon" in data.model_fields_set:
+            cat.icon = data.icon or None
         if "image_url" in data.model_fields_set:
             cat.image_url = data.image_url or None
         if data.sort_order is not None:
