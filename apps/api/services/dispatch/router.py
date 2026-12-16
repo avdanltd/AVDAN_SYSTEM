@@ -118,7 +118,7 @@ async def assign_rider(
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> AssignRiderResponse:
     svc = DispatchService(db, redis)
-    rider = await svc.assign_rider(order_id, rider_id=data.rider_id)
+    rider = await svc.assign_rider(order_id, rider_id=data.rider_id, reassign=data.reassign)
     return AssignRiderResponse(
         order_id=order_id,
         rider_id=str(rider.id),
@@ -466,8 +466,13 @@ async def list_all_riders(
 ) -> list[RiderResponse]:
     from sqlalchemy import select
 
+    from services.auth.models import User
     from services.dispatch.models import Rider
-    result = await db.execute(select(Rider))
+
+    # Suspended, banned and deleted accounts can't be given work, so they aren't listed.
+    result = await db.execute(
+        select(Rider).join(User, User.id == Rider.user_id).where(User.status == "active")
+    )
     riders = list(result.scalars().all())
     names = await _rider_names(db, riders)
     return [_rider_resp(r, *names.get(r.user_id, (None, None))) for r in riders]

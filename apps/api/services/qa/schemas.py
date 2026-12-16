@@ -22,6 +22,10 @@ class QAInspectionResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class QAPassRequest(BaseModel):
+    notes: str | None = Field(default=None, max_length=2000)
+
+
 class QAFailRequest(BaseModel):
     notes: str = Field(min_length=1)
     evidence_urls: list[str] = Field(default_factory=list)

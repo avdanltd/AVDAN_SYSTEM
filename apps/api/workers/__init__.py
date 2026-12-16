@@ -12,9 +12,10 @@ async def run_and_dispose(coro: Coroutine[None, None, None]) -> None:
     different loop". Disposing here, while this task's loop is still the active one, guarantees
     nothing is left pooled for the next task to trip over.
     """
-    from core.database import engine
+    from core.database import drain_background, engine
 
     try:
         await coro
+        await drain_background()
     finally:
         await engine.dispose()
