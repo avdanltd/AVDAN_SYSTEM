@@ -1,29 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useMutation } from '@tanstack/react-query'
 import {
-  ApiClientError, Btn, CodeInput, Divider, Field, LinkBtn, Notice, SquareBtn, Txt, authService, loginSchema, toast,
-  useDesign, useNetworkStatus, useSessionNotice, useStartSession, type LoginResponse,
+  Btn, CODE_LENGTH, CodeInput, Divider, Field, LinkBtn, Notice, PasswordField, RESEND_SECONDS, Txt, authService, isEmail, loginErrorInfo,
+  loginSchema, resendClock, toast, useCountdown, useNetworkStatus, useSessionNotice, useStartSession, type LoginProblem, type LoginResponse,
 } from '@avdan/mobile'
 
-import { describeLoginError, type LoginProblem } from '../lib/login-errors'
+import { describeLoginError } from '../lib/login-errors'
 import { AuthFrame } from './auth-frame'
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const CODE_LENGTH = 6
-const RESEND_SECONDS = 60
 
 type Step = 'password' | 'email' | 'code'
 
-const toProblem = (e: Error): LoginProblem =>
-  describeLoginError(
-    e instanceof ApiClientError ? { code: e.code, status: e.status, message: e.message } : { message: e.message },
-  )
+const toProblem = (e: Error): LoginProblem => describeLoginError(loginErrorInfo(e))
 
 /** Rider sign-in: email and password, or an emailed six-digit code. Codes only, never a link. */
 export function LoginScreen() {
-  const { t } = useDesign()
   const router = useRouter()
   const online = useNetworkStatus()
   const startSession = useStartSession()
@@ -35,16 +27,10 @@ export function LoginScreen() {
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [code, setCode] = useState('')
-  const [seconds, setSeconds] = useState(0)
+  const [seconds, setSeconds] = useCountdown(0)
   const [emailError, setEmailError] = useState<string>()
   const [passwordError, setPasswordError] = useState<string>()
   const [problem, setProblem] = useState<LoginProblem | null>(null)
-
-  useEffect(() => {
-    if (seconds <= 0) return
-    const id = setTimeout(() => setSeconds((s) => s - 1), 1000)
-    return () => clearTimeout(id)
-  }, [seconds])
 
   const signedIn = async (data: LoginResponse) => {
     setSessionEnded(false)
@@ -92,13 +78,13 @@ export function LoginScreen() {
   const submitPassword = () => {
     clearNotices()
     const result = loginSchema.safeParse({ email: email.trim(), password })
-    if (!EMAIL.test(email.trim())) return setEmailError('Enter a valid email address.')
+    if (!isEmail(email)) return setEmailError('Enter a valid email address.')
     if (!result.success) return setPasswordError(result.error.issues[0]?.message ?? 'Enter your password.')
     login.mutate()
   }
   const submitEmail = () => {
     clearNotices()
-    if (!EMAIL.test(email.trim())) return setEmailError('Enter a valid email address.')
+    if (!isEmail(email)) return setEmailError('Enter a valid email address.')
     send.mutate()
   }
   const submitCode = () => {
@@ -144,7 +130,7 @@ export function LoginScreen() {
         <Btn label="Verify and sign in" busy={verify.isPending} busyLabel="Verifying…" disabled={code.length !== CODE_LENGTH} onPress={submitCode} />
         <View style={{ alignItems: 'center' }}>
           {seconds > 0 ? (
-            <Txt bold color="muted" style={{ fontSize: 13 }}>Resend in 00:{String(seconds).padStart(2, '0')}</Txt>
+            <Txt bold color="muted" style={{ fontSize: 13 }}>Resend in {resendClock(seconds)}</Txt>
           ) : (
             <LinkBtn label={send.isPending ? 'Sending…' : 'Resend code'} onPress={() => { if (!send.isPending) send.mutate() }} />
           )}
@@ -179,12 +165,13 @@ export function LoginScreen() {
         <Notice tone="warn" icon="info">Your session expired. Sign in again to continue.</Notice>
       ) : null)}
       {emailField()}
-      <Field
+      <PasswordField
         label="Password"
         value={password}
         onChangeText={setPassword}
         placeholder="Enter your password"
-        secureTextEntry={!show}
+        show={show}
+        onToggle={() => setShow((v) => !v)}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="current-password"
@@ -192,7 +179,6 @@ export function LoginScreen() {
         returnKeyType="go"
         onSubmitEditing={submitPassword}
         error={passwordError}
-        right={<SquareBtn icon="eye" label={show ? 'Hide password' : 'Show password'} size={20} color={show ? t.blue : t.ink} onPress={() => setShow((v) => !v)} />}
       />
       <View style={{ alignItems: 'flex-end' }}>
         <LinkBtn label="Forgot password?" onPress={() => router.push('/forgot-password')} />

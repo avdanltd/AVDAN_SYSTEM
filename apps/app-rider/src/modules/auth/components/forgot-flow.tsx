@@ -1,13 +1,10 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useMutation } from '@tanstack/react-query'
-import { ApiClientError, Btn, CodeInput, Field, LinkBtn, Notice, SquareBtn, Txt, authService, toast, useDesign } from '@avdan/mobile'
+import { ApiClientError, Btn, CODE_LENGTH, CodeInput, Field, LinkBtn, Notice, PasswordField, Txt, authService, isEmail, toast } from '@avdan/mobile'
 
 import { describeLoginError } from '../lib/login-errors'
 import { AuthFrame } from './auth-frame'
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const CODE_LENGTH = 6
 
 const messageFor = (e: Error): string =>
   e instanceof ApiClientError && e.status === 429
@@ -19,7 +16,6 @@ const messageFor = (e: Error): string =>
  * memory and sent with the new password, so a refused password never costs the rider the code.
  */
 export function ForgotFlow({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
-  const { t } = useDesign()
   const [step, setStep] = useState<'email' | 'reset'>('email')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -71,7 +67,7 @@ export function ForgotFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
   })
 
   const submitEmail = () => {
-    if (!EMAIL.test(email.trim())) return setError('Enter a valid email address.')
+    if (!isEmail(email)) return setError('Enter a valid email address.')
     setError(null)
     send.mutate()
   }
@@ -86,9 +82,7 @@ export function ForgotFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
   }
 
   const notice = error ? <Notice tone="danger" icon="alert">{error}</Notice> : null
-  const eye = (
-    <SquareBtn icon="eye" label={show ? 'Hide password' : 'Show password'} size={20} color={show ? t.blue : t.ink} onPress={() => setShow((v) => !v)} />
-  )
+  const toggleShow = () => setShow((v) => !v)
 
   if (step === 'reset') {
     return (
@@ -103,8 +97,8 @@ export function ForgotFlow({ onBack, onDone }: { onBack: () => void; onDone: () 
           <Txt bold style={{ fontSize: 14 }}>Reset code</Txt>
           <CodeInput value={code} onChange={changeCode} invalid={reset.isError && !!error && !grant && code.length === CODE_LENGTH} autoFocus />
         </View>
-        <Field label="New password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry={!show} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" right={eye} />
-        <Field label="Confirm new password" value={confirm} onChangeText={setConfirm} placeholder="Repeat your password" secureTextEntry={!show} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={submitReset} right={eye} />
+        <PasswordField label="New password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" show={show} onToggle={toggleShow} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" />
+        <PasswordField label="Confirm new password" value={confirm} onChangeText={setConfirm} placeholder="Repeat your password" show={show} onToggle={toggleShow} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" textContentType="newPassword" returnKeyType="go" onSubmitEditing={submitReset} />
         <Btn label="Reset password" busy={reset.isPending} busyLabel="Updating…" onPress={submitReset} />
         <View style={{ alignItems: 'center' }}>
           <LinkBtn label={send.isPending ? 'Sending…' : 'Resend code'} onPress={() => { if (!send.isPending) send.mutate() }} />

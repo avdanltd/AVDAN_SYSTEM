@@ -7,7 +7,7 @@
  *
  * What deliberately stays in each app:
  *  - status label maps  (`constants/status.ts`) — the same state reads differently per role
- *  - the login form      — different copy, different hero
+ *  - the sign-in screen layouts — different copy and hero (their logic and parts are shared below)
  *  - anything domain-specific (rider dispatch, vendor catalog, ...)
  */
 
@@ -121,6 +121,24 @@ export {
   type LoginFormValues,
   type RegisterFormValues,
 } from './auth/schemas/auth.schemas'
+
+/* ── Sign-in pieces shared by the redesigned apps; each app supplies its wording and layout ──── */
+export { PhotoAuthFrame, AuthArt } from './auth/components/photo-auth-frame'
+export { CodeBoxes, type CodeStepStyle } from './auth/components/code-boxes'
+export { CodeResetFlow, type NewPasswordForm } from './auth/components/code-reset-flow'
+export { PasswordField } from './auth/components/password-field'
+export { useCredentialSignIn } from './auth/hooks/use-credential-sign-in'
+export { useCountdown } from './auth/hooks/use-countdown'
+export {
+  CODE_LENGTH,
+  RESEND_SECONDS,
+  createLoginErrorDescriber,
+  isEmail,
+  loginErrorInfo,
+  resendClock,
+  type LoginErrorWording,
+  type LoginProblem,
+} from './auth/lib/sign-in'
 
 /* ── Customer redesign (handoff Review 03): tokens, stacked logo, icons, primitives ───────── */
 export * from './design'

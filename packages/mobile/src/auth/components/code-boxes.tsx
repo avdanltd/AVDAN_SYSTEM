@@ -1,16 +1,35 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react'
+import { useRef, useState, type ComponentRef } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { useMutation } from '@tanstack/react-query'
-import { ApiClientError, Btn, LinkBtn, Notice, Txt, authService, toast, useDesign, type OtpPurpose, type OtpVerifyResponse } from '@avdan/mobile'
 
-import { describeLoginError } from '../lib/login-errors'
+import { useDesign } from '../../design/context'
+import { Btn, LinkBtn, Notice } from '../../design/primitives'
+import { Txt } from '../../design/text'
+import { toast } from '../../lib/toast'
+import { useCountdown } from '../hooks/use-countdown'
+import { CODE_LENGTH, RESEND_SECONDS, resendClock } from '../lib/sign-in'
+import { authService, type OtpPurpose, type OtpVerifyResponse } from '../services/auth.service'
 
-const LENGTH = 6
-const RESEND_SECONDS = 60
+interface CodeError {
+  text: string
+  /** The account cannot sign in: amber, not red. */
+  inactive: boolean
+}
 
-const clock = (s: number) => `00:${String(s).padStart(2, '0')}`
+/** How one app words and lays out the code step. */
+export interface CodeStepStyle {
+  /** Extra sentence after "Enter the six-digit code sent to …". */
+  hint?: string
+  inputLabel?: string
+  /** Wording for a refused code. Defaults to the API's own message. */
+  describeError?: (e: Error) => CodeError
+  /** Put the submit button above "Change email / Resend" instead of below. */
+  submitFirst?: boolean
+  /** The resend countdown as bold blue text instead of a muted caption. */
+  boldCountdown?: boolean
+}
 
-interface Props {
+interface Props extends CodeStepStyle {
   email: string
   purpose: OtpPurpose
   /** Called with the API's answer once the code is accepted. */
@@ -19,24 +38,28 @@ interface Props {
   onChangeEmail?: () => void
 }
 
+const plainError = (e: Error): CodeError => ({ text: e.message || 'That code is incorrect. Try again.', inactive: false })
+
+function hideEmail(email: string): string {
+  const [local, domain] = email.split('@')
+  return local && domain ? `${local[0]}***@${domain}` : email
+}
+
 /**
  * Six boxes over one hidden input, so the OS can autofill the emailed code (`oneTimeCode`) and a
  * pasted code lands in full; only digits are kept. Resend counts down 60s. A wrong or expired
  * code shows the API's own message and keeps resend within reach; a code is emailed, never a
  * link, and nothing here ever shows or stores a token.
  */
-export function CodeBoxes({ email, purpose, onVerified, submitLabel, onChangeEmail }: Props) {
+export function CodeBoxes({
+  email, purpose, onVerified, submitLabel, onChangeEmail,
+  hint, inputLabel = 'Verification code', describeError = plainError, submitFirst, boldCountdown,
+}: Props) {
   const { t } = useDesign()
   const input = useRef<ComponentRef<typeof TextInput>>(null)
   const [code, setCode] = useState('')
-  const [seconds, setSeconds] = useState(RESEND_SECONDS)
-  const [error, setError] = useState<{ text: string; inactive: boolean } | null>(null)
-
-  useEffect(() => {
-    if (seconds <= 0) return
-    const id = setTimeout(() => setSeconds((s) => s - 1), 1000)
-    return () => clearTimeout(id)
-  }, [seconds])
+  const [seconds, setSeconds] = useCountdown(RESEND_SECONDS)
+  const [error, setError] = useState<CodeError | null>(null)
 
   const verify = useMutation({
     mutationFn: () => authService.verifyOtp({ email, purpose, code }),
@@ -44,11 +67,7 @@ export function CodeBoxes({ email, purpose, onVerified, submitLabel, onChangeEma
       setError(null)
       return onVerified(result)
     },
-    onError: (e: Error) => {
-      const code = e instanceof ApiClientError ? e.code : undefined
-      const p = describeLoginError({ code, message: e.message })
-      setError({ text: p.inactive ? p.text : e.message || 'That code is incorrect. Try again.', inactive: p.inactive })
-    },
+    onError: (e: Error) => setError(describeError(e)),
   })
 
   const resend = useMutation({
@@ -62,23 +81,21 @@ export function CodeBoxes({ email, purpose, onVerified, submitLabel, onChangeEma
     onError: (e: Error) => setError({ text: e.message, inactive: false }),
   })
 
-  const ready = code.length === LENGTH
+  const ready = code.length === CODE_LENGTH
   const submit = () => {
     if (ready && !verify.isPending) verify.mutate()
   }
-  const masked = (() => {
-    const [local, domain] = email.split('@')
-    return local && domain ? `${local[0]}***@${domain}` : email
-  })()
+
+  const button = <Btn label={submitLabel} busy={verify.isPending} busyLabel="Verifying…" disabled={!ready} onPress={submit} />
 
   return (
     <View style={{ gap: 14 }}>
       <Txt color="muted">
-        Enter the six-digit code sent to <Txt bold>{masked}</Txt>. You can paste the full code.
+        Enter the six-digit code sent to <Txt bold>{hideEmail(email)}</Txt>.{hint ? ` ${hint}` : ''}
       </Txt>
       <Pressable accessible={false} onPress={() => input.current?.focus()} style={styles.row}>
-        {Array.from({ length: LENGTH }, (_, i) => {
-          const current = i === code.length && code.length < LENGTH
+        {Array.from({ length: CODE_LENGTH }, (_, i) => {
+          const current = i === code.length && code.length < CODE_LENGTH
           return (
             <View
               key={i}
@@ -91,28 +108,31 @@ export function CodeBoxes({ email, purpose, onVerified, submitLabel, onChangeEma
         <TextInput
           ref={input}
           value={code}
-          onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, LENGTH))}
+          onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, CODE_LENGTH))}
           keyboardType="number-pad"
           autoComplete="one-time-code"
           textContentType="oneTimeCode"
-          maxLength={LENGTH}
+          maxLength={CODE_LENGTH}
           autoFocus
-          accessibilityLabel="Six-digit verification code"
+          accessibilityLabel={inputLabel}
           caretHidden
           style={styles.hidden}
           onSubmitEditing={submit}
         />
       </Pressable>
       {error ? <Notice tone={error.inactive ? 'warn' : 'danger'} icon="info">{error.text}</Notice> : null}
-      <Btn label={submitLabel} busy={verify.isPending} busyLabel="Verifying…" disabled={!ready} onPress={submit} />
+      {submitFirst ? button : null}
       <View style={styles.links}>
         {onChangeEmail ? <LinkBtn label="Change email" onPress={onChangeEmail} /> : <View />}
-        {seconds > 0 ? (
-          <Txt bold color="blue" accessibilityLiveRegion="polite" style={{ fontSize: 13 }}>Resend in {clock(seconds)}</Txt>
-        ) : (
+        {seconds <= 0 ? (
           <LinkBtn label={resend.isPending ? 'Sending…' : 'Resend code'} onPress={() => resend.mutate()} />
+        ) : boldCountdown ? (
+          <Txt bold color="blue" accessibilityLiveRegion="polite" style={{ fontSize: 13 }}>Resend in {resendClock(seconds)}</Txt>
+        ) : (
+          <Txt variant="caption" color="muted" accessibilityLiveRegion="polite">Resend in {resendClock(seconds)}</Txt>
         )}
       </View>
+      {submitFirst ? null : button}
     </View>
   )
 }
