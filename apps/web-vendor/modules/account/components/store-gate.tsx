@@ -127,9 +127,9 @@ function GateScreen({ vendor, status }: { vendor: VendorWithStatus; status: 'pen
         {rejected && (
           <div className="mt-5 w-full max-w-md text-left">
             {note.isPending ? (
-              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Spinner size="sm" /> Loading the note from AVDAN…
-              </p>
+              </div>
             ) : note.data ? (
               <Notice tone="gold">
                 <b>From AVDAN</b> · {note.data}
@@ -162,6 +162,8 @@ function ReadOnlyGuard({ pathname }: { pathname: string }) {
       const control = target?.closest<HTMLElement>('button, [role="switch"], [role="checkbox"], input[type="checkbox"]')
       if (!control || control.closest('[data-readonly-ok]') || control.closest('header, aside, nav')) return
       const label = (control.getAttribute('aria-label') ?? control.textContent ?? '').trim()
+      // Leaving the account is never a store change, so a suspended vendor can always sign out.
+      if (/sign.?out|log.?out/i.test(label) || control.closest('[role="dialog"]')?.textContent?.match(/sign out\?/i)) return
       const isSubmit = control instanceof HTMLButtonElement && control.type === 'submit'
       const isToggle = control.getAttribute('role') === 'switch' || control.getAttribute('role') === 'checkbox' || control.matches('input[type="checkbox"]')
       if (isSubmit || isToggle || MUTATING.test(label)) {
