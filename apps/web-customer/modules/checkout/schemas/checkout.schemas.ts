@@ -13,6 +13,8 @@ export const checkoutSchema = z.object({
     lat: z.number({ message: 'Share your delivery location so we can price delivery by distance' }),
     lng: z.number({ message: 'Share your delivery location so we can price delivery by distance' }),
   }),
+  // Optional note to the seller; sent with each store's order.
+  customer_note: z.string().max(300, 'Keep the note to 300 characters or fewer').optional(),
   contact_phone: z
     .string()
     .min(10, 'Enter a valid phone number (at least 10 digits)')

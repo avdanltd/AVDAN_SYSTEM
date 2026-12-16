@@ -61,6 +61,7 @@ export function CheckoutPage() {
     resolver: zodResolver(checkoutSchema),
     defaultValues: {
       delivery_address: { street: '', city: '', state: '', lga: '', landmark: '', notes: '', lat: undefined, lng: undefined },
+      customer_note: '',
       contact_phone: user?.phone ?? '',
     },
   })
@@ -145,14 +146,15 @@ export function CheckoutPage() {
 
   async function onSubmit(data: CheckoutInput) {
     const address = { ...data.delivery_address, phone: data.contact_phone }
+    const customerNote = data.customer_note?.trim() || undefined
     const lines = (g: (typeof groups)[number]) =>
       g.items.map((i) => ({ product_id: i.product_id, quantity: i.quantity, size: i.size ?? null, color: i.color ?? null }))
     try {
       // One store keeps the single-order path; several stores are created together, all or nothing.
       const created =
         groups.length === 1
-          ? [await createOrder({ vendor_id: groups[0]!.vendorId, items: lines(groups[0]!), delivery_address: address })]
-          : await createOrders({ stores: groups.map((g) => ({ vendor_id: g.vendorId, items: lines(g) })), delivery_address: address })
+          ? [await createOrder({ vendor_id: groups[0]!.vendorId, items: lines(groups[0]!), delivery_address: address, customer_note: customerNote })]
+          : await createOrders({ stores: groups.map((g) => ({ vendor_id: g.vendorId, items: lines(g), customer_note: customerNote })), delivery_address: address })
       // The orders are placed but not yet paid: show the real, confirmed delivery fee for each store
       // before sending the customer to pay, rather than charging a total they never saw.
       setPlaced(created)
@@ -319,6 +321,27 @@ export function CheckoutPage() {
                             className="resize-none"
                             rows={3}
                             {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="customer_note"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Note to the seller (optional)</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Anything the seller should know, like a preferred colour or gift wrapping…"
+                            className="resize-none"
+                            rows={2}
+                            maxLength={300}
+                            {...field}
+                            value={field.value ?? ''}
                           />
                         </FormControl>
                         <FormMessage />

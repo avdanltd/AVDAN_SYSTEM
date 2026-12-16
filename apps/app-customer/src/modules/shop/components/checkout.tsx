@@ -101,6 +101,7 @@ export function Checkout() {
   const groups = useMemo(() => groupByVendor(lines), [lines])
   const [details, setDetails] = useState<DeliveryDetails>(EMPTY_DELIVERY)
   const [notes, setNotes] = useState('')
+  const [sellerNote, setSellerNote] = useState('')
   const [editing, setEditing] = useState(false)
   const [totalChanged, setTotalChanged] = useState(false)
 
@@ -188,7 +189,7 @@ export function Checkout() {
 
   const pay = async () => {
     if (!address || totalKobo === null) return
-    const created = await checkout.place(groups, address)
+    const created = await checkout.place(groups, address, sellerNote)
     if (!created) return
     const actual = created.reduce((n, o) => n + o.total_kobo + o.delivery_fee_kobo, 0)
     // Never charge a total the customer did not see: hold for a fresh confirmation if it moved.
@@ -276,6 +277,16 @@ export function Checkout() {
           placeholder="Gate code, landmark, who to call…"
           value={notes}
           onChangeText={setNotes}
+          maxLength={300}
+          multiline
+          style={{ minHeight: 60, textAlignVertical: 'top' }}
+        />
+
+        <Field
+          label="Note to the seller (optional)"
+          placeholder="Anything the seller should know, like a preferred colour…"
+          value={sellerNote}
+          onChangeText={setSellerNote}
           maxLength={300}
           multiline
           style={{ minHeight: 60, textAlignVertical: 'top' }}

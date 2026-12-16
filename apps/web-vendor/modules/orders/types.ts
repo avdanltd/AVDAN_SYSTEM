@@ -39,7 +39,7 @@ export interface VendorOrder {
   created_at: string
   updated_at: string
   items?: OrderItem[]
-  /** Not sent by the API today; rendered when it is. */
+  /** The customer's optional note to the seller (max 300 characters). */
   customer_note?: string | null
 }
 

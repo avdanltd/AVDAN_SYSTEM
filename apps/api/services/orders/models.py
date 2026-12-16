@@ -44,6 +44,9 @@ class Order(BaseModel):
     # 4-digit handover code. Shown only to the customer; the rider must enter it to mark the order
     # delivered, so the wallet credit that follows delivery is tied to a confirmed handover.
     delivery_code: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    # Optional "note to the seller" the customer writes at checkout. Visible to that vendor and the
+    # customer only; riders keep delivery_address.notes, which vendors never see.
+    customer_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     items: Mapped[list["OrderItem"]] = relationship(
         "OrderItem", back_populates="order", cascade="all, delete-orphan"
