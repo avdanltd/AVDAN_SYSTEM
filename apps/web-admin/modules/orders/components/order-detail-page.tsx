@@ -141,6 +141,18 @@ function eventNotes(event: AdminOrderEvent): string[] {
   return notes
 }
 
+// What the API refuses to override, because it would record money moving when none did
+// (OVERRIDE_FORBIDDEN_TARGETS / _SOURCES in apps/api/services/orders/state_machine.py).
+const NO_OVERRIDE_TO = new Set([
+  'PAID',
+  'PAYMENT_RELEASE_PENDING',
+  'PAYMENT_RELEASED',
+  'COMPLETED',
+  'DISPUTE_RESOLVED',
+  'REFUND_INITIATED',
+])
+const NO_OVERRIDE_FROM = new Set(['PAYMENT_RELEASED', 'COMPLETED', 'REFUND_INITIATED'])
+
 const ACTORS: Record<string, string> = {
   customer: 'Customer',
   vendor: 'Vendor',
@@ -374,13 +386,23 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             Status overrides are sensitive and irreversible. Verify the order before changing its status.
           </Notice>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="outline" className="min-h-11 text-destructive" onClick={openOverride}>
+            <Button
+              variant="outline"
+              className="min-h-11 text-destructive"
+              onClick={openOverride}
+              disabled={NO_OVERRIDE_FROM.has(order.status)}
+            >
               <Pencil className="mr-1.5 h-4 w-4" aria-hidden /> Override status
             </Button>
             <Button variant="outline" className="min-h-11" onClick={() => setRefundOpen(true)}>
               <Wallet className="mr-1.5 h-4 w-4" aria-hidden /> Review refund eligibility
             </Button>
           </div>
+          {NO_OVERRIDE_FROM.has(order.status) && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Money has already been released or refunded for this order, so its status can no longer be overridden.
+            </p>
+          )}
         </Section>
       )}
 
@@ -412,7 +434,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               options={[
                 { value: '', label: 'Select a status' },
                 ...Object.entries(ORDER_STATUS)
-                  .filter(([value]) => value !== order.status)
+                  .filter(([value]) => value !== order.status && !NO_OVERRIDE_TO.has(value))
                   .map(([value, meta]) => ({ value, label: meta.label })),
               ]}
             />

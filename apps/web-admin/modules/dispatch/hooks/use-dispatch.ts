@@ -75,6 +75,10 @@ export function useAssignRider() {
     },
     onError: (error: Error) => {
       toast.error(error.message ?? 'No available rider found in this zone')
+      // The order may have changed under us (someone else assigned it): show what is true now.
+      void queryClient.invalidateQueries({ queryKey: ['dispatch-ready'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-order'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-orders'] })
     },
   })
 }

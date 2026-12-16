@@ -32,7 +32,7 @@ class AdminProductResponse(BaseModel):
     compare_at_price_kobo: int | None
     discount_type: str | None
     discount_value: int | None
-    # price_kobo - vendor_price_kobo: the platform's gain per unit sold.
+    # The platform's gain per unit sold at price_kobo (for sized products, on the size sold at it).
     markup_kobo: int
     pricing_model: str = "MARKUP"
     commission_percent: int | None = None  # commission products only

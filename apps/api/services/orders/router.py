@@ -286,7 +286,11 @@ async def get_my_order(
     svc = OrderService(db)
     order = await svc.get_customer_order(current_user.user_id, order_id)
     vendor_names = await _vendor_names(db, [order])
-    return _with_code(_order_detail_resp(order, vendor_name=vendor_names.get(order.vendor_id)), order)
+    resp = _with_code(_order_detail_resp(order, vendor_name=vendor_names.get(order.vendor_id)), order)
+    from services.payment.service import PaymentService
+
+    resp.refunded_amount_kobo = await PaymentService(db).refunded_kobo(order.id)
+    return resp
 
 
 @router.post("/{order_id}/cancel", response_model=OrderResponse)

@@ -103,7 +103,8 @@ class DisputeService:
         if escrow and data.resolution != "release_to_vendor" and escrow.status != EscrowStatus.HELD:
             raise AppError(
                 409, "ESCROW_NOT_HELD",
-                f"This payment is no longer held (escrow is {escrow.status}), so it cannot be paid out again",
+                "This payment is no longer held (it is already "
+                f"{escrow.status.lower().replace('_', ' ')}), so it cannot be paid out again",
             )
 
         if data.resolution == "split":

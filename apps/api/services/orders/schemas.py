@@ -129,6 +129,8 @@ class OrderResponse(BaseModel):
 
 class OrderDetailResponse(OrderResponse):
     events: list[OrderEventResponse] = []
+    # Money actually sent back for this order. Only filled in for the customer who placed it.
+    refunded_amount_kobo: int | None = None
 
 
 class PendingDeliveryCode(BaseModel):

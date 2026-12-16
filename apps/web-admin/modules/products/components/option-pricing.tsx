@@ -47,6 +47,16 @@ export function priceOptions(
   })
 }
 
+/** For a listed product priced per size: the size whose customer price is the product's own price
+ * (the one the API takes its platform gain from), so a list row's figures all belong together. */
+export function listedOption(product: AdminProduct): { label: string; vendor: number } | null {
+  const vendor = product.price_kobo - product.markup_kobo
+  const match = Object.entries(product.size_prices ?? {}).find(
+    ([, o]) => o.price === product.price_kobo && o.vendor === vendor,
+  )
+  return match ? { label: match[0], vendor } : null
+}
+
 /** The size whose figures the server saves as the product's own price: the lowest shown price,
  * which is also the lowest after the (same) discount. Null while a shown price is unusable. */
 export function cheapestOption(rows: OptionRow[]): OptionRow | null {

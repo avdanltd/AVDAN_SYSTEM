@@ -21,6 +21,7 @@ import { useAdminProducts } from '../hooks/use-admin-products'
 import { useProductCounts } from '../hooks/use-product-counts'
 import { PRODUCT_STATUS_LABELS } from '../status'
 import type { AdminProduct } from '../types'
+import { listedOption } from './option-pricing'
 import { ProductEditor } from './product-editor'
 import { ProductPhoto } from './product-photo'
 import { RejectProductDialog } from './reject-product-dialog'
@@ -105,7 +106,23 @@ export function ProductsPage({ vendorId, vendorName, embedded = false, onReviewi
       ),
     },
     { key: 'vendor', header: 'Vendor', cell: (row) => row.vendor_name },
-    { key: 'vendor_price', header: 'Vendor price', align: 'right', cell: (row) => formatNaira(row.vendor_price_kobo) },
+    {
+      key: 'vendor_price',
+      header: 'Vendor price',
+      align: 'right',
+      cell: (row) => {
+        // Sizes priced by hand: the cheapest to customers need not be the cheapest to us.
+        const size = row.approval_status === 'APPROVED' ? listedOption(row) : null
+        return size ? (
+          <>
+            {formatNaira(size.vendor)}
+            <span className="block text-xs text-muted-foreground">for {size.label}</span>
+          </>
+        ) : (
+          formatNaira(row.vendor_price_kobo)
+        )
+      },
+    },
     {
       key: 'price',
       header: 'Shown price',

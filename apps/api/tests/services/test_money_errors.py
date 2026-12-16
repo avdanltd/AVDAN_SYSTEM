@@ -9,6 +9,7 @@ import pytest
 from core.exceptions import AppError, ValidationException
 from services.admin.drilldown import DrilldownService
 from services.admin.finance import FinanceService
+from services.admin.router import _listed_gain_kobo
 from services.admin.schemas import ApproveProductRequest
 from services.admin.service import AdminService
 from services.analytics.models import AuditLog
@@ -51,6 +52,15 @@ def provider(monkeypatch):  # type: ignore[no-untyped-def]
     monkeypatch.setattr("services.payment.providers.registry.get_provider", lambda _n: fake)
     monkeypatch.setattr("services.payment.service.get_provider", lambda _n: fake)
     return fake
+
+
+def test_listed_gain_takes_both_figures_from_the_same_size() -> None:
+    # S is the cheapest to customers; M costs us less. 700 - 100 would be wrong.
+    product = SimpleNamespace(price_kobo=700, vendor_price_kobo=100, size_prices={
+        "S": {"vendor": 500, "shown": 700, "price": 700},
+        "M": {"vendor": 100, "shown": 900, "price": 900},
+    })
+    assert _listed_gain_kobo(product) == 200
 
 
 # ── Payout destination ────────────────────────────────────────────────────────
@@ -194,6 +204,11 @@ def test_partial_refund_is_not_recorded_as_a_full_one(provider) -> None:  # type
         with pytest.raises(AppError):
             await PaymentService(db).process_refund(str(s.order.id), 1, str(s.admin.id), "again")
         assert provider.refunds == [500_000]
+        assert await PaymentService(db).refunded_kobo(s.order.id) == 500_000
+        # Refunds made before the amount had its own column.
+        escrow.refunded_amount_kobo = None
+        await db.flush()
+        assert await PaymentService(db).refunded_kobo(s.order.id) == 500_000
 
     run(body)
 

@@ -4427,6 +4427,8 @@ export interface components {
              * @default []
              */
             events: components["schemas"]["OrderEventResponse"][];
+            /** Refunded Amount Kobo */
+            refunded_amount_kobo?: number | null;
         };
         /** OrderEventResponse */
         OrderEventResponse: {
