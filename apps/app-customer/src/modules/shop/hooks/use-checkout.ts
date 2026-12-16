@@ -71,7 +71,7 @@ export function useCheckout() {
    * Creates the orders only: nothing is charged. The delivery fees are worked out server side, so
    * the caller compares the real totals with what the customer saw before paying.
    */
-  const place = async (groups: VendorGroup[], address: DeliveryAddress): Promise<BatchOrder[] | null> => {
+  const place = async (groups: VendorGroup[], address: DeliveryAddress, customerNote?: string): Promise<BatchOrder[] | null> => {
     if (inFlight.current) return null
     inFlight.current = true
     try {
@@ -85,6 +85,7 @@ export function useCheckout() {
             size: l.size ?? null,
             color: l.color ?? null,
           })),
+          customer_note: customerNote?.trim() || undefined,
         })),
         delivery_address: address,
       })

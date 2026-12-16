@@ -6,6 +6,7 @@ export interface BatchOrderPayload {
   stores: {
     vendor_id: string
     items: { product_id: string; quantity: number; size?: string | null; color?: string | null }[]
+    customer_note?: string
   }[]
   delivery_address: DeliveryAddress
 }

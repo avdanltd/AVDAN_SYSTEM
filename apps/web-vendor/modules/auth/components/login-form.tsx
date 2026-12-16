@@ -35,7 +35,7 @@ export function LoginForm() {
     resolver: zodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   })
-  const failure = error ? describeLoginError(error.message) : null
+  const failure = error ? describeLoginError(error) : null
 
   return (
     <AuthFrame

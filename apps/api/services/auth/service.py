@@ -11,7 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
-from core.exceptions import AuthException, ConflictException, ValidationException
+from core.exceptions import (
+    AccountInactiveException,
+    AuthException,
+    ConflictException,
+    ValidationException,
+)
 from core.security import (
     create_access_token,
     create_refresh_token,
@@ -253,7 +258,7 @@ class AuthService:
         await self.redis.delete(fail_key)
 
         if user.status != "active":
-            raise AuthException("Account is not active")
+            raise AccountInactiveException(user.status)
 
         return self.issue_tokens(user)
 

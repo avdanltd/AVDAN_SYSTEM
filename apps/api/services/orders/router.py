@@ -90,6 +90,7 @@ def _order_resp(
         delivery_fee_kobo=o.delivery_fee_kobo,
         delivery_quote=None if vendor_view else o.delivery_quote,
         delivery_address={} if vendor_view else o.delivery_address,
+        customer_note=o.customer_note,
         items=[_item_resp(i, vendor_view) for i in (o.items or [])],
         created_at=o.created_at.isoformat(),
         updated_at=o.updated_at.isoformat(),
@@ -115,6 +116,7 @@ def _order_detail_resp(
         delivery_fee_kobo=o.delivery_fee_kobo,
         delivery_quote=None if vendor_view else o.delivery_quote,
         delivery_address={} if vendor_view else o.delivery_address,
+        customer_note=o.customer_note,
         items=[_item_resp(i, vendor_view) for i in (o.items or [])],
         events=[_event_resp(e, hide_metadata=vendor_view) for e in (o.events or [])],
         created_at=o.created_at.isoformat(),
@@ -189,7 +191,12 @@ async def create_orders(
     orders = [
         await svc.create_order(
             current_user.user_id,
-            CreateOrderRequest(vendor_id=s.vendor_id, items=s.items, delivery_address=data.delivery_address),
+            CreateOrderRequest(
+                vendor_id=s.vendor_id,
+                items=s.items,
+                delivery_address=data.delivery_address,
+                customer_note=s.customer_note,
+            ),
         )
         for s in data.stores
     ]

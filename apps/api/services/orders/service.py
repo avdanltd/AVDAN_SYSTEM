@@ -323,6 +323,7 @@ class OrderService:
             delivery_quote=delivery_quote,
             delivery_address=delivery_address,
             delivery_code=f"{secrets.randbelow(10000):04d}",
+            customer_note=(data.customer_note or "").strip() or None,
         )
         self.db.add(order)
         await self.db.flush()

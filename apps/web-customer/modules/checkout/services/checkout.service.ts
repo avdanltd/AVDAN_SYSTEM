@@ -15,10 +15,11 @@ export interface CreateOrderPayload {
     lat: number
     lng: number
   }
+  customer_note?: string
 }
 
 export interface CreateOrdersPayload {
-  stores: { vendor_id: string; items: CreateOrderPayload['items'] }[]
+  stores: { vendor_id: string; items: CreateOrderPayload['items']; customer_note?: string }[]
   delivery_address: CreateOrderPayload['delivery_address']
 }
 

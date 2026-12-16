@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ORDER_GROUP_COLORS, presetRange, type RangePreset } from '@avdan/types'
+import { ORDER_GROUP_COLORS, bucketLabel, presetRange, type RangePreset } from '@avdan/types'
 import { Button, Card, CardContent, DateRangeBar, OrderStatsCharts, Skeleton, cn } from '@avdan/ui'
 import { formatPrice } from '@/lib/format'
 import { useOrderStats } from '../hooks/use-order-stats'
@@ -16,6 +16,7 @@ export function OrderStatsPanel() {
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   const [group, setGroup] = useState('')
+  const [asTable, setAsTable] = useState(false)
 
   const range = preset === 'custom' ? { from: customFrom, to: customTo } : presetRange(preset)
   const params: Record<string, string> = {}
@@ -85,7 +86,58 @@ export function OrderStatsPanel() {
             ) : !data || data.total === 0 ? (
               <p className="flex h-32 items-center justify-center text-sm text-muted-foreground">No orders in this period.</p>
             ) : (
-              <OrderStatsCharts data={data} formatMoney={formatPrice} valueLabel="your sales" />
+              <>
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="min-h-11"
+                    aria-pressed={asTable}
+                    onClick={() => setAsTable((v) => !v)}
+                  >
+                    {asTable ? 'View as charts' : 'View as table'}
+                  </Button>
+                </div>
+                {asTable ? (
+                  <div
+                    className="overflow-x-auto rounded-xl border border-border"
+                    role="region"
+                    aria-label="Orders per month table"
+                    tabIndex={0}
+                  >
+                    <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
+                      <caption className="sr-only">
+                        Orders per {data.bucket} for the chosen period, by status, with the paid value of your sales
+                      </caption>
+                      <thead className="bg-secondary text-xs font-semibold text-muted-foreground">
+                        <tr>
+                          <th scope="col" className="px-3 py-2">Period</th>
+                          <th scope="col" className="px-3 py-2 text-right">Orders</th>
+                          {data.groups.map((g) => (
+                            <th key={g.key} scope="col" className="px-3 py-2 text-right">{g.label}</th>
+                          ))}
+                          <th scope="col" className="px-3 py-2 text-right">Paid value</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border tabular-nums">
+                        {data.series.map((p) => (
+                          <tr key={p.bucket}>
+                            <th scope="row" className="px-3 py-2 font-medium text-foreground">{bucketLabel(p.bucket, data.bucket)}</th>
+                            <td className="px-3 py-2 text-right text-foreground">{p.total}</td>
+                            {data.groups.map((g) => (
+                              <td key={g.key} className="px-3 py-2 text-right text-muted-foreground">{p.by_group[g.key] ?? 0}</td>
+                            ))}
+                            <td className="px-3 py-2 text-right text-foreground">{formatPrice(p.value_kobo ?? 0)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <OrderStatsCharts data={data} formatMoney={formatPrice} valueLabel="your sales" />
+                )}
+              </>
             )}
           </>
         )}
