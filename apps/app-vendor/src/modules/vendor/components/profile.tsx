@@ -24,7 +24,7 @@ import {
 import { SignOutSheet } from '@/modules/account/components/sign-out-sheet'
 import { CONTACT_EMAILS } from '@avdan/types'
 
-import { statusLabel } from '@/constants/status'
+import { accountStatusLabel } from '@/constants/status'
 import { useAttention, useMyBusiness, useVendorAnalytics, useVendorProfile } from '../hooks/use-vendor'
 import { usePayoutNudgeDismissal } from '../hooks/use-payout-nudge-dismissal'
 import { EDGE, ErrorBlock, LoadingBlocks } from './profile-kit'
@@ -85,7 +85,7 @@ export function Profile() {
                   {vendor?.name ?? 'Your store'}
                 </Txt>
                 <View style={styles.pills}>
-                  {vendor?.status ? <Pill label={statusLabel(vendor.status)} tone={statusTone} /> : null}
+                  {vendor?.status ? <Pill label={accountStatusLabel(vendor.status)} tone={statusTone} /> : null}
                   {vendor?.rating ? <Pill label={`${vendor.rating.toFixed(1)} ★`} tone="info" /> : null}
                 </View>
                 <Txt variant="small" color="muted">

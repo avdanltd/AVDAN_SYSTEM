@@ -23,8 +23,16 @@ import { useAttention, useVendorAnalytics, useVendorProfile } from '../hooks/use
 import { LOW_STOCK, stockState } from '../lib/inventory'
 import { formatClock } from '../lib/orders'
 import { BranchPrompt } from './branch-prompt'
+import { DailyCheckCard } from './daily-check'
+import { NewOrderAlert } from './new-order-alert'
+import { PayoutNudge } from './payout-nudge'
 import { OrderHistogram } from './order-histogram'
 import { OrderRow } from './order-row'
+
+/** 10 -> "10.0%" (the design shows one decimal). */
+function formatPercent(n: number): string {
+  return `${n.toFixed(1)}%`
+}
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -128,29 +136,15 @@ export function Dashboard() {
         )}
       </View>
 
-      {!online ? (
-        <Notice tone="warn" icon="offline">You’re offline. Showing saved data{Number.isFinite(stamp) ? `, last updated ${formatClock(stamp)}` : ''}.</Notice>
-      ) : failed ? (
+      {/* Offline is announced once, by the header's NetworkBanner. */}
+      {!online ? null : failed ? (
         <Notice tone="danger" icon="info">
           Some numbers couldn’t load. Pull down to refresh{Number.isFinite(stamp) ? `, or use what was saved at ${formatClock(stamp)}` : ''}.
         </Notice>
       ) : null}
 
-      {ordersToAccept > 0 ? (
-        <Pressable
-          onPress={() => go('/orders?tab=new')}
-          accessibilityRole="button"
-          accessibilityLabel={`${ordersToAccept} new ${ordersToAccept === 1 ? 'order needs' : 'orders need'} your response. Respond within 30 minutes. Review new orders.`}
-          style={[styles.alert, { backgroundColor: t.redbg }]}
-        >
-          <Icon name="bell" size={22} color={t.red} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Txt bold style={{ color: t.red, fontSize: 15 }}>{ordersToAccept} new {ordersToAccept === 1 ? 'order needs' : 'orders need'} your response</Txt>
-            <Txt variant="small" style={{ color: t.red }}>Respond within 30 minutes.</Txt>
-            <Txt bold variant="small" style={{ color: t.red, marginTop: 4 }}>Review new orders</Txt>
-          </View>
-        </Pressable>
-      ) : null}
+      {/* Hidden when no paid order is waiting; the speaker toggles the chime. */}
+      <NewOrderAlert />
 
       <View style={[styles.balance, { backgroundColor: t.primary }]} accessible={false}>
         <View style={styles.balanceTop}>
@@ -167,8 +161,9 @@ export function Dashboard() {
             In escrow {analytics.data ? formatKobo(analytics.data.pending_release_kobo) : '—'}
           </Txt>
           <Pressable onPress={() => go('/profile/wallet')} accessibilityRole="button" accessibilityLabel="Open earnings" style={styles.earnBtn}>
-            <Txt bold style={{ color: t.blue, fontSize: 14 }}>Earnings</Txt>
-            <Icon name="right" size={16} color={t.blue} />
+            {/* The button is white in both themes, so its label cannot follow the theme's blue (pale in dark). */}
+            <Txt bold style={{ color: '#0d3fa8', fontSize: 14 }}>Earnings</Txt>
+            <Icon name="right" size={16} color="#0d3fa8" />
           </Pressable>
         </View>
         <View style={styles.balanceFoot}>
@@ -184,7 +179,27 @@ export function Dashboard() {
         <Tile icon="flag" tone="warn" value={lowCount} label="Stock needs attention" onPress={() => go('/catalog/inventory?filter=low')} />
       </View>
 
+      <PayoutNudge />
+
       <BranchPrompt />
+
+      <View style={{ gap: 10 }}>
+        <Txt variant="section" accessibilityRole="header" style={styles.h2}>Store performance</Txt>
+        <Box style={{ gap: 12 }}>
+          <View style={styles.rateRow}>
+            <Txt variant="small" color="muted" style={{ flex: 1 }}>Commission rate</Txt>
+            <Txt bold style={{ fontSize: 16 }}>{analytics.data ? formatPercent(analytics.data.commission_rate * 100) : '—'}</Txt>
+          </View>
+          <View style={{ height: 1, backgroundColor: t.line }} />
+          <View style={styles.rateRow}>
+            <Txt variant="small" color="muted" style={{ flex: 1 }}>Order rejection rate</Txt>
+            <Txt bold style={{ fontSize: 16 }}>{analytics.data ? formatPercent(analytics.data.rejection_rate_pct) : '—'}</Txt>
+          </View>
+          <Txt variant="small" color="muted">Rates are provided by AVDAN.</Txt>
+        </Box>
+      </View>
+
+      <DailyCheckCard />
 
       <View style={{ gap: 10 }}>
         <Txt variant="section" accessibilityRole="header" style={styles.h2}>Needs your action</Txt>
@@ -251,5 +266,6 @@ const styles = StyleSheet.create({
   tileIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   h2: { fontSize: 20, lineHeight: 25 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rateRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   action: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 14, paddingHorizontal: 13 },
 })

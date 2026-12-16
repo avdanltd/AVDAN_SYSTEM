@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker'
 import { Btn, Icon, Notice, Sheet, Txt, guessImageMime, toast, uploadImage, useDesign } from '@avdan/mobile'
 
 import { MAX_IMAGES, MAX_IMAGE_BYTES } from '../lib/product-draft'
+import { uploadErrorMessage } from '../lib/upload-error'
 
 const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -75,7 +76,7 @@ export function ImagePickerField({ value, onChange }: Props) {
         if (publicUrl) uploaded.push(publicUrl)
       }
     } catch (e) {
-      problem = e instanceof Error ? e.message : 'Upload failed. Please try again.'
+      problem = uploadErrorMessage(e)
     } finally {
       setUploading(0)
     }

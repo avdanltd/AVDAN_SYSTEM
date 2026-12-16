@@ -37,11 +37,11 @@ export function DesignTabBar({ tabs, activeKey, onTab, onLongPress }: { tabs: De
               <Icon name={tab.icon} size={22} color={color} />
               {n > 0 ? (
                 <View style={[styles.badge, { backgroundColor: t.primary, borderColor: t.bg }]}>
-                  <Txt bold style={{ color: '#fff', fontSize: 10, lineHeight: 13 }}>{n > 99 ? '99+' : String(n)}</Txt>
+                  <Txt bold maxFontSizeMultiplier={1.2} style={{ color: '#fff', fontSize: 10, lineHeight: 13 }}>{n > 99 ? '99+' : String(n)}</Txt>
                 </View>
               ) : null}
             </View>
-            <Txt bold style={{ color, fontSize: android ? 12 : 11.5, lineHeight: 15, marginTop: 2, textAlign: 'center' }}>{tab.label}</Txt>
+            <Txt bold maxFontSizeMultiplier={1.25} style={{ color, fontSize: android ? 12 : 11.5, lineHeight: 15, marginTop: 2, textAlign: 'center' }}>{tab.label}</Txt>
           </Pressable>
         )
       })}

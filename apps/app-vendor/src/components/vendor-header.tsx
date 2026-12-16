@@ -22,7 +22,6 @@ import { useAccountGate } from '@/modules/account/hooks/use-account-gate'
 import { useStoreToggle } from '@/modules/account/hooks/use-store-toggle'
 import { DailyCheckStrip } from '@/modules/vendor/components/daily-check'
 import { NewOrderAlert } from '@/modules/vendor/components/new-order-alert'
-import { PayoutNudge } from '@/modules/vendor/components/payout-nudge'
 import { RejectedProductAlert } from '@/modules/vendor/components/rejected-product-alert'
 
 export const HEADER_HEIGHT = 62
@@ -218,9 +217,9 @@ function AlertStack({ toggle }: { toggle: ReturnType<typeof useStoreToggle> }) {
           onAction={() => toggle.mutate(true)}
         />
       ) : null}
-      {active ? <NewOrderAlert compact={!home} inset /> : null}
+      {/* On Home the new-order card and the payout reminder sit inside the page (handoff 001). */}
+      {active && !home ? <NewOrderAlert compact inset /> : null}
       {active ? <RejectedProductAlert compact={!home} inset /> : null}
-      {active && home ? <PayoutNudge inset /> : null}
     </>
   )
 }

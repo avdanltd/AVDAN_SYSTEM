@@ -1,13 +1,14 @@
-import { useEffect, type ComponentProps } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { useEffect, useState, type ComponentProps } from 'react'
+import { Keyboard, StyleSheet, View } from 'react-native'
 import { Redirect, Tabs, usePathname } from 'expo-router'
 import { DesignTabBar, useDesign, useSession, type DesignTab } from '@avdan/mobile'
 
 import { useAccountGate } from '@/modules/account/hooks/use-account-gate'
 import { useGateStore } from '@/modules/account/store/gate.store'
-import { StoreGateError, StoreGateLoading, StoreGateScreen } from '@/modules/account/components/store-gate-screen'
+import { StoreGateError, StoreGateLoading, StoreGateScreen, SuspendedScreen } from '@/modules/account/components/store-gate-screen'
 import { useAttention } from '@/modules/vendor/hooks/use-vendor'
 import { DailyCheck } from '@/modules/vendor/components/daily-check'
+import { PushPrompt } from '@/modules/account/components/push-prompt'
 import { NewOrderChime } from '@/modules/vendor/components/new-order-alert'
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]
@@ -26,8 +27,19 @@ const GATED_TABS = [
 
 /** The router owns navigation and back stacks; this maps its state onto the design's tab bar. */
 function VendorTabBar({ state, navigateToTab, counts, gated }: TabBarProps & { counts: Record<string, number>; gated: boolean }) {
+  const [typing, setTyping] = useState(false)
+  // The bar rides up on top of the keyboard on Android; hide it while typing so forms keep their room.
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setTyping(true))
+    const hide = Keyboard.addListener('keyboardDidHide', () => setTyping(false))
+    return () => {
+      show.remove()
+      hide.remove()
+    }
+  }, [])
   const active = state.routes[state.index]?.name ?? 'index'
   const tabs: DesignTab[] = (gated ? GATED_TABS : SELLING_TABS).map((d) => ({ ...d, count: counts[d.key] ?? 0 }))
+  if (typing) return null
   return (
     <DesignTabBar
       tabs={tabs}
@@ -49,6 +61,8 @@ function AuthedLayout() {
   const gate = useAccountGate()
   const { data: attention } = useAttention()
   const setReadOnly = useGateStore((s) => s.setReadOnly)
+  // Suspended: the standalone notice shows first; "View account" continues read-only.
+  const [suspendedAck, setSuspendedAck] = useState(false)
 
   const { status } = gate
   const gated = status === 'pending' || status === 'rejected'
@@ -65,6 +79,8 @@ function AuthedLayout() {
   if (gate.isLoading) return <StoreGateLoading />
   if (!gate.vendor || !status) return <StoreGateError onRetry={() => void gate.refetch()} retrying={gate.isRefetching} />
 
+  if (status === 'suspended' && !suspendedAck) return <SuspendedScreen onContinue={() => setSuspendedAck(true)} />
+
   const counts = { orders: attention?.orders ?? 0, catalog: attention?.products ?? 0, profile: attention?.messages ?? 0 }
 
   return (
@@ -73,6 +89,7 @@ function AuthedLayout() {
         <>
           <NewOrderChime />
           <DailyCheck />
+          <PushPrompt />
         </>
       ) : null}
       <Tabs

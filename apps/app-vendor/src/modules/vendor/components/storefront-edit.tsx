@@ -11,6 +11,7 @@ import { useOnline } from '../hooks/use-account'
 import { useUpdateStorefront, useVendorProfile } from '../hooks/use-vendor'
 import { useDiscardGuard } from './discard-guard'
 import { LogoPicker } from './logo-picker'
+import { PickupMap } from './pickup-map'
 import { ErrorBlock, LoadingBlocks, Panel, PickerModal, ProfileFrame } from './profile-kit'
 
 // Mirrors UpdateVendorProfileRequest: name 1-255, description free text. The address is validated
@@ -286,9 +287,7 @@ export function StorefrontEdit() {
 
       <Panel title="Pickup location">
         {pinNotice}
-        <View style={[styles.map, { backgroundColor: t.soft }]}>
-          <Icon name={hasPin ? 'pin' : 'locate'} size={34} color={hasPin ? t.green : t.muted} />
-        </View>
+        <PickupMap lat={vendor?.lat != null ? Number(vendor.lat) : null} lng={vendor?.lng != null ? Number(vendor.lng) : null} />
         <Btn
           variant="secondary"
           icon="locate"
@@ -339,5 +338,4 @@ export function StorefrontEdit() {
 const styles = StyleSheet.create({
   select: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 14, minHeight: 48, paddingHorizontal: 13 },
   pair: { flexDirection: 'row', gap: 10 },
-  map: { height: 96, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 })

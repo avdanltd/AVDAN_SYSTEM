@@ -202,7 +202,9 @@ export function useOrderActions(orderId: string) {
       },
       onError: (e: Error, _v: V, ctx: { snapshot: Snapshot } | undefined) => {
         ctx?.snapshot.forEach(({ key, data }) => qc.setQueryData(key, data))
-        toast.error(failTitle, e.message)
+        // The API words a stale action as "Cannot transition order from X to Y"; say what happened.
+        const stale = /cannot transition/i.test(e.message)
+        toast.error(failTitle, stale ? 'This order was just changed elsewhere. It has been refreshed.' : e.message)
       },
       onSuccess: onOk,
       onSettled: settle,

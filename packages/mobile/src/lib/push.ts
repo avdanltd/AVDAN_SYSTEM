@@ -37,7 +37,7 @@ if (PUSH_AVAILABLE) {
   })
 }
 
-async function registerDevice(): Promise<void> {
+export async function registerDevice(): Promise<void> {
   if (Platform.OS === 'android') {
     // Must match the `channelId` the backend sends with ("default").
     await Notifications.setNotificationChannelAsync('default', {

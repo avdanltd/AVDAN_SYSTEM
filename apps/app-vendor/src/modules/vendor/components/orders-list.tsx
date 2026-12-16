@@ -56,7 +56,6 @@ export function OrdersList() {
       <View style={styles.titleRow}>
         <View style={{ flex: 1 }}>
           <Txt bold color="muted" style={{ fontSize: 13 }}>Order management</Txt>
-          <Txt variant="largeTitle" accessibilityRole="header">Orders</Txt>
         </View>
         <SquareBtn icon="refresh" label="Refresh orders" onPress={refresh} />
       </View>
@@ -74,11 +73,8 @@ export function OrdersList() {
         ))}
       </View>
 
-      {!online ? (
-        <Notice tone="warn" icon="offline">
-          You’re offline. Showing saved data{queue.dataUpdatedAt ? `, last updated ${formatClock(queue.dataUpdatedAt)}` : ''}. Order actions need a connection.
-        </Notice>
-      ) : queue.isStale ? (
+      {/* Offline is announced once, by the header's NetworkBanner. */}
+      {online && queue.isStale ? (
         <Notice tone="warn" icon="info">
           Couldn’t refresh. Showing saved data from {formatClock(queue.dataUpdatedAt)}.
         </Notice>

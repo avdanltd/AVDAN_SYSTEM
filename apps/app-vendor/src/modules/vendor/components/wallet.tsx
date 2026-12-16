@@ -34,6 +34,7 @@ import {
 
 import { useOnline, useWalletActivity, useWalletSummary } from '../hooks/use-account'
 import { usePayoutAccount, useRequestWithdrawal, useWalletExport } from '../hooks/use-vendor'
+import { DateField } from './date-field'
 import { ErrorBlock, ProfileFrame, maskAccount } from './profile-kit'
 
 const STATUS: Record<string, { label: string; tone: DesignTone }> = {
@@ -227,27 +228,19 @@ export function Wallet() {
             <View style={{ gap: 8 }}>
               <View style={styles.dates}>
                 <View style={{ flex: 1 }}>
-                  <Field
+                  <DateField
                     label="From"
                     value={range.customFrom}
-                    onChangeText={(v) => setRange({ ...range, customFrom: v.trim() })}
-                    placeholder="YYYY-MM-DD"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="numbers-and-punctuation"
-                    maxLength={10}
+                    maximumDate={new Date()}
+                    onChange={(v) => setRange({ ...range, customFrom: v })}
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Field
+                  <DateField
                     label="To"
                     value={range.customTo}
-                    onChangeText={(v) => setRange({ ...range, customTo: v.trim() })}
-                    placeholder="YYYY-MM-DD"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="numbers-and-punctuation"
-                    maxLength={10}
+                    maximumDate={new Date()}
+                    onChange={(v) => setRange({ ...range, customTo: v })}
                   />
                 </View>
               </View>

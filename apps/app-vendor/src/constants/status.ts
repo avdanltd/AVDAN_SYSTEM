@@ -72,3 +72,16 @@ export function statusTone(status: string): DesignTone {
   if (OTHER.includes(status)) return 'other'
   return 'info'
 }
+
+const ACCOUNT_STATUS_LABELS: Record<string, string> = {
+  active: 'Active',
+  pending: 'Under review',
+  rejected: 'Not approved',
+  suspended: 'Suspended',
+}
+
+/** Vendor account status (lowercase on the wire) as the cased wording the design shows. */
+export function accountStatusLabel(status: string): string {
+  const key = status.toLowerCase()
+  return ACCOUNT_STATUS_LABELS[key] ?? key.charAt(0).toUpperCase() + key.slice(1)
+}

@@ -6,19 +6,34 @@ import { useNotificationActions, useNotificationList } from '../hooks/use-accoun
 import type { VendorNotification } from '../services/vendor.service'
 import { ErrorBlock, ProfileFrame } from './profile-kit'
 
-/** Icon per notification type. Unknown types fall back to the bell. */
-function iconFor(n: VendorNotification): IconName {
-  const type = n.type.toLowerCase()
-  if (type.includes('message')) return 'mail'
-  if (type.includes('reject') || type.includes('correction')) return 'flag'
-  if (type.includes('approved')) return 'check'
-  if (type.includes('payout') || type.includes('wallet') || type.includes('withdraw')) return 'card'
-  if (type.includes('branch') || type.includes('business')) return 'store'
-  if (n.content.order_id || type.includes('order')) return 'bell'
-  return 'bell'
+/**
+ * The notification `type` strings the API really writes for a vendor (apps/api):
+ * - order state changes: the new state, lowercased (workers/tasks/notifications.py trigger map):
+ *   `paid` (New Order), `qa_failed`, `cancelled`, `delivered`, `completed` (Payment Received),
+ *   `disputed`
+ * - `product_rejected` (admin review), `vendor_message` (AVDAN chat), `payout_account_changed`
+ * - `branch_decision`, `branch_joined` (vendor/business.py); `notice` (push-only)
+ * The API sends no product-approved or withdrawal notification today, so none is mapped; an
+ * unknown type falls back to the bell.
+ */
+const TYPE_ICON: Record<string, IconName> = {
+  paid: 'box',
+  qa_failed: 'flag',
+  cancelled: 'x',
+  delivered: 'truck',
+  completed: 'card',
+  disputed: 'flag',
+  product_rejected: 'flag',
+  vendor_message: 'mail',
+  payout_account_changed: 'card',
+  branch_decision: 'store',
+  branch_joined: 'store',
+  notice: 'bell',
 }
 
-const isMessage = (n: VendorNotification) => n.type.toLowerCase().includes('message')
+const iconFor = (n: VendorNotification): IconName => TYPE_ICON[n.type] ?? 'bell'
+
+const isMessage = (n: VendorNotification) => n.type === 'vendor_message'
 
 /** In-app notifications: type icons, read state, mark one or all read, and deep links. */
 export function VendorNotifications() {
@@ -32,6 +47,9 @@ export function VendorNotifications() {
   const open = (n: VendorNotification) => {
     if (n.read_at === null) markRead.mutate(n.id)
     if (n.content.order_id) router.push({ pathname: '/orders/[id]', params: { id: n.content.order_id } })
+    else if (n.type === 'product_rejected' && n.content.product_id) router.push({ pathname: '/catalog/[id]', params: { id: n.content.product_id } })
+    else if (n.type === 'payout_account_changed') router.push('/profile/payout' as Href)
+    else if (n.type === 'branch_decision' || n.type === 'branch_joined') router.push('/profile/branches' as Href)
   }
 
   return (

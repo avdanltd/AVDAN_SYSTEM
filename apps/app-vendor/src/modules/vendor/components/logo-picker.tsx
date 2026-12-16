@@ -5,6 +5,7 @@ import { Btn, Icon, Pill, Txt, toast, uploadImage, useDesign } from '@avdan/mobi
 
 import { useOnline } from '../hooks/use-account'
 import { useUpdateLogo } from '../hooks/use-vendor'
+import { uploadErrorMessage } from '../lib/upload-error'
 
 /**
  * The store logo customers see on the marketplace and the store page. Pick a square photo, it is
@@ -48,7 +49,7 @@ export function LogoPicker({ logoUrl }: { logoUrl: string | null | undefined }) 
       if (!publicUrl) throw new Error('No image URL was returned.')
       saveLogo(publicUrl)
     } catch (e) {
-      toast.error('Upload failed', e instanceof Error ? e.message : 'Check your connection and try again.')
+      toast.error('Upload failed', uploadErrorMessage(e))
     } finally {
       setUploading(false)
     }

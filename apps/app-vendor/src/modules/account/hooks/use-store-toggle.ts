@@ -13,12 +13,16 @@ export function useStoreToggle() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (isOpen: boolean) => vendorService.setStoreOpen(isOpen),
+    // Offline, fail right away instead of queueing: a queued "close" would fire silently whenever
+    // the phone reconnected, long after the vendor forgot they asked.
+    networkMode: 'always',
     onSuccess: (updated) => {
       queryClient.setQueryData<VendorDetail>(['vendor-profile'], (old) => (old ? { ...old, is_open: updated.is_open } : old))
       if (updated.is_open) toast.success('Store open', 'Customers can order again.')
       else toast.success('Store closed', 'Customers can’t place new orders until you reopen.')
     },
     onError: () => {
+      toast.error('Couldn’t change your store status', 'Check your connection and try again.')
       void queryClient.invalidateQueries({ queryKey: ['vendor-profile'] })
     },
   })

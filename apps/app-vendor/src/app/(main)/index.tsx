@@ -8,7 +8,7 @@ export default function HomeScreen() {
   // Dashboard owns its own ScrollView + pull-to-refresh; do not nest another one here.
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <VendorHeader title="AVDAN Vendor" subtitle="Seller portal" />
+      <VendorHeader title="Home" />
       <Dashboard />
     </View>
   )

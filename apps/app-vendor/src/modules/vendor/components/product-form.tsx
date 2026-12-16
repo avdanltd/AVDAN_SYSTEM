@@ -46,10 +46,11 @@ import {
   type DraftErrors,
   type ProductDraft,
 } from '../lib/product-draft'
+import { CategoryPicker } from './category-picker'
+import { parseWholeCount } from '../lib/money'
 import { categoryOptions, listingBadge, onPlatformDeal } from '../lib/product-status'
 import type { Category, Product } from '../types'
 import { CommissionBreakdown } from './commission-breakdown'
-import { EditSheet } from './edit-sheet'
 import { ImagePickerField } from './image-picker-field'
 import { ProductOptions } from './product-options'
 import { useOnline } from './product-parts'
@@ -218,8 +219,10 @@ function Editor({ existing, categories }: { existing: Product | undefined; categ
     const action = pendingAction.current
     setDiscardOpen(false)
     setDone(true)
-    // A gesture/hardware back replays the navigation it interrupted; the toolbar's does not.
-    if (action) setTimeout(() => navigation.dispatch(action), 0)
+    // setDone(true) already pops this screen (see the effect above). Replaying an interrupted
+    // plain back on top of that would pop twice and land on the previously used tab, so only
+    // other navigations (e.g. tapping a tab) are replayed.
+    if (action && action.type !== 'GO_BACK') setTimeout(() => navigation.dispatch(action), 0)
   }
 
   const goTo = (n: number) => {
@@ -467,7 +470,7 @@ function Editor({ existing, categories }: { existing: Product | undefined; categ
                   </View>
                 </View>
                 <Row label="Pricing model" value={draft.pricingModel === 'COMMISSION' ? 'Commission' : 'Markup'} />
-                <Row label="Stock" value={String(counted ? stockTotal : draft.stock || 0)} />
+                <Row label="Stock" value={String(counted ? stockTotal : (parseWholeCount(draft.stock) ?? 0))} />
                 {hasOptions(draft.options) ? (
                   <Row
                     label="Options"
@@ -514,26 +517,16 @@ function Editor({ existing, categories }: { existing: Product | undefined; categ
         </View>
       </ActionBar>
 
-      <EditSheet visible={categoryOpen} title="Choose a category" onClose={() => setCategoryOpen(false)}>
-        {categoryOptions(categories).map((c) => {
-          const on = c.id === draft.categoryId
-          return (
-            <Pressable
-              key={c.id}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              onPress={() => {
-                set({ categoryId: c.id })
-                setCategoryOpen(false)
-              }}
-              style={[styles.option, { borderColor: on ? t.blue : t.line, backgroundColor: on ? t.faint : t.bg }]}
-            >
-              <Txt bold={on} style={[styles.flex, { color: on ? t.blue : t.ink }]}>{c.label}</Txt>
-              {on ? <Icon name="check" size={18} color={t.blue} /> : null}
-            </Pressable>
-          )
-        })}
-      </EditSheet>
+      <CategoryPicker
+        visible={categoryOpen}
+        categories={categories}
+        value={draft.categoryId}
+        onSelect={(id) => {
+          set({ categoryId: id })
+          setCategoryOpen(false)
+        }}
+        onClose={() => setCategoryOpen(false)}
+      />
 
       <Sheet visible={discardOpen} title="Discard unsaved changes?" onClose={() => setDiscardOpen(false)}>
         <Txt color="muted">Your edits will be lost if you leave this screen.</Txt>

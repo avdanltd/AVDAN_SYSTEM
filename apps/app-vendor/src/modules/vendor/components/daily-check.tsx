@@ -1,7 +1,8 @@
+import { useEffect } from 'react'
 import { Modal, Pressable, ScrollView, View } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Btn, Icon, SquareBtn, StatusBanner, Txt, formatKobo, useDesign } from '@avdan/mobile'
+import { Btn, Icon, SquareBtn, StatusBanner, Txt, formatKobo, useDesign, useSession } from '@avdan/mobile'
 
 import { useRoutineCheck, useRoutineCheckActions } from '../hooks/use-vendor'
 import { useDailyCheckState } from '../hooks/use-daily-check-state'
@@ -24,6 +25,13 @@ export function DailyCheck() {
   const toggle = useDailyCheckState((s) => s.toggle)
   const setMinimised = useDailyCheckState((s) => s.setMinimised)
   const reset = useDailyCheckState((s) => s.reset)
+  const hydrate = useDailyCheckState((s) => s.hydrate)
+  const { user } = useSession()
+  const userId = user?.id
+  // Ticks survive an app restart: load today's for this vendor as soon as the check mounts.
+  useEffect(() => {
+    if (userId) void hydrate(userId)
+  }, [userId, hydrate])
 
   if (!data?.due || minimised) return null
 
@@ -136,5 +144,28 @@ export function DailyCheckStrip() {
       <Txt style={{ color: t.warn, fontSize: 13 }}>Daily check · {ticked.length} of {CHECK_ITEMS.length}</Txt>
       <Icon name="right" size={18} color={t.warn} />
     </Pressable>
+  )
+}
+
+/** The Home card (handoff 032): "Daily store check · 0 of 8 completed · Continue check". */
+export function DailyCheckCard() {
+  const { t } = useDesign()
+  const { data } = useRoutineCheck()
+  const ticked = useDailyCheckState((s) => s.ticked)
+  const setMinimised = useDailyCheckState((s) => s.setMinimised)
+  if (!data?.due) return null
+  return (
+    <View style={{ borderRadius: 16, backgroundColor: t.faint, padding: 14, gap: 3 }}>
+      <Txt bold style={{ color: t.blue, fontSize: 16 }}>Daily store check</Txt>
+      <Txt variant="small" style={{ color: t.blue }}>{ticked.length} of {CHECK_ITEMS.length} completed</Txt>
+      <Pressable
+        onPress={() => setMinimised(false)}
+        accessibilityRole="button"
+        accessibilityLabel={`Continue the daily store check, ${ticked.length} of ${CHECK_ITEMS.length} completed`}
+        style={{ minHeight: 44, justifyContent: 'center', marginTop: 4 }}
+      >
+        <Txt bold style={{ color: t.blue, fontSize: 14 }}>Continue check</Txt>
+      </Pressable>
+    </View>
   )
 }

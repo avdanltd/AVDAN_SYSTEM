@@ -1,7 +1,9 @@
+import { useMemo } from 'react'
 import { Image, Pressable, StyleSheet, View } from 'react-native'
 import { Icon, Money, StatusPill, Txt, formatKobo, formatRelative, orderRef, useDesign } from '@avdan/mobile'
 
 import { statusLabel } from '@/constants/status'
+import { useMinuteTick } from '../hooks/use-minute-tick'
 import { itemOption, statusInfo } from '../lib/orders'
 import type { VendorOrder } from '../types'
 
@@ -11,6 +13,9 @@ import type { VendorOrder } from '../types'
  */
 export function OrderRow({ order, onPress }: { order: VendorOrder; onPress: () => void }) {
   const { t } = useDesign()
+  const tick = useMinuteTick()
+  // tick is a dependency on purpose: it is what makes the age move while the order is unchanged.
+  const age = useMemo(() => formatRelative(order.created_at), [order.created_at, tick])
   const first = order.items[0]
   const more = order.items.length - 1
   const option = first ? itemOption(first) : null
@@ -52,7 +57,7 @@ export function OrderRow({ order, onPress }: { order: VendorOrder; onPress: () =
           <Txt variant="small" color="muted">You receive</Txt>
           <Money label={formatKobo(order.total_kobo)} size={19} />
         </View>
-        <Txt variant="small" color="muted">{formatRelative(order.created_at)}</Txt>
+        <Txt variant="small" color="muted">{age}</Txt>
       </View>
     </Pressable>
   )

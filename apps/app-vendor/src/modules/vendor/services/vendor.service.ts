@@ -31,7 +31,7 @@ export interface CreateProductPayload {
 export interface VendorNotification {
   id: string
   type: string
-  content: { title?: string; body?: string; order_id?: string }
+  content: { title?: string; body?: string; order_id?: string; product_id?: string }
   read_at: string | null
   created_at: string
 }

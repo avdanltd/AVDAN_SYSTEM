@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { AvdanStackedLogo, Btn, EmptyBlock, LinkBtn, Notice, ShimmerBlock, useDesign, type IconName } from '@avdan/mobile'
+import { AvdanStackedLogo, Btn, EmptyBlock, LinkBtn, Notice, ShimmerBlock, StatusBanner, useDesign, type IconName } from '@avdan/mobile'
 import { CONTACT_EMAILS } from '@avdan/types'
 
 import type { VendorDetail } from '@/modules/vendor/types'
@@ -16,15 +16,19 @@ function Shell({ children }: { children: React.ReactNode }) {
   const { t } = useDesign()
   const insets = useSafeAreaInsets()
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: t.bg }}
-      contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: 18, gap: 14, flexGrow: 1 }}
-    >
-      <View style={{ alignItems: 'center' }}>
-        <AvdanStackedLogo placement="header" />
-      </View>
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: 18, gap: 14, flexGrow: 1 }}
+      >
+        <View style={{ alignItems: 'center' }}>
+          <AvdanStackedLogo placement="header" />
+        </View>
+        {children}
+      </ScrollView>
+      {/* Keeps scrolled content from running under the status bar icons. */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: t.bg }} />
+    </View>
   )
 }
 
@@ -68,6 +72,33 @@ export function StoreGateScreen({ status, vendor, onRefresh, refreshing }: { sta
       <View style={{ alignItems: 'center' }}>
         <LinkBtn label="Sign out" tone="red" onPress={() => setSignOut(true)} />
       </View>
+      <SignOutSheet visible={signOut} onClose={() => setSignOut(false)} />
+    </Shell>
+  )
+}
+
+/**
+ * Suspended stores (handoff screen 056): a standalone notice with Contact support and Sign out.
+ * Everything stays readable, so "View account (read-only)" continues into the app, where writes
+ * are blocked (see `blockWritesWhenSuspended`) and the suspended banner stays under the header.
+ */
+export function SuspendedScreen({ onContinue }: { onContinue: () => void }) {
+  const [signOut, setSignOut] = useState(false)
+  return (
+    <Shell>
+      <EmptyBlock
+        icon="lock"
+        title="Store suspended"
+        text="Your store is not accepting orders. Account information remains read-only."
+      />
+      <StatusBanner
+        tone="warn"
+        title="Read-only access"
+        text="You can view account and order information. Changes are disabled."
+      />
+      <Btn label="Contact support" onPress={() => void Linking.openURL(SUPPORT)} />
+      <Btn label="View account (read-only)" variant="secondary" onPress={onContinue} />
+      <Btn label="Sign out" variant="secondary" onPress={() => setSignOut(true)} />
       <SignOutSheet visible={signOut} onClose={() => setSignOut(false)} />
     </Shell>
   )

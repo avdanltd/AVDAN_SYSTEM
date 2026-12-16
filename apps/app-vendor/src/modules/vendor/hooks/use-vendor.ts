@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { walletCsv, walletRangeParams, type WalletRangeValue } from '@avdan/types'
 
 import { vendorService, type CreateProductPayload } from '../services/vendor.service'
-import type { VendorDetail } from '../types'
+import type { Product, VendorDetail } from '../types'
 import { toast } from '@avdan/mobile'
 
 /* ── Storefront + catalog ─────────────────────────────────────────────────── */
@@ -108,17 +108,36 @@ export function useVendorOrder(orderId: string) {
 
 /* ── Product mutations ────────────────────────────────────────────────────── */
 
+/** Applies a saved product straight to the cached storefront so the list is right at once. */
+function applyProduct(qc: ReturnType<typeof useQueryClient>, change: { put?: Product; removeId?: string }) {
+  qc.setQueryData<VendorDetail>(['vendor-profile'], (old) => {
+    if (!old) return old
+    const rest = old.products.filter((p) => p.id !== (change.put?.id ?? change.removeId))
+    if (!change.put) return { ...old, products: rest }
+    const exists = rest.length !== old.products.length
+    return { ...old, products: exists ? old.products.map((p) => (p.id === change.put?.id ? (change.put as Product) : p)) : [change.put, ...rest] }
+  })
+}
+
 function useCatalogInvalidation() {
   const qc = useQueryClient()
   // Products live inside the vendor-profile payload, so that is the cache to refresh.
-  return () => qc.invalidateQueries({ queryKey: ['vendor-profile'] })
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['vendor-profile'] })
+    // The API commits its database session after it has already answered (get_db commits on
+    // teardown), so a refetch fired the instant a save returns can read the row as it was. A second
+    // refresh a moment later picks up the committed data; without it the list stays stale.
+    setTimeout(() => void qc.invalidateQueries({ queryKey: ['vendor-profile'] }), 1500)
+  }
 }
 
 export function useCreateProduct(onDone?: () => void) {
+  const qc = useQueryClient()
   const invalidate = useCatalogInvalidation()
   return useMutation({
     mutationFn: (payload: CreateProductPayload) => vendorService.createProduct(payload),
-    onSuccess: () => {
+    onSuccess: (created) => {
+      applyProduct(qc, { put: created })
       invalidate()
       toast.success('Product added')
       onDone?.()
@@ -128,11 +147,13 @@ export function useCreateProduct(onDone?: () => void) {
 }
 
 export function useUpdateProduct(productId: string, onDone?: () => void) {
+  const qc = useQueryClient()
   const invalidate = useCatalogInvalidation()
   return useMutation({
     mutationFn: (payload: Partial<CreateProductPayload>) =>
       vendorService.updateProduct(productId, payload),
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      applyProduct(qc, { put: updated })
       invalidate()
       toast.success('Product updated')
       onDone?.()
@@ -176,10 +197,12 @@ export function useUpdatePrice() {
 }
 
 export function useDeleteProduct(onDone?: () => void) {
+  const qc = useQueryClient()
   const invalidate = useCatalogInvalidation()
   return useMutation({
     mutationFn: (productId: string) => vendorService.deleteProduct(productId),
-    onSuccess: () => {
+    onSuccess: (_d, productId) => {
+      applyProduct(qc, { removeId: productId })
       invalidate()
       toast.success('Product removed')
       onDone?.()

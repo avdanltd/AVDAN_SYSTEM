@@ -168,7 +168,6 @@ export function Catalog() {
       <View style={styles.titleRow}>
         <View style={styles.flex}>
           <Txt variant="caption" bold color="muted">Manage your store</Txt>
-          <Txt variant="largeTitle" accessibilityRole="header">Catalog</Txt>
           <Txt variant="caption" color="muted">{`${counts.all} ${counts.all === 1 ? 'product' : 'products'}`}</Txt>
         </View>
         <Btn label="Add" icon="plus" onPress={() => router.push('/catalog/new')} />
