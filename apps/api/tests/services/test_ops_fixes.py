@@ -97,7 +97,7 @@ def test_failed_parcel_goes_back_and_a_second_round_can_be_decided() -> None:
         data = await svc.get_hub_analytics(agent, 1)
         assert (data["orders_processed"], data["qa_pass_count"], data["qa_fail_count"]) == (1, 1, 1)
 
-    run(body, autoflush=False)  # as the app does
+    run(body)
 
 
 def test_hub_today_starts_at_lagos_midnight_and_open_inspections_do_not_lower_the_pass_rate() -> None:

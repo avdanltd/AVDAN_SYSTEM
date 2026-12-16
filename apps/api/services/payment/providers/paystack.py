@@ -17,6 +17,7 @@ from services.payment.providers.base import (
     PaymentProvider,
     PaymentStatus,
     RecipientResult,
+    RefundRecord,
     RefundResult,
     TransferResult,
     WebhookEvent,
@@ -26,6 +27,7 @@ from services.payment.providers.base import (
 # unhandled timeout surfaced to admins as "An unexpected error occurred".
 _TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 _BASE_URL = "https://api.paystack.co"
+_MAX_REFUND_PAGES = 50
 
 
 def _paystack_detail(response: httpx.Response) -> str:
@@ -236,23 +238,64 @@ class PaystackProvider(PaymentProvider):
         data = response.json()["data"]
         return TransferResult(transfer_ref=data.get("transfer_code", reference), status=data.get("status", ""))
 
-    async def refund(self, payment_ref: str, amount_kobo: int) -> RefundResult:
+    # Paystack has no idempotency key for refunds: services/payment/refunds.py makes them once-only.
+    async def refund(self, payment_ref: str, amount_kobo: int, note: str) -> RefundResult:
         async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
             response = await client.post(
                 f"{_BASE_URL}/refund",
                 headers=self._headers(),
-                json={
-                    "transaction": payment_ref,
-                    "amount": amount_kobo,
-                },
+                json={"transaction": payment_ref, "amount": amount_kobo, "merchant_note": note},
             )
         if response.status_code not in (200, 201):
-            raise AppError(502, "REFUND_FAILED", f"Failed to process refund: {_paystack_detail(response)}")
+            # A 4xx is a refusal. A 5xx or a request timeout says nothing about the refund.
+            refused = 400 <= response.status_code < 500 and response.status_code != 408
+            raise AppError(
+                502,
+                "REFUND_FAILED" if refused else "REFUND_NO_ANSWER",
+                f"Failed to process refund: {_paystack_detail(response)}",
+            )
         data = response.json()["data"]
+        if data.get("status") == "failed":
+            raise AppError(502, "REFUND_FAILED", "Paystack could not process the refund")
         return RefundResult(
             refund_ref=str(data.get("id", payment_ref)),
             success=data.get("status") in ("processed", "pending"),
         )
+
+    async def list_refunds(self, payment_ref: str) -> list[RefundRecord]:
+        """GET /refund filtered to one transaction. The filter wants Paystack's numeric transaction
+        id, not our reference, so that is looked up first. Every row is checked again here, in case
+        the filter is ignored."""
+        transaction_id = (await self.verify_payment(payment_ref)).raw_data.get("id")
+        if not transaction_id:
+            raise AppError(502, "REFUND_LOOKUP_FAILED", "Paystack did not identify this payment")
+        found: list[RefundRecord] = []
+        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+            for page in range(1, _MAX_REFUND_PAGES + 1):
+                response = await client.get(
+                    f"{_BASE_URL}/refund",
+                    headers=self._headers(),
+                    params={"transaction": transaction_id, "perPage": 100, "page": page},
+                )
+                if response.status_code != 200:
+                    raise AppError(
+                        502, "REFUND_LOOKUP_FAILED", f"Failed to list refunds: {_paystack_detail(response)}"
+                    )
+                body = response.json()
+                for row in body["data"]:
+                    of = row.get("transaction")
+                    of_id = of.get("id") if isinstance(of, dict) else of
+                    if str(of_id) != str(transaction_id) and row.get("transaction_reference") != payment_ref:
+                        continue
+                    found.append(RefundRecord(
+                        refund_ref=str(row["id"]),
+                        amount_kobo=int(row["amount"]),
+                        status=str(row.get("status", "")),
+                        note=str(row.get("merchant_note") or ""),
+                    ))
+                if page >= int((body.get("meta") or {}).get("pageCount") or 1):
+                    return found
+        raise AppError(502, "REFUND_LOOKUP_FAILED", "Too many refunds to check")
 
     async def get_banks(self) -> list[BankInfo]:
         async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
