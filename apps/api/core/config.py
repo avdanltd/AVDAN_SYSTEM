@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     # Public CDN origin that fronts the bucket. Stored image URLs are built from this, so
     # changing it changes where existing URLs point — treat it as permanent once live.
     r2_public_base_url: str = "https://cdn.avdanstore.com"
+    # Outside ENVIRONMENT=production, writes are refused unless the bucket name marks it as a
+    # development bucket (-dev, -test, -staging, -local) or this is set. Reads are unaffected.
+    r2_allow_nonproduction_writes: bool = False
     # Reject anything larger than this before it reaches R2.
     max_upload_bytes: int = 8 * 1024 * 1024
 

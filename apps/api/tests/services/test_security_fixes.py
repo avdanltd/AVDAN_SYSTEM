@@ -123,7 +123,10 @@ def test_refund_records_the_state_change_first_and_works_from_vendor_rejected() 
         calls: list[str] = []
 
         class FakeProvider:
-            async def refund(self, ref, amount):  # type: ignore[no-untyped-def]
+            async def list_refunds(self, ref):  # type: ignore[no-untyped-def]
+                return []
+
+            async def refund(self, ref, amount, note):  # type: ignore[no-untyped-def]
                 calls.append(f"refund:{order.status}")  # the state change must already be recorded
                 return SimpleNamespace(refund_ref="rf_1")
 

@@ -73,7 +73,7 @@ def test_vendor_profile_update_saves_structured_address_and_exposes_city_state(m
     import uuid
     from datetime import UTC, datetime
 
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
     from services.auth.models import User
@@ -81,7 +81,7 @@ def test_vendor_profile_update_saves_structured_address_and_exposes_city_state(m
     from services.vendor.router import _public_product_response
     from services.vendor.schemas import UpdateVendorProfileRequest
     from services.vendor.service import VendorService
-    from tests.conftest import TEST_DATABASE_URL
+    from tests.conftest import TEST_DATABASE_URL, app_session_factory
 
     queries: list[str] = []
 
@@ -94,7 +94,7 @@ def test_vendor_profile_update_saves_structured_address_and_exposes_city_state(m
     async def go() -> None:
         engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
         try:
-            async with async_sessionmaker(engine, expire_on_commit=False)() as db:
+            async with app_session_factory(engine)() as db:
                 uid = uuid.uuid4().hex[:8]
                 user = User(role="vendor", email=f"v{uid}@t.io", password_hash="x", name="V", status="active")
                 db.add(user)

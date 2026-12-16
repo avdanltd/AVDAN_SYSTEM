@@ -275,6 +275,7 @@ async def approve_request(db: AsyncSession, request_id: str, admin_user_id: str,
             db.add(biz)
             await db.flush()
             target.business_id = biz.id
+            await db.flush()  # sessions don't autoflush: branches_of() below must see it
     else:
         biz = Business(name=name or (r.brand_name or me.name), slug=await _unique_slug(db, name or r.brand_name or me.name))
         db.add(biz)

@@ -65,6 +65,7 @@ def test_thread_notifies_the_other_side_and_tracks_unread() -> None:
         support = await _admin(db, "support")
 
         await post_message(db, v, "admin", str(admin.id), "Please pin your pickup location.")
+        await db.flush()  # what the request's commit does
         # the vendor was told in-app; nobody else was
         rows = (await db.execute(select(Notification).where(Notification.type == "vendor_message", Notification.user_id == owner.id))).scalars().all()
         assert len(rows) == 1 and rows[0].content["body"].startswith("Please pin")
@@ -75,6 +76,7 @@ def test_thread_notifies_the_other_side_and_tracks_unread() -> None:
         assert await unread_count(db, v.id, "vendor") == 0
 
         await post_message(db, v, "vendor", str(owner.id), "Done, pinned it.")
+        await db.flush()  # what the request's commit does
         got = {n.user_id for n in (await db.execute(select(Notification).where(Notification.type == "vendor_message", Notification.content["vendor_id"].astext == str(v.id), Notification.user_id.in_([admin.id, support.id])))).scalars().all()}
         assert got == {admin.id, support.id}
         assert await unread_count(db, v.id, "admin") == 1

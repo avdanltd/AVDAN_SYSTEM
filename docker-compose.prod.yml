@@ -40,6 +40,8 @@ services:
   celery:
     image: ${IMAGE_PREFIX}/api:${IMAGE_TAG}
     restart: unless-stopped
+    environment:
+      - ENVIRONMENT=production
     env_file:
       - /opt/avdan/secrets/api.env
     command: celery -A workers.celery_app worker --loglevel=info --concurrency=4
@@ -51,6 +53,8 @@ services:
   celery-beat:
     image: ${IMAGE_PREFIX}/api:${IMAGE_TAG}
     restart: unless-stopped
+    environment:
+      - ENVIRONMENT=production
     env_file:
       - /opt/avdan/secrets/api.env
     command: celery -A workers.celery_app beat --loglevel=info

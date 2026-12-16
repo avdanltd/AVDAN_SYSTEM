@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions import AppError, NotFoundException, ValidationException
@@ -202,7 +203,10 @@ class ReviewService:
                 order_outcome=order.status,
                 rider_id=order.rider_id if target == ReviewTarget.RIDER else None,
             ))
-        await self.db.flush()
+        try:
+            await self.db.flush()
+        except IntegrityError as exc:  # the same review sent twice at once
+            raise AppError(409, "ALREADY_REVIEWED", "You have already reviewed that on this order.") from exc
         for pid, target, _, _ in wanted:
             if target == ReviewTarget.PRODUCT and pid is not None:
                 await self._recompute_product(pid)
@@ -305,7 +309,6 @@ class ReviewService:
 
     async def report(self, review_id: str, reporter_id: str, reason: str, details: str | None) -> None:
         """Flag a visible review. A person can flag a review once, and not their own."""
-        from sqlalchemy.exc import IntegrityError
 
         from services.auth.models import User
         from services.notification.models import Notification

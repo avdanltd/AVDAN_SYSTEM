@@ -10,6 +10,9 @@ from workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
 
+# Longer than refunds.RECONCILE_AFTER, so that a retry is able to settle an unclear attempt.
+_REFUND_RETRY_SECONDS = 660
+
 
 @celery_app.task(name="workers.tasks.escrow.check_pending_releases")
 def check_pending_releases() -> None:
@@ -32,18 +35,19 @@ def release_escrow(self, order_id: str) -> None:  # type: ignore[override]
     name="workers.tasks.escrow.refund_rejected_order",
     bind=True,
     max_retries=3,
-    default_retry_delay=120,
 )
 def refund_rejected_order(self, order_id: str) -> None:  # type: ignore[override]
     """Automatically refund customer after vendor rejection. Idempotent."""
-    asyncio.run(run_and_dispose(_refund_rejected_async(order_id)))
+    try:
+        asyncio.run(run_and_dispose(_refund_rejected_async(order_id)))
+    except Exception as exc:  # noqa: BLE001
+        raise self.retry(exc=exc, countdown=_REFUND_RETRY_SECONDS) from exc
 
 
 @celery_app.task(
     name="workers.tasks.escrow.refund_duplicate_payment",
     bind=True,
     max_retries=5,
-    default_retry_delay=300,
 )
 def refund_duplicate_payment(self, escrow_id: str) -> None:  # type: ignore[override]
     """Refund a payment taken for an order that was already paid or cancelled. Idempotent."""
@@ -51,7 +55,7 @@ def refund_duplicate_payment(self, escrow_id: str) -> None:  # type: ignore[over
         asyncio.run(run_and_dispose(_refund_duplicate_async(escrow_id)))
     except Exception as exc:  # noqa: BLE001
         logger.exception("Duplicate-payment refund failed for escrow %s", escrow_id)
-        raise self.retry(exc=exc) from exc
+        raise self.retry(exc=exc, countdown=_REFUND_RETRY_SECONDS) from exc
 
 
 # ── Async implementations ─────────────────────────────────────────────────────

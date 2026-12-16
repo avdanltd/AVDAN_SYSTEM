@@ -4,7 +4,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from core.exceptions import AppError
@@ -17,13 +17,13 @@ from services.orders.service import OrderService
 from services.orders.state_machine import OrderStatus
 from services.vendor.models import Product, Vendor
 from services.vendor.service import VendorService
-from tests.conftest import TEST_DATABASE_URL
+from tests.conftest import TEST_DATABASE_URL, app_session_factory
 
 
 def run(coro_fn):  # type: ignore[no-untyped-def]
     async def _go():  # type: ignore[no-untyped-def]
         engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-        factory = async_sessionmaker(engine, expire_on_commit=False)
+        factory = app_session_factory(engine)
         try:
             async with factory() as db:
                 await coro_fn(db)

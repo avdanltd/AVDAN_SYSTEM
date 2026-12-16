@@ -69,6 +69,27 @@ def _require_enabled() -> None:
         )
 
 
+# A bucket named like this is taken to be a development one; anything else may be the live bucket.
+NON_PRODUCTION_SUFFIXES = ("-dev", "-test", "-staging", "-local")
+
+
+def _require_writable() -> None:
+    """Stop a laptop or test run from writing into the production bucket by accident."""
+    _require_enabled()
+    if settings.is_production or settings.r2_allow_nonproduction_writes:
+        return
+    if settings.r2_bucket.endswith(NON_PRODUCTION_SUFFIXES):
+        return
+    raise AppError(
+        503,
+        "STORAGE_BUCKET_PROTECTED",
+        f"Uploads are blocked: ENVIRONMENT is '{settings.environment}' and R2_BUCKET "
+        f"'{settings.r2_bucket}' is not a development bucket. Use a bucket whose name ends in "
+        f"{', '.join(NON_PRODUCTION_SUFFIXES)}, or set R2_ALLOW_NONPRODUCTION_WRITES=true "
+        "if you really mean to write to this one.",
+    )
+
+
 def _session_kwargs() -> dict:
     return {
         "endpoint_url": settings.r2_endpoint_url,
@@ -128,7 +149,7 @@ class StorageService:
         declare 1 MB to pass validation and then upload 500 MB — R2 rejects any body whose
         length does not match what was signed.
         """
-        _require_enabled()
+        _require_writable()
 
         if content_length <= 0:
             raise ValidationException("content_length must be greater than zero")
@@ -172,7 +193,7 @@ class StorageService:
         reached us. Mobile clients should presign instead — see `create_upload_url` — so that
         large images never occupy an API worker.
         """
-        _require_enabled()
+        _require_writable()
 
         if len(body) > settings.max_upload_bytes:
             limit_mb = settings.max_upload_bytes / (1024 * 1024)
@@ -199,7 +220,7 @@ class StorageService:
 
     async def replace_object(self, key: str, body: bytes, content_type: str) -> None:
         """Overwrite a photo under its own key, after keeping the original once."""
-        _require_enabled()
+        _require_writable()
         backup = f"originals/{key}"
         keep = not await self.object_exists(backup)
         session = aioboto3.Session()
@@ -222,7 +243,7 @@ class StorageService:
             )
 
     async def delete_object(self, key: str) -> None:
-        _require_enabled()
+        _require_writable()
         session = aioboto3.Session()
         async with session.client("s3", **_session_kwargs()) as s3:
             await s3.delete_object(Bucket=settings.r2_bucket, Key=key)
