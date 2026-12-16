@@ -69,7 +69,7 @@ from services.payment.schemas import EscrowStatusResponse, RefundRequest
 from services.qa.schemas import AssignHubRequest, CreateHubRequest, HubResponse, UpdateHubRequest
 from services.vendor.schemas import (
     AdminVendorResponse,
-    PaginatedVendorsResponse,
+    PaginatedAdminVendorsResponse,
     PostVendorMessageRequest,
     UpdateVendorStatusRequest,
     VendorMessageResponse,
@@ -290,7 +290,7 @@ async def vendor_counts(
     return await AdminService(db).vendor_counts()
 
 
-@router.get("/vendors", response_model=PaginatedVendorsResponse)
+@router.get("/vendors", response_model=PaginatedAdminVendorsResponse)
 async def list_vendors(
     status: str | None = Query(default=None),
     incomplete: bool = Query(default=False, description="Only vendors that have not filled all requirements"),
@@ -298,7 +298,7 @@ async def list_vendors(
     page_size: int = Query(default=20, ge=1, le=100),
     _current_user: CurrentUser = Depends(require_role("admin", "support")),
     db: AsyncSession = Depends(get_db),
-) -> PaginatedVendorsResponse:
+) -> PaginatedAdminVendorsResponse:
     from sqlalchemy import select as _select
 
     from services.auth.models import User
@@ -315,7 +315,7 @@ async def list_vendors(
     for v in vendors:
         checklist = svc.vendor_checklist(v, owners.get(v.user_id))
         items.append(_admin_vendor_response(v, [c["label"] for c in checklist if c["required"] and not c["ok"]]))
-    return PaginatedVendorsResponse(items=items, total=total, page=page, page_size=page_size)
+    return PaginatedAdminVendorsResponse(items=items, total=total, page=page, page_size=page_size)
 
 
 # ── Branches: requests to join a business, and tidy-up tools ────────────────────
