@@ -7,78 +7,31 @@ import type { VendorOrder } from '../types'
 export const PAGE_SIZE = 20
 
 /**
- * One queue tab. The incoming service takes a single status, so a tab with several statuses reads
- * each one by page and merges the results newest first. A row is shown only when every status that
- * still has older pages is known to have nothing newer unseen, so paging never skips an order.
- * `total` is the sum of the service's own totals, never a count of what was loaded.
+ * One queue tab. The incoming service filters on a comma-separated list of statuses and returns
+ * newest first, so a tab is read page by page with one request per page. `total` is the service's
+ * own total for the whole tab, never a count of what was loaded, so paging cannot skip an order.
  */
 export function useOrderTab(statuses: OrderStatus[]) {
-  const [pages, setPages] = useState<Record<string, number>>({})
   const key = statuses.join(',')
-
-  const specs = useMemo(
-    () =>
-      statuses.flatMap((status) =>
-        Array.from({ length: pages[`${key}:${status}`] ?? 1 }, (_, i) => ({ status, page: i + 1 })),
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, pages],
-  )
+  const [pageCount, setPageCount] = useState<{ key: string; pages: number }>({ key, pages: 1 })
+  // Switching tab starts again at the first page.
+  const pages = pageCount.key === key ? pageCount.pages : 1
 
   const results = useQueries({
-    queries: specs.map(({ status, page }) => ({
-      queryKey: ['vendor-orders', 'list', status, page],
-      queryFn: () => ordersService.getOrders({ status, page: String(page), page_size: String(PAGE_SIZE) }),
+    queries: Array.from({ length: pages }, (_, i) => ({
+      queryKey: ['vendor-orders', 'list', key, i + 1],
+      queryFn: () => ordersService.getOrders({ status: key, page: String(i + 1), page_size: String(PAGE_SIZE) }),
       refetchInterval: 30_000,
     })),
   })
 
   const view = useMemo(() => {
-    const perStatus = statuses.map((status) => {
-      const rows: { spec: (typeof specs)[number]; data?: (typeof results)[number]['data'] }[] = []
-      specs.forEach((spec, i) => {
-        if (spec.status === status) rows.push({ spec, data: results[i]?.data })
-      })
-      const loaded = rows.flatMap((r) => r.data?.items ?? [])
-      const total = rows[0]?.data?.total ?? 0
-      const lastLoaded = rows[rows.length - 1]?.data
-      const more = lastLoaded ? loaded.length < total : false
-      return { status, loaded, total, more, oldest: loaded.length ? (loaded[loaded.length - 1]?.created_at ?? null) : null }
-    })
+    const items: VendorOrder[] = results.flatMap((r) => r.data?.items ?? [])
+    const total = results[0]?.data?.total ?? 0
+    return { items, total, hasMore: items.length < total }
+  }, [results])
 
-    // Anything older than the newest "frontier" of a status with unloaded pages might be incomplete.
-    const frontier = perStatus
-      .filter((p) => p.more && p.oldest)
-      .map((p) => p.oldest as string)
-      .sort()
-      .pop()
-
-    const all: VendorOrder[] = perStatus
-      .flatMap((p) => p.loaded)
-      .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id < b.id ? 1 : -1))
-    const items = frontier ? all.filter((o) => o.created_at >= frontier) : all
-    const blocking = frontier ? perStatus.filter((p) => p.more && p.oldest === frontier).map((p) => p.status) : []
-
-    return {
-      items,
-      total: perStatus.reduce((n, p) => n + p.total, 0),
-      hasMore: perStatus.some((p) => p.more),
-      blocking,
-    }
-  }, [results, specs, statuses])
-
-  const loadMore = useCallback(() => {
-    setPages((cur) => {
-      const next = { ...cur }
-      // Advance the status holding the view back, or every status with more pages when none block.
-      const targets = view.blocking.length ? view.blocking : statuses
-      for (const status of targets) {
-        const k = `${key}:${status}`
-        next[k] = (cur[k] ?? 1) + 1
-      }
-      return next
-    })
-  }, [key, statuses, view.blocking])
+  const loadMore = useCallback(() => setPageCount({ key, pages: pages + 1 }), [key, pages])
 
   const loadedAny = results.some((r) => r.data)
   const firstError = results.find((r) => r.isError && !r.data)

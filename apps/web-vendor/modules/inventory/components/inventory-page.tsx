@@ -14,13 +14,13 @@ import { useIsDesktop } from '../hooks/use-desktop'
 import { BulkCatalogue } from './bulk-catalogue'
 import { InventoryRow, ROW_COLS } from './inventory-row'
 
-export function InventoryPage({ bulk = false }: { bulk?: boolean }) {
+export function InventoryPage({ bulk = false, initialFilter = 'all' }: { bulk?: boolean; initialFilter?: InventoryFilter }) {
   const router = useRouter()
   const desktop = useIsDesktop()
   const account = useVendorAccount()
   const { data, isLoading, error, refetch, isFetching } = useCatalog()
   const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<InventoryFilter>('all')
+  const [filter, setFilter] = useState<InventoryFilter>(initialFilter)
   const [sort, setSort] = useState<InventorySort>('name')
 
   const all = useMemo(() => data?.products ?? [], [data])

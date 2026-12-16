@@ -64,11 +64,14 @@ class CreateOrderRequest(BaseModel):
     vendor_id: str
     items: list[OrderItemRequest] = Field(min_length=1)
     delivery_address: DeliveryAddress
+    customer_note: str | None = Field(default=None, max_length=300)
 
 
 class StoreOrderRequest(BaseModel):
     vendor_id: str
     items: list[OrderItemRequest] = Field(min_length=1)
+    # Optional note to this store's seller.
+    customer_note: str | None = Field(default=None, max_length=300)
 
 
 class CreateOrdersRequest(BaseModel):
@@ -110,6 +113,8 @@ class OrderResponse(BaseModel):
     delivery_fee_kobo: int
     delivery_quote: dict | None = None
     delivery_address: dict
+    # The customer's optional note to the seller. Only the owning customer and that vendor get it.
+    customer_note: str | None = None
     # Only populated for the customer, and only while the order is out for delivery.
     delivery_code: str | None = None
     items: list[OrderItemResponse] = []

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, CheckCircle2, ChevronRight, Clock, ShoppingBag, Truck, TrendingUp, Wallet } from 'lucide-react'
+import { AlertTriangle, Boxes, CheckCircle2, ChevronRight, Clock, ShoppingBag, Truck, TrendingUp, Wallet } from 'lucide-react'
 import { Button, EmptyState, Skeleton, cn } from '@avdan/ui'
 
 import { PageHeader } from '@/components/ui-vendor'
@@ -13,6 +13,8 @@ import { useAttention } from '@/modules/attention/hooks/use-attention'
 import { BranchPrompt } from '@/modules/branches/components/branch-prompt'
 import { StatusPill } from '@/modules/orders/components/status-pill'
 import { OrderStatsPanel } from '@/modules/orders/components/order-stats-panel'
+import { useCatalog } from '@/modules/catalog/hooks/use-catalog'
+import { LOW_STOCK, stockState } from '@/modules/inventory/lib/inventory'
 import { useTabCounts } from '@/modules/orders/hooks/use-tab-counts'
 import { firstName, shortId } from '@/modules/orders/lib/status'
 import { ordersService } from '@/modules/orders/services/orders.service'
@@ -83,14 +85,17 @@ function Panel({ title, action, children }: { title: string; action?: React.Reac
 function NeedsAttention() {
   const { data: attention, isLoading } = useAttention()
   const counts = useTabCounts()
+  const { data: catalog, isLoading: catalogLoading } = useCatalog()
+  const lowCount = (catalog?.products ?? []).filter((p) => stockState(p) === 'low').length
   const rows = [
     { label: 'Orders to accept', n: attention?.orders ?? 0, href: ROUTES.orders, icon: ShoppingBag, tone: 'text-destructive' },
     { label: 'Product to revise', n: attention?.products ?? 0, href: `${ROUTES.products}?show=rejected`, icon: Boxes, tone: 'text-warning' },
+    { label: `Running low (${LOW_STOCK} or fewer left)`, n: lowCount, href: `${ROUTES.inventory}?filter=low`, icon: AlertTriangle, tone: 'text-warning' },
     { label: 'Ready for pickup', n: counts.ready ?? 0, href: `${ROUTES.orders}?tab=ready`, icon: Truck, tone: 'text-success' },
   ]
   return (
     <Panel title="Needs attention">
-      {isLoading ? (
+      {isLoading || catalogLoading ? (
         <Skeleton className="h-32 w-full" />
       ) : rows.every((r) => r.n === 0) ? (
         <p className="py-6 text-center text-sm text-muted-foreground">All clear. New tasks will appear here.</p>
