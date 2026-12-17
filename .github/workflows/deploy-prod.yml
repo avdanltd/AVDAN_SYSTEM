@@ -92,6 +92,13 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          # Docker Hub rate-limits anonymous pulls from GitHub runners (429), so both the builder
+          # image and the base images come through Google's mirror, falling back to Docker Hub.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Image tags
         id: tags
