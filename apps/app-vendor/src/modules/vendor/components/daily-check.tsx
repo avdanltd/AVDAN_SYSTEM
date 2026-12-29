@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Modal, Pressable, ScrollView, View } from 'react-native'
 import { useRouter, type Href } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Btn, Icon, SquareBtn, StatusBanner, Txt, formatKobo, useDesign, useSession } from '@avdan/mobile'
+import * as Haptics from 'expo-haptics'
+import { Blink, Btn, Icon, SquareBtn, StatusBanner, Txt, formatKobo, useDesign, useSession } from '@avdan/mobile'
 
 import { useRoutineCheck, useRoutineCheckActions } from '../hooks/use-vendor'
 import { useDailyCheckState } from '../hooks/use-daily-check-state'
@@ -28,6 +29,8 @@ export function DailyCheck() {
   const hydrate = useDailyCheckState((s) => s.hydrate)
   const { user } = useSession()
   const userId = user?.id
+  // Which "How to check?" examples are open.
+  const [open, setOpen] = useState<string[]>([])
   // Ticks survive an app restart: load today's for this vendor as soon as the check mounts.
   useEffect(() => {
     if (userId) void hydrate(userId)
@@ -42,6 +45,13 @@ export function DailyCheck() {
     router.push(href as Href)
   }
   const slow = data.slow_orders
+  // Only the first item still to do blinks, so the eye has one place to go.
+  const nextKey = CHECK_ITEMS.find((i) => !ticked.includes(i.key))?.key
+  const tick = (key: string) => {
+    if (!ticked.includes(key)) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
+    toggle(key)
+  }
+  const toggleExample = (key: string) => setOpen((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]))
 
   return (
     <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={() => setMinimised(true)}>
@@ -84,26 +94,53 @@ export function DailyCheck() {
 
             {CHECK_ITEMS.map((item) => {
               const on = ticked.includes(item.key)
+              const next = item.key === nextKey
+              const exampleOpen = open.includes(item.key)
               return (
-                <View key={item.key} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 60, borderTopWidth: 1, borderTopColor: t.line }}>
+                <View key={item.key} style={{ borderTopWidth: 1, borderTopColor: t.line, paddingVertical: 8 }}>
                   <Pressable
-                    onPress={() => toggle(item.key)}
+                    onPress={() => tick(item.key)}
                     accessibilityRole="checkbox"
                     accessibilityLabel={`${item.title}. ${item.text}`}
                     accessibilityState={{ checked: on }}
-                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 60 }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 60 }}
                   >
-                    <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: on ? t.primary : t.muted, backgroundColor: on ? t.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                      {on ? <Icon name="check" size={14} color="#ffffff" strokeWidth={3} /> : null}
-                    </View>
+                    <Blink active={next && !on}>
+                      <View style={{ width: 34, height: 34, borderRadius: 9, borderWidth: 3, borderColor: on ? t.green : t.muted, backgroundColor: on ? t.green : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                        {on ? <Icon name="check" size={22} color="#ffffff" strokeWidth={4} /> : null}
+                      </View>
+                    </Blink>
                     <View style={{ flex: 1 }}>
                       <Txt bold>{item.title}</Txt>
                       <Txt variant="caption" color="muted">{item.short}</Txt>
+                      {next && ticked.length === 0 ? <Txt variant="caption" bold color="green">Tap this box when you have checked</Txt> : null}
                     </View>
                   </Pressable>
-                  <Pressable onPress={() => go(item.links[0]!.href)} accessibilityRole="button" accessibilityLabel={`View ${item.title}`} hitSlop={6} style={{ minHeight: 44, minWidth: 48, alignItems: 'flex-end', justifyContent: 'center' }}>
-                    <Txt bold color="blue" style={{ fontSize: 14 }}>View</Txt>
-                  </Pressable>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingLeft: 47 }}>
+                    <Pressable
+                      onPress={() => toggleExample(item.key)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: exampleOpen }}
+                      accessibilityLabel={`How to check ${item.title}`}
+                      style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                    >
+                      <Icon name="help" size={18} color={t.blue} />
+                      <Txt bold color="blue" style={{ fontSize: 13 }}>How to check?</Txt>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => go(item.links[0]!.href)}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.action}
+                      style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: t.green }}
+                    >
+                      <Txt bold style={{ color: '#ffffff', fontSize: 14 }}>{item.action}</Txt>
+                    </Pressable>
+                  </View>
+                  {exampleOpen ? (
+                    <View style={{ marginLeft: 47, marginTop: 4, padding: 12, borderRadius: 12, backgroundColor: t.faint }}>
+                      <Txt variant="small">{item.example}</Txt>
+                    </View>
+                  ) : null}
                 </View>
               )
             })}
