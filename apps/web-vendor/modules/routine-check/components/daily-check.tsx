@@ -2,13 +2,14 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, ClipboardCheck } from 'lucide-react'
+import { AlertTriangle, Check, ClipboardCheck, HelpCircle } from 'lucide-react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@avdan/ui'
 
 import { ROUTES } from '@/config/routes'
 import { formatPrice } from '@/lib/format'
 import { useConfirmRoutineCheck, useRoutineCheck, useSnoozeRoutineCheck } from '../hooks/use-routine-check'
 import { CHECK_ITEMS } from '../lib/items'
+import { tickFeedback } from '../lib/tick-feedback'
 
 const STORAGE = 'avdan-vendor-daily-check'
 
@@ -35,6 +36,8 @@ export function DailyCheck() {
   const confirm = useConfirmRoutineCheck()
   const snooze = useSnoozeRoutineCheck()
   const [progress, setProgress] = useState<Progress>(() => (typeof window === 'undefined' ? { ticked: [], minimised: false } : load()))
+  // Which "How to check?" examples are open.
+  const [open, setOpen] = useState<string[]>([])
 
   if (!data?.due) return null
 
@@ -42,11 +45,16 @@ export function DailyCheck() {
     setProgress(next)
     sessionStorage.setItem(STORAGE, JSON.stringify(next))
   }
-  const toggle = (key: string) =>
+  const toggle = (key: string) => {
+    if (!progress.ticked.includes(key)) tickFeedback()
     update({
       ...progress,
       ticked: progress.ticked.includes(key) ? progress.ticked.filter((k) => k !== key) : [...progress.ticked, key],
     })
+  }
+  const toggleExample = (key: string) => setOpen((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]))
+  // Only the first item still to do pulses, so the eye has one place to go.
+  const nextKey = CHECK_ITEMS.find((i) => !progress.ticked.includes(i.key))?.key
   const allTicked = CHECK_ITEMS.every((i) => progress.ticked.includes(i.key))
   const finish = () => {
     sessionStorage.removeItem(STORAGE)
@@ -115,33 +123,70 @@ export function DailyCheck() {
           </div>
         )}
 
-        <ul className="space-y-3">
-          {CHECK_ITEMS.map((item, i) => (
-            <li key={item.key} className="flex flex-wrap items-start gap-3">
-              <input
-                id={`check-${item.key}`}
-                type="checkbox"
-                checked={progress.ticked.includes(item.key)}
-                onChange={() => toggle(item.key)}
-                className="mt-1 h-6 w-6 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-[3px]"
-              />
-              <label htmlFor={`check-${item.key}`} className="min-h-11 min-w-0 flex-1 cursor-pointer text-sm">
-                <span className="font-semibold text-foreground">
-                  {i + 1}. {item.title}
-                </span>
-                <span className="block text-muted-foreground">{item.text}</span>
-              </label>
-              <div className="flex gap-1">
-                {item.links.map((l) => (
-                  <Button key={l.href} asChild size="sm" variant="outline" className="min-h-11">
-                    <Link href={l.href} onClick={() => update({ ...progress, minimised: true })}>
-                      {l.label}
-                    </Link>
-                  </Button>
-                ))}
-              </div>
-            </li>
-          ))}
+        <ul className="space-y-4">
+          {CHECK_ITEMS.map((item, i) => {
+            const on = progress.ticked.includes(item.key)
+            const pulsing = item.key === nextKey
+            const exampleOpen = open.includes(item.key)
+            return (
+              <li key={item.key}>
+                <div className="flex flex-wrap items-start gap-3">
+                  <span className="relative mt-0.5 inline-flex h-9 w-9 shrink-0">
+                    {pulsing ? <span aria-hidden className="absolute inset-0 rounded-lg bg-success/40 motion-safe:animate-ping" /> : null}
+                    <input
+                      id={`check-${item.key}`}
+                      type="checkbox"
+                      checked={on}
+                      onChange={() => toggle(item.key)}
+                      className="peer absolute inset-0 h-9 w-9 cursor-pointer appearance-none rounded-lg border-2 border-muted-foreground bg-background transition-colors checked:border-success checked:bg-success focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-offset-[3px]"
+                    />
+                    <Check aria-hidden strokeWidth={4} className="pointer-events-none absolute inset-0 m-auto h-6 w-6 text-success-foreground opacity-0 transition-opacity peer-checked:opacity-100" />
+                  </span>
+                  <label htmlFor={`check-${item.key}`} className="min-h-11 min-w-0 flex-1 cursor-pointer text-sm">
+                    <span className="font-semibold text-foreground">
+                      {i + 1}. {item.title}
+                    </span>
+                    <span className="block text-muted-foreground">{item.text}</span>
+                  </label>
+                  <div className="flex basis-full flex-wrap items-center gap-1 pl-12 sm:basis-auto sm:pl-0">
+                    {item.links.map((l, n) => (
+                      <Button
+                        key={l.href}
+                        asChild
+                        size="sm"
+                        variant={n === 0 ? 'default' : 'outline'}
+                        className={n === 0 ? 'min-h-11 bg-success font-semibold text-success-foreground hover:bg-success/90' : 'min-h-11'}
+                      >
+                        <Link href={l.href} onClick={() => update({ ...progress, minimised: true })}>
+                          {l.label}
+                        </Link>
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                {pulsing && progress.ticked.length === 0 ? (
+                  <p className="ml-12 mt-1 text-xs font-semibold text-success">Tap this box when you have checked</p>
+                ) : null}
+                <div className="ml-12 mt-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleExample(item.key)}
+                    aria-expanded={exampleOpen}
+                    aria-controls={`example-${item.key}`}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md text-xs font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                  >
+                    <HelpCircle className="h-4 w-4" aria-hidden />
+                    How to check?
+                  </button>
+                  {exampleOpen ? (
+                    <p id={`example-${item.key}`} className="mt-1 rounded-lg bg-secondary p-3 text-sm text-foreground">
+                      {item.example}
+                    </p>
+                  ) : null}
+                </div>
+              </li>
+            )
+          })}
         </ul>
 
         <div className="flex flex-col gap-2 sm:flex-row">
