@@ -453,12 +453,15 @@ async def send_vendor_message(
 ) -> VendorMessageResponse:
     """Message a vendor (e.g. about a missing pickup location). They get it in the app and portal,
     by push and by email, and can reply in the same thread."""
-    from services.vendor.messages import post_message
+    from services.vendor.messages import announce, post_message
 
     vendor = await AdminService(db).get_vendor(vendor_id)
     msg = await post_message(db, vendor, "admin", current_user.user_id, data.body)
     record_audit(db, current_user.user_id, "vendor.message", "vendor", vendor_id, None, {"length": len(msg.body)})
-    return _message_resp(msg)
+    out = _message_resp(msg)
+    await db.commit()
+    await announce(db, msg)
+    return out
 
 
 @router.patch("/vendors/{vendor_id}/status", response_model=AdminVendorResponse)

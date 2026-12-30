@@ -15,12 +15,6 @@ export function SupportSection() {
       <Button asChild className="min-h-11">
         <Link href={ROUTES.messages}>
           <MessageSquare className="mr-2 h-4 w-4" aria-hidden />
-          Open messages
-        </Link>
-      </Button>
-      <Button asChild variant="outline" className="ml-2 min-h-11">
-        <Link href="/support">
-          <MessageSquare className="mr-2 h-4 w-4" aria-hidden />
           Chat with support
         </Link>
       </Button>

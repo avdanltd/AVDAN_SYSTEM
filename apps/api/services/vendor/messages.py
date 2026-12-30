@@ -1,50 +1,69 @@
-"""The conversation between AVDAN staff and a vendor (see VendorMessage)."""
+"""The conversation between AVDAN staff and a vendor.
+
+It is the vendor's support thread (services/support): one conversation per person, shared with
+the support inbox. These functions keep the older vendor/admin message endpoints working over
+that thread, so apps still on the old screens and the admin vendor page see the same messages."""
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.exceptions import ValidationException
+from core.exceptions import NotFoundException, ValidationException
 from services.auth.models import User
 from services.notification.models import Notification
-from services.vendor.models import Vendor, VendorMessage
+from services.support.models import SupportMessage
+from services.support.service import MAX_LEN, SupportService
+from services.vendor.models import Vendor
 
-MAX_LEN = 2000
-_THREAD_LIMIT = 500
+
+@dataclass
+class ThreadMessage:
+    """A support message in the shape the vendor/admin message endpoints have always returned."""
+
+    id: uuid.UUID
+    sender_role: str  # "admin" | "vendor"
+    body: str
+    created_at: datetime
+    read_at: datetime | None
+    source: SupportMessage
 
 
-async def list_thread(db: AsyncSession, vendor_id: uuid.UUID, reader: str) -> list[VendorMessage]:
-    """The whole thread, oldest first. Opening it marks the *other* side's messages as read."""
-    rows = list((await db.execute(
-        select(VendorMessage)
-        .where(VendorMessage.vendor_id == vendor_id)
-        .order_by(VendorMessage.created_at.desc())
-        .limit(_THREAD_LIMIT)
-    )).scalars().all())
-    rows.reverse()
-    await db.execute(
-        update(VendorMessage)
-        .where(
-            VendorMessage.vendor_id == vendor_id,
-            VendorMessage.sender_role != reader,
-            VendorMessage.read_at.is_(None),
-        )
-        .values(read_at=datetime.now(UTC))
+def _legacy(m: SupportMessage) -> ThreadMessage:
+    return ThreadMessage(
+        id=m.id, sender_role="vendor" if m.sender_role == "user" else "admin",
+        body=m.body or "📷 Photo", created_at=m.created_at, read_at=m.read_at, source=m,
     )
-    return rows
+
+
+async def _vendor(db: AsyncSession, vendor_id: uuid.UUID) -> Vendor:
+    vendor = (await db.execute(select(Vendor).where(Vendor.id == vendor_id))).scalar_one_or_none()
+    if vendor is None:
+        raise NotFoundException("Vendor not found")
+    return vendor
+
+
+async def list_thread(db: AsyncSession, vendor_id: uuid.UUID, reader: str) -> list[ThreadMessage]:
+    """The whole thread, oldest first. Opening it marks the *other* side's messages as read."""
+    vendor = await _vendor(db, vendor_id)
+    svc = SupportService(db)
+    conv = await svc.conversation_for(vendor.user_id)
+    rows = await svc.messages(conv, staff=False)
+    await svc.mark_read(conv, "user" if reader == "vendor" else "staff")
+    return [_legacy(m) for m in rows]
 
 
 async def unread_count(db: AsyncSession, vendor_id: uuid.UUID, reader: str) -> int:
-    from sqlalchemy import func
-
+    vendor = await _vendor(db, vendor_id)
+    conv = await SupportService(db).conversation_for(vendor.user_id)
+    other = "staff" if reader == "vendor" else "user"
     return (await db.execute(
-        select(func.count()).select_from(VendorMessage).where(
-            VendorMessage.vendor_id == vendor_id,
-            VendorMessage.sender_role != reader,
-            VendorMessage.read_at.is_(None),
+        select(func.count()).select_from(SupportMessage).where(
+            SupportMessage.conversation_id == conv.id, SupportMessage.sender_role == other,
+            SupportMessage.internal.is_(False), SupportMessage.read_at.is_(None),
         )
     )).scalar_one()
 
@@ -56,7 +75,7 @@ def _snippet(text: str, n: int = 140) -> str:
 
 async def post_message(
     db: AsyncSession, vendor: Vendor, sender_role: str, sender_id: str, body: str
-) -> VendorMessage:
+) -> ThreadMessage:
     """Add a message and tell the other side: the vendor when staff write, every active admin and
     support user when the vendor replies. Staff-to-vendor messages also go out by push and email
     (see notify_vendor_message) so a vendor who isn't looking at the app still finds out."""
@@ -68,11 +87,11 @@ async def post_message(
     if sender_role not in ("admin", "vendor"):
         raise ValidationException("Unknown sender.")
 
-    msg = VendorMessage(
-        vendor_id=vendor.id, sender_role=sender_role, sender_id=uuid.UUID(sender_id), body=text
+    svc = SupportService(db)
+    conv = await svc.conversation_for(vendor.user_id)
+    saved, _created = await svc.post(
+        conv, sender_id=sender_id, sender_role="staff" if sender_role == "admin" else "user", body=text
     )
-    db.add(msg)
-    await db.flush()
 
     now = datetime.now(UTC)
     if sender_role == "admin":
@@ -99,4 +118,11 @@ async def post_message(
                     "vendor_id": str(vendor.id),
                 },
             ))
-    return msg
+    return _legacy(saved)
+
+
+async def announce(db: AsyncSession, message: ThreadMessage) -> None:
+    """Push a just-committed message to the open chat screens. Call after the commit."""
+    svc = SupportService(db)
+    conv = await svc.get(str(message.source.conversation_id))
+    await svc.announce(conv, message.source)

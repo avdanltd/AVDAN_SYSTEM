@@ -1,5 +1,4 @@
 import uuid
-import uuid
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +7,7 @@ from core.address import address_fields
 from core.database import get_db
 from core.dependencies import CurrentUser, require_role
 from core.limiter import limiter
+from services.vendor.pricing import COMMISSION, entered_prices, selling_price
 from services.vendor.routine_check import confirm as routine_check_confirm
 from services.vendor.routine_check import snooze as routine_check_snooze
 from services.vendor.routine_check import status as routine_check_status
@@ -24,12 +24,12 @@ from services.vendor.schemas import (
     PostVendorMessageRequest,
     ProductResponse,
     PublicProductResponse,
+    RoutineCheckConfirm,
     SavePayoutAccountRequest,
     SetStoreOpenRequest,
-    RoutineCheckConfirm,
     UpdateProductAvailabilityRequest,
-    UpdateProductStockRequest,
     UpdateProductRequest,
+    UpdateProductStockRequest,
     UpdateVendorProfileRequest,
     VendorDetailResponse,
     VendorMessageResponse,
@@ -38,8 +38,6 @@ from services.vendor.schemas import (
     VerifyAccountResponse,
 )
 from services.vendor.service import VendorService
-
-from services.vendor.pricing import COMMISSION, entered_prices, selling_price
 
 router = APIRouter()
 
@@ -422,10 +420,14 @@ async def send_my_message(
     current_user: CurrentUser = Depends(require_role("vendor")),
     db: AsyncSession = Depends(get_db),
 ) -> VendorMessageResponse:
-    from services.vendor.messages import post_message
+    from services.vendor.messages import announce, post_message
 
     vendor = await VendorService(db).get_or_create_vendor_for_user(current_user.user_id)
-    return _message_response(await post_message(db, vendor, "vendor", current_user.user_id, data.body))
+    msg = await post_message(db, vendor, "vendor", current_user.user_id, data.body)
+    out = _message_response(msg)
+    await db.commit()
+    await announce(db, msg)
+    return out
 
 
 @router.get("/me/business", response_model=MyBusinessStatus)
