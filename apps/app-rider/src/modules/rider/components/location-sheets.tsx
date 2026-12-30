@@ -5,9 +5,9 @@ import type { LocationSheet } from '../hooks/use-go-online'
 
 const COPY = {
   explain: {
-    title: 'Allow location access?',
-    text: 'AVDAN Rider uses your location while you are online so dispatch can manage assignments and customers can follow deliveries, including when the app is closed. Choose “while using the app” to continue.',
-    action: 'Continue',
+    title: 'AVDAN collects your location',
+    text: 'AVDAN Rider collects your location while you are online, including when the app is closed or not on screen, so we can send you nearby orders and let customers follow their delivery. It stops as soon as you go offline. Your location is shared only with AVDAN dispatch and the customer of your active order, and is never sold or used for ads. On the next screens your phone will ask for permission: please choose “While using the app” and then allow location “All the time” so deliveries keep updating.',
+    action: 'I agree, continue',
   },
   denied: {
     title: 'Location access needed',

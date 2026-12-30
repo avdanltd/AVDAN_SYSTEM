@@ -13,6 +13,7 @@ type MessageHandler = (data: unknown) => void
 class WsClient {
   private ws: WebSocket | null = null
   private handlers = new Set<MessageHandler>()
+  private openHandlers = new Set<() => void>()
   private reconnectAttempts = 0
   private readonly maxReconnects = 10
   private closedByCaller = false
@@ -41,6 +42,7 @@ class WsClient {
 
     this.ws.onopen = () => {
       this.reconnectAttempts = 0
+      for (const handler of this.openHandlers) handler()
     }
   }
 
@@ -49,11 +51,22 @@ class WsClient {
     return () => this.handlers.delete(handler)
   }
 
+  /** Runs on every (re)connect, so a screen can fetch what it missed while the socket was down. */
+  onOpen(handler: () => void): () => void {
+    this.openHandlers.add(handler)
+    return () => this.openHandlers.delete(handler)
+  }
+
+  send(data: unknown): void {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(data))
+  }
+
   disconnect(): void {
     this.closedByCaller = true
     this.ws?.close()
     this.ws = null
     this.handlers.clear()
+    this.openHandlers.clear()
     this.reconnectAttempts = 0
   }
 }

@@ -1,10 +1,12 @@
+import uuid
+
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Body, Cookie, Depends, Header, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from core.dependencies import CurrentUser, get_current_user
-from core.exceptions import AuthException
+from core.exceptions import AuthException, ValidationException
 from core.limiter import limiter
 from core.redis import get_redis
 from services.auth.schemas import (
@@ -336,6 +338,29 @@ async def update_me(
     return _user_response(user)
 
 
+@router.post("/me/delete-account/code", response_model=dict)
+@limiter.limit("5/hour")
+async def request_delete_account_code(
+    request: Request,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
+) -> dict:
+    """Email the signed-in person a code that confirms deleting their account, for people who sign
+    in with a code and may not remember a password."""
+    from core.config import settings
+    from services.auth.models import User
+
+    user = await db.get(User, uuid.UUID(current_user.user_id))
+    code = None
+    if user and user.status == "active" and user.role in {"customer", "vendor", "rider"}:
+        code = await AuthService(db, redis).send_code(user, "delete_account")
+    res = {"message": "We emailed you a 6-digit code."}
+    if code and not settings.is_production:
+        res["otp_dev"] = code
+    return res
+
+
 @router.post("/me/delete-account", response_model=dict)
 @limiter.limit("5/hour")
 async def delete_my_account(
@@ -350,7 +375,19 @@ async def delete_my_account(
     Refused while orders are in progress or a wallet still holds money. See services/auth/deletion.py."""
     from services.auth.deletion import delete_account
 
-    await delete_account(db, current_user.user_id, data.password)
+    svc = AuthService(db, redis)
+    if data.password:
+        await delete_account(db, current_user.user_id, data.password)
+    else:
+        # The emailed code stands in for the password. It is checked against this signed-in
+        # account only, and a right code is used up whether or not the deletion then goes ahead.
+        from services.auth.models import User
+
+        user = await db.get(User, uuid.UUID(current_user.user_id))
+        if not user:
+            raise ValidationException("This account no longer exists.")
+        await svc.check_code(user, "delete_account", data.code or "")
+        await delete_account(db, current_user.user_id, None, code_verified=True)
     # The person's current 15-minute access token must stop working now, not when it expires.
     from core.session_guard import block_user
 

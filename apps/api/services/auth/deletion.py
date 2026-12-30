@@ -44,7 +44,7 @@ async def _open_orders(db: AsyncSession, column, owner_id: uuid.UUID) -> int:  #
     )).scalar_one())
 
 
-async def delete_account(db: AsyncSession, user_id: str, password: str) -> None:
+async def delete_account(db: AsyncSession, user_id: str, password: str | None, *, code_verified: bool = False) -> None:
     from services.dispatch.models import Rider
     from services.vendor import business as biz
     from services.vendor.models import Vendor
@@ -56,7 +56,7 @@ async def delete_account(db: AsyncSession, user_id: str, password: str) -> None:
         raise ValidationException("This account no longer exists.")
     if user.role not in SELF_DELETE_ROLES:
         raise ValidationException("Staff accounts are removed by an AVDAN admin. Please contact support.")
-    if not verify_password(password or "", user.password_hash):
+    if not code_verified and not verify_password(password or "", user.password_hash):
         raise ValidationException("That password is not correct.")
 
     vendor = rider = None

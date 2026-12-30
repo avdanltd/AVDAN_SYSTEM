@@ -4,13 +4,14 @@ import { useRouter } from 'expo-router'
 import {
   ActionBar,
   Btn,
+  DeleteProofField,
   EmptyBlock,
-  Field,
   LinkBtn,
   MenuRow,
   Notice,
   Sheet,
   Txt,
+  type DeleteProof,
   openLegal,
   toast,
 } from '@avdan/mobile'
@@ -20,7 +21,7 @@ import { useDeleteAccount, useOnline } from '../hooks/use-account'
 import { ProfileFrame } from './profile-kit'
 
 /**
- * Delete account. Distinct from sign out: it needs the password, and success is only reported
+ * Delete account. Distinct from sign out: it needs the password or an emailed code, and success is only reported
  * after the server has actually removed the account. The server refuses while orders are in
  * progress or the wallet still holds money, and says why; that message is shown as is.
  */
@@ -28,7 +29,7 @@ export function DeleteAccount() {
   const router = useRouter()
   const online = useOnline()
   const [confirming, setConfirming] = useState(false)
-  const [password, setPassword] = useState('')
+  const [proof, setProof] = useState<DeleteProof | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const del = useDeleteAccount(() => {
@@ -39,7 +40,7 @@ export function DeleteAccount() {
   const close = () => {
     if (del.isPending) return
     setConfirming(false)
-    setPassword('')
+    setProof(null)
     setError(null)
   }
 
@@ -71,28 +72,15 @@ export function DeleteAccount() {
       </View>
 
       <Sheet visible={confirming} title="Confirm deletion" onClose={close}>
-        <Txt color="muted">To confirm, enter your current password. Nothing is deleted until we confirm it with the server.</Txt>
-        <Field
-          label="Password"
-          icon="lock"
-          value={password}
-          onChangeText={(v) => {
-            setPassword(v)
-            setError(null)
-          }}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="Enter password"
-          error={error ?? undefined}
-        />
+        <Txt color="muted">To confirm, enter your password, or ask for a code by email. Nothing is deleted until we confirm it with the server.</Txt>
+        <DeleteProofField onChange={setProof} error={error ?? undefined} onEdit={() => setError(null)} />
         <Btn
           label="Permanently delete account"
           variant="danger"
           busy={del.isPending}
           busyLabel="Deleting"
-          disabled={!password || !online}
-          onPress={() => del.mutate(password, { onError: (e: Error) => setError(e.message) })}
+          disabled={!proof || !online}
+          onPress={() => proof && del.mutate(proof, { onError: (e: Error) => setError(e.message) })}
         />
         <View style={{ alignItems: 'center' }}>
           <LinkBtn label="Keep my account" size={15} onPress={close} />

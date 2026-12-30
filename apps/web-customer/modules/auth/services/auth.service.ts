@@ -67,8 +67,11 @@ export const authService = {
   resendOtp: (userId: string) =>
     apiClient.post<{ message: string }>('/auth/resend-otp', { user_id: userId, otp: '' }),
 
-  deleteAccount: (password: string) =>
-    apiClient.post<{ message: string }>('/auth/me/delete-account', { password }),
+  /** Confirm with the current password, or with the code emailed by `requestDeleteCode`. */
+  deleteAccount: (proof: { password: string } | { code: string }) =>
+    apiClient.post<{ message: string }>('/auth/me/delete-account', proof),
+
+  requestDeleteCode: () => apiClient.post<{ message: string }>('/auth/me/delete-account/code', {}),
 
   logout: () => apiClient.post<{ message: string }>('/auth/logout', {}),
 

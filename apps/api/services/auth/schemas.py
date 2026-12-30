@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 
 class LoginRequest(BaseModel):
@@ -115,7 +115,17 @@ class ChangePasswordRequest(BaseModel):
 
 
 class DeleteAccountRequest(BaseModel):
-    password: str = Field(min_length=1, max_length=128)
+    """Confirm with the current password, or with the 6-digit code emailed by
+    POST /auth/me/delete-account/code (for people who sign in with a code and never set one)."""
+
+    password: str | None = Field(default=None, min_length=1, max_length=128)
+    code: str | None = Field(default=None, pattern=r"^\d{6}$")
+
+    @model_validator(mode="after")
+    def _one_proof(self) -> "DeleteAccountRequest":
+        if not self.password and not self.code:
+            raise ValueError("Enter your password or the code we emailed you.")
+        return self
 
 
 class UpdateUserStatusRequest(BaseModel):

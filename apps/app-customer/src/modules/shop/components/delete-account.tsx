@@ -5,8 +5,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ActionBar,
   Btn,
+  DeleteProofField,
+  type DeleteProof,
   EmptyBlock,
-  Field,
   LinkBtn,
   MenuRow,
   Notice,
@@ -35,11 +36,11 @@ export function DeleteAccount() {
   const queryClient = useQueryClient()
   const clearUser = useAuthStore((s) => s.clearUser)
   const [confirming, setConfirming] = useState(false)
-  const [password, setPassword] = useState('')
+  const [proof, setProof] = useState<DeleteProof | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const { mutate, isPending } = useMutation({
-    mutationFn: () => authService.deleteAccount(password),
+    mutationFn: (p: DeleteProof) => authService.deleteAccount(p),
     onSuccess: async () => {
       toast.success('Account deleted', 'Your account has been removed.')
       await secureStorage.clear()
@@ -52,7 +53,7 @@ export function DeleteAccount() {
 
   const close = () => {
     setConfirming(false)
-    setPassword('')
+    setProof(null)
     setError(null)
   }
 
@@ -80,28 +81,15 @@ export function DeleteAccount() {
       </ActionBar>
 
       <Sheet visible={confirming} title="Confirm deletion" onClose={close}>
-        <Txt color="muted">To confirm, enter your current password.</Txt>
-        <Field
-          label="Password"
-          icon="lock"
-          value={password}
-          onChangeText={(v) => {
-            setPassword(v)
-            setError(null)
-          }}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="Enter password"
-          error={error ?? undefined}
-        />
+        <Txt color="muted">To confirm, enter your password, or ask for a code by email.</Txt>
+        <DeleteProofField onChange={setProof} error={error ?? undefined} onEdit={() => setError(null)} />
         <Btn
           label="Permanently delete account"
           variant="danger"
           busy={isPending}
           busyLabel="Deleting"
-          disabled={!password}
-          onPress={() => mutate()}
+          disabled={!proof}
+          onPress={() => proof && mutate(proof)}
         />
         <View style={{ alignItems: 'center' }}>
           <LinkBtn label="Keep my account" size={15} onPress={close} />

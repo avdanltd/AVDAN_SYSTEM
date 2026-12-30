@@ -4,6 +4,8 @@ export const ROUTES = {
   register: '/register',
   forgotPassword: '/forgot-password',
 
+  support: '/support',
+
   users: '/users',
   user: (id: string) => `/users/${id}`,
 
