@@ -6,6 +6,7 @@ One bucket, split by prefix:
     products/{uuid}.{ext}              public  — served from R2_PUBLIC_BASE_URL
     vendor-logos/{uuid}.{ext}          public  — served from R2_PUBLIC_BASE_URL
     qa-evidence/{order_id}/{uuid}.{ext}  PRIVATE — presigned reads only
+    support-chat/{conversation_id}/{uuid}.{ext}  PRIVATE — presigned reads only
 
 Uploads are presigned PUTs: the client sends bytes straight to R2 and they never pass through
 this API, so an 8 MB photo costs us no memory and no request time. What we keep is the part that
@@ -42,10 +43,10 @@ from core.exceptions import AppError, ValidationException
 
 # Prefixes callers may write to, and whether objects under them are world-readable.
 PUBLIC_PREFIXES = {"products", "vendor-logos"}
-PRIVATE_PREFIXES = {"qa-evidence"}
+PRIVATE_PREFIXES = {"qa-evidence", "support-chat"}
 ALLOWED_PREFIXES = PUBLIC_PREFIXES | PRIVATE_PREFIXES
 
-UploadPrefix = Literal["products", "vendor-logos", "qa-evidence"]
+UploadPrefix = Literal["products", "vendor-logos", "qa-evidence", "support-chat"]
 
 # Only formats a browser and React Native can both render. SVG is excluded on purpose: it can
 # carry script, and it would be served from our own CDN origin.
