@@ -104,7 +104,7 @@ export function DailyCheck() {
           <div className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
             <p className="flex items-center gap-2 font-semibold">
               <AlertTriangle className="h-4 w-4" aria-hidden />
-              {data.slow_orders.length} order{data.slow_orders.length === 1 ? '' : 's'} waiting over 30 minutes
+              {data.slow_orders.length} order{data.slow_orders.length === 1 ? '' : 's'} waiting over 15 minutes
             </p>
             <ul className="mt-1 space-y-0.5">
               {data.slow_orders.map((o) => (

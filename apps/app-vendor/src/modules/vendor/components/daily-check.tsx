@@ -83,7 +83,7 @@ export function DailyCheck() {
               <StatusBanner
                 tone="danger"
                 title="Orders need attention first"
-                text={`${slow.length} ${slow.length === 1 ? 'order has' : 'orders have'} waited over 30 minutes. Respond to paid orders within 30 minutes.`}
+                text={`${slow.length} ${slow.length === 1 ? 'order has' : 'orders have'} waited over 15 minutes. Respond to paid orders within 30 minutes.`}
               />
             ) : null}
             {slow.map((o) => (

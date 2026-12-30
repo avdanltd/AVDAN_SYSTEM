@@ -53,8 +53,8 @@ export const CHECK_ITEMS: CheckItem[] = [
   {
     key: 'orders',
     title: 'Orders',
-    text: 'I will respond to all orders within 30 minutes',
-    example: 'Example: reply to new orders within 30 minutes.',
+    text: 'I will respond to all orders within 15 minutes',
+    example: 'Example: reply to new orders within 15 minutes.',
     links: [{ label: 'Tap to see orders', href: ROUTES.orders }],
   },
   {

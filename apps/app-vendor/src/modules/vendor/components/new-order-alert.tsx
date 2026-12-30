@@ -45,7 +45,7 @@ export function NewOrderAlert({ compact = false, inset = false }: { compact?: bo
       compact={compact}
       inset={inset}
       title={title}
-      text="Respond within 30 minutes."
+      text="Respond within 15 minutes."
       action="Review new orders"
       onAction={() => router.push('/orders')}
       onPress={compact ? () => router.push('/orders') : undefined}

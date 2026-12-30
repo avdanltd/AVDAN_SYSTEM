@@ -166,7 +166,7 @@ export const LEGAL_DOCS: { updated: string; documents: Record<LegalDocKey, Legal
           body: [
             {
               type: 'p',
-              text: "AVDAN Ltd operates a marketplace that connects customers with independent vendors, riders and hubs. Vendors are independent sellers; AVDAN holds the customer's payment in escrow and releases it to the vendor once the order is delivered and the delivery code is confirmed.",
+              text: "AVDAN Ltd operates a marketplace that connects customers with independent vendors, riders and hubs. Vendors are independent sellers; AVDAN collects the customer's payment and holds it until the order is delivered and the delivery code is confirmed. Vendor and rider earnings are then released after a 24-hour period, unless there is a dispute.",
             },
           ],
         },
@@ -202,7 +202,7 @@ export const LEGAL_DOCS: { updated: string; documents: Record<LegalDocKey, Legal
           body: [
             {
               type: 'p',
-              text: 'You can cancel an order that has not been paid. If something is wrong with a paid order (not delivered, damaged, not as described) raise a dispute and our team will review it. Refund decisions are made by AVDAN based on the evidence available.',
+              text: 'You can ask to cancel an order through the customer-service channel shown in the app. Cancelling before the vendor accepts the order carries no AVDAN cancellation charge; after that we assess the request fairly, based on how far the order has gone. Vendors are expected to confirm an order within 15 minutes. If a vendor cannot supply an item, the order is cancelled and refunded. If something is wrong with a paid order (not delivered, damaged, not as described) raise a dispute and our team will review it. Refund decisions are made by AVDAN based on the evidence available.',
             },
           ],
         },
