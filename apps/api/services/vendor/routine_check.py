@@ -17,7 +17,7 @@ from services.vendor.models import Vendor
 
 ITEMS = ("prices", "stock", "photos", "pickup", "availability", "orders", "prohibited", "payout")
 SNOOZE = timedelta(hours=2)
-SLOW_ORDER = timedelta(minutes=30)
+SLOW_ORDER = timedelta(minutes=15)  # the vendor response window in the Vendor Agreement
 _LAGOS = ZoneInfo("Africa/Lagos")
 
 
@@ -33,7 +33,7 @@ def is_due(vendor: Vendor, now: datetime) -> bool:
 
 
 async def slow_orders(db: AsyncSession, vendor: Vendor, now: datetime) -> list[dict]:
-    """Paid orders the vendor has not answered for over 30 minutes, longest wait first."""
+    """Paid orders the vendor has not answered for over 15 minutes, longest wait first."""
     from services.orders.models import Order
     from services.orders.state_machine import OrderStatus
 

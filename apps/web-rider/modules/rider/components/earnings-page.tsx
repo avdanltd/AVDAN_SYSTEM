@@ -39,7 +39,7 @@ export function EarningsPage() {
       <div>
         <h1 className="text-lg font-semibold">Earnings</h1>
         <p className="text-sm text-muted-foreground">
-          You earn the delivery fee on every order. After delivery it shows as Delivered while the payment settles (about 24 hours, the same as vendors), then moves to Available.
+          You earn 80% of the delivery fee on every order. After delivery it shows as Delivered while the payment settles (24 hours after the delivery code is entered, the same as vendors), then moves to Available.
         </p>
       </div>
 

@@ -51,7 +51,7 @@ export function statusNotice(status: string): { title: string; text: string; ico
   if (status === 'VENDOR_REMEDIATION') return { title: 'Correction needed', text: 'The hub team will coordinate the next step.', icon: 'info' }
   if (status === 'FAILED_DELIVERY') return { title: 'Delivery failed', text: 'This order is in your history.', icon: 'alert' }
   if (DELIVERED_STATUSES.has(status)) {
-    return { title: 'Delivery complete', text: 'Your earnings follow the 48-hour clearing window.', icon: 'info' }
+    return { title: 'Delivery complete', text: 'Your earnings are released 24 hours after delivery.', icon: 'info' }
   }
   return null
 }

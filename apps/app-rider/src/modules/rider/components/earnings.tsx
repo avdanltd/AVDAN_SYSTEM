@@ -65,7 +65,7 @@ export function Earnings() {
     {
       label: 'Clearing',
       value: period ? period.clearing_kobo : (data?.clearing_kobo ?? 0) + (data?.on_hold_kobo ?? 0),
-      note: '48-hour dispute window',
+      note: '24-hour release period',
     },
     { label: 'Requested', value: (period ?? data)?.requested_kobo ?? 0, note: 'Awaiting payout' },
     { label: 'Paid out', value: (period ?? data)?.paid_out_kobo ?? 0, note: 'Total paid' },

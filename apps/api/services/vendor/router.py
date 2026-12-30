@@ -356,7 +356,7 @@ async def routine_check(
     current_user: CurrentUser = Depends(require_role("vendor")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """Whether the daily check is due, and the paid orders that have waited over 30 minutes."""
+    """Whether the daily check is due, and the paid orders that have waited over 15 minutes."""
     vendor = await VendorService(db).get_or_create_vendor_for_user(current_user.user_id)
     return await routine_check_status(db, vendor)
 

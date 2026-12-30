@@ -30,8 +30,8 @@ export interface RiderOrder {
   vendor_id: string
   status: OrderStatus
   total_kobo: number
-  /** What this rider is paid for this delivery — the flat delivery fee, 100% of it, no
-   * commission taken (see `PaymentService.release_rider_payout`). Never the order total. */
+  /** What this rider is paid for this delivery — the rider's 80% share of the
+   * delivery fee (AVDAN keeps 20%; `delivery_commission_percent`, see `PaymentService.release_rider_payout`). Never the order total. */
   delivery_fee_kobo: number
   delivery_address: {
     street?: string

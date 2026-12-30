@@ -213,7 +213,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
         {!online ? (
           <Notice tone="warn" icon="offline">You’re offline. You can read this order, but accepting, rejecting and marking ready need a connection.</Notice>
         ) : paid ? (
-          <Notice tone="warn" icon="info">Respond to this order. Accept or reject within 30 minutes.</Notice>
+          <Notice tone="warn" icon="info">Respond to this order. Accept or reject within 15 minutes.</Notice>
         ) : (
           <Notice tone={info.tone} icon="info">{info.note}</Notice>
         )}

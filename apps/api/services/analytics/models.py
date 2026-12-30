@@ -27,7 +27,7 @@ DEFAULT_PLATFORM_CONFIG: dict = {
     "eta_avg_speed_kmh": 25,
     # Smallest order subtotal (kobo, before delivery) a customer may place. 0 = no minimum.
     "min_order_kobo": 0,
-    "escrow_release_hours": 48,
+    "escrow_release_hours": 24,
     "order_cancellation_window_minutes": 30,
 }
 
