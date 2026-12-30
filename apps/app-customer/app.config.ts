@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   name: 'AVDAN',
   slug: 'app-customer',
   owner: 'avdan-ltd',
-  version: '1.0.0',
+  version: '1.1.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   // Paystack redirects here when checkout finishes. Must match
@@ -69,6 +69,10 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-font',
     'expo-secure-store',
+    [
+      'expo-image-picker',
+      { photosPermission: 'AVDAN needs photo access so you can send a photo to AVDAN Support.' },
+    ],
     [
       'expo-location',
       { locationWhenInUsePermission: 'AVDAN uses your location to suggest a delivery address and to work out delivery fees by distance.' },

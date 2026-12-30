@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   name: 'AVDAN Rider',
   slug: 'app-rider',
   owner: 'avdan-ltd',
-  version: '1.0.0',
+  version: '1.1.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
   scheme: 'avdanrider',
@@ -83,6 +83,10 @@ const config: ExpoConfig = {
     'expo-router',
     'expo-font',
     'expo-secure-store',
+    [
+      'expo-image-picker',
+      { photosPermission: 'AVDAN Rider needs photo access so you can send a photo to AVDAN Support.' },
+    ],
     ['expo-notifications', { color: '#0A2480' }],
     [
       'expo-splash-screen',
