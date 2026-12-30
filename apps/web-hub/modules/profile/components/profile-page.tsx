@@ -133,7 +133,7 @@ export function ProfilePage() {
         <div className="min-w-0 space-y-4">
           <HubDetailsCard />
           <div className="[&_a]:inline-block [&_a]:py-3">
-            <ContactSupport email={CONTACT_EMAILS.business} audience="Hub agents" />
+            <ContactSupport email={CONTACT_EMAILS.business} audience="Hub agents" chatHref="/support" />
           </div>
         </div>
       </div>

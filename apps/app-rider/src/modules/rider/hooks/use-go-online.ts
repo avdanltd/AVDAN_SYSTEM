@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { AppState } from 'react-native'
 import * as Location from 'expo-location'
 
+import { hasAgreedToLocationDisclosure, recordLocationDisclosureAgreed } from '@/lib/location-disclosure'
+
 import { useAvailability } from './use-availability'
 
 export type LocationSheet = 'explain' | 'denied' | 'background' | null
@@ -28,6 +30,12 @@ export function useGoOnline() {
 
   const toggle = async (next: boolean) => {
     if (!next) return availability.mutate(false)
+    // The disclosure comes before any location permission, every first time, even when the phone
+    // already allows location for another reason.
+    if (!(await hasAgreedToLocationDisclosure())) {
+      setSheet('explain')
+      return
+    }
     try {
       const foreground = await Location.getForegroundPermissionsAsync()
       if (!foreground.granted) {
@@ -42,6 +50,7 @@ export function useGoOnline() {
 
   const allow = async () => {
     setSheet(null)
+    await recordLocationDisclosureAgreed()
     const result = await Location.requestForegroundPermissionsAsync().catch(() => null)
     if (result?.granted) goOnline()
     else setSheet('denied')

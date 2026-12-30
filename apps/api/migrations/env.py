@@ -16,6 +16,7 @@ import services.payment.models  # noqa: F401 — registers models with Base.meta
 import services.qa.models  # noqa: F401 — registers models with Base.metadata
 import services.review.models  # noqa: F401 — registers models with Base.metadata
 import services.saved.models  # noqa: F401 — registers models with Base.metadata
+import services.support.models  # noqa: F401 — registers models with Base.metadata
 import services.vendor.models  # noqa: F401 — registers models with Base.metadata
 import services.wallet.models  # noqa: F401 — registers models with Base.metadata
 from core.config import settings

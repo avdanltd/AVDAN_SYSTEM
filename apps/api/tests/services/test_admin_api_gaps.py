@@ -61,8 +61,10 @@ def test_support_can_read_but_not_change_anything(client) -> None:  # type: igno
     checked = 0
     for method, url in _admin_operations(client):
         closed = url.startswith(("/admin/payouts", "/admin/reviews"))
-        # Messaging a vendor is the one thing support may write.
-        message = method == "POST" and url.startswith("/admin/vendors/") and url.endswith("/messages")
+        # Messaging a vendor and answering the support inbox are what support may write.
+        message = (method == "POST" and url.startswith("/admin/vendors/") and url.endswith("/messages")) or (
+            url.startswith("/admin/support/")
+        )
         public = method == "GET" and url.startswith("/categories")
         status = client.request(method, url, headers=headers).status_code
         if closed or (method != "GET" and not message):

@@ -150,6 +150,10 @@ OTP_EMAIL_COPY: dict[str, tuple[str, str]] = {
         "Your AVDAN password reset code",
         "We received a request to reset your AVDAN password. Enter the 6-digit code below to continue:",
     ),
+    "delete_account": (
+        "Confirm deleting your AVDAN account",
+        "We received a request to delete your AVDAN account. If this was you, enter the 6-digit code below to confirm. If it was not you, ignore this email and your account stays as it is:",
+    ),
 }
 
 

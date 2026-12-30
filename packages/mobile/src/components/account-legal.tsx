@@ -27,7 +27,7 @@ export function AccountLegal() {
   const [error, setError] = useState<string | null>(null)
 
   const { mutate, isPending } = useMutation({
-    mutationFn: () => authService.deleteAccount(password),
+    mutationFn: () => authService.deleteAccount({ password }),
     onSuccess: async () => {
       toast.success('Account deleted', 'Your account has been removed.')
       await secureStorage.clear()

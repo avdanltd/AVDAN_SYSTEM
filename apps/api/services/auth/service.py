@@ -46,6 +46,7 @@ OTP_PURPOSES: dict[str, str] = {
     "verify_email": "pending",  # finish sign-up
     "login": "active",  # sign in without a password
     "reset_password": "active",  # prove ownership before choosing a new password
+    "delete_account": "active",  # confirm deleting your own account (signed in; see /auth/me/delete-account)
 }
 
 
@@ -179,7 +180,13 @@ class AuthService:
         find out who has one. Each account gets a handful of codes an hour: resending is allowed,
         mail-bombing someone is not."""
         user = await self._user_for_purpose(email, purpose)
-        if not user or not user.email:
+        if not user:
+            return None
+        return await self.send_code(user, purpose)
+
+    async def send_code(self, user: User, purpose: str) -> str | None:
+        """Email `user` a code for `purpose`, within the hourly send limit (None when over it)."""
+        if not user.email:
             return None
         sends_key = f"otp_sends:{purpose}:{user.id}"
         if int(await self.redis.incr(sends_key)) == 1:
@@ -193,14 +200,9 @@ class AuthService:
         send_otp_email_task.delay(user.email, user.name or "", code, user.role, purpose)
         return code
 
-    async def verify_otp_code(self, email: str, purpose: str, code: str) -> tuple[User, str | None]:
-        """Check the code a person typed and do what `purpose` means. Returns the user and, for
-        reset_password only, a short-lived grant that the next screen presents with the new
-        password (so choosing the password is a separate step from proving the code)."""
+    async def check_code(self, user: User, purpose: str, code: str) -> None:
+        """Raise unless `code` is the live code for this user and purpose; a right code is used up."""
         invalid = ValidationException("That code is invalid or has expired. Request a new one.")
-        user = await self._user_for_purpose(email, purpose)
-        if not user:
-            raise invalid
         uid = str(user.id)
         key, attempts_key = self._otp_key(purpose, uid), self._otp_attempts_key(purpose, uid)
         stored = await self.redis.get(key)
@@ -215,12 +217,21 @@ class AuthService:
         await self.redis.delete(key)
         await self.redis.delete(attempts_key)
 
+    async def verify_otp_code(self, email: str, purpose: str, code: str) -> tuple[User, str | None]:
+        """Check the code a person typed and do what `purpose` means. Returns the user and, for
+        reset_password only, a short-lived grant that the next screen presents with the new
+        password (so choosing the password is a separate step from proving the code)."""
+        user = await self._user_for_purpose(email, purpose)
+        if not user:
+            raise ValidationException("That code is invalid or has expired. Request a new one.")
+        await self.check_code(user, purpose, code)
+
         if purpose == "verify_email":
             user.status = "active"
             return user, None
         if purpose == "reset_password":
             grant = secrets.token_urlsafe(32)
-            await self.redis.setex(f"pwreset_grant:{grant}", _GRANT_TTL, uid)
+            await self.redis.setex(f"pwreset_grant:{grant}", _GRANT_TTL, str(user.id))
             return user, grant
         return user, None  # login: the caller issues the session
 

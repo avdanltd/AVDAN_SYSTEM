@@ -46,6 +46,7 @@ export { AuthSplitShell } from './components/auth-split-shell'
 export { ForgotPasswordScreen } from './components/forgot-password'
 export { OtpCodeStep } from './components/otp-code-step'
 export { CodeInput } from './components/code-input'
+export { DeleteProofField } from './components/delete-proof'
 export { CodeLoginForm } from './components/code-login-form'
 export { ChangePasswordScreen } from './components/change-password'
 export { ConfirmDialog } from './components/confirm-dialog'
@@ -54,6 +55,7 @@ export { Blink } from './components/blink'
 export { LocationPrompt } from './components/location-prompt'
 export { OrderStatsCharts, type OrderStatsData } from './components/order-stats-charts'
 export { ContactSupport } from './components/contact-support'
+export { SupportChatScreen, type PickedPhoto } from './components/support-chat'
 export { AccountLegal } from './components/account-legal'
 export { LegalFooter } from './components/legal-footer'
 export { LegalModalHost, openLegal, useLegalModal } from './components/legal-modal'
@@ -104,6 +106,7 @@ export {
   authService,
   type LoginPayload,
   type LoginResponse,
+  type DeleteProof,
   type OtpPurpose,
   type OtpVerifyResponse,
   type RegisterCustomerPayload,

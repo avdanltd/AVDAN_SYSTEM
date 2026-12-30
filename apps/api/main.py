@@ -42,6 +42,9 @@ from services.routing.router import router as routing_router
 from services.saved.router import router as saved_router
 from services.search.router import router as search_router
 from services.storage.router import router as uploads_router
+from services.support.router import router as support_router
+from services.support.router import staff_router as support_staff_router
+from services.support.router import ws_router as support_ws_router
 from services.tracking.router import ws_router
 from services.vendor.router import products_router
 from services.vendor.router import router as vendor_router
@@ -146,6 +149,8 @@ def create_app() -> FastAPI:
     app.include_router(products_router, prefix="/products", tags=["products"])
     app.include_router(search_router, prefix="/search", tags=["search"])
     app.include_router(saved_router, prefix="/saved", tags=["saved"])
+    app.include_router(support_router, prefix="/support", tags=["support"])
+    app.include_router(support_staff_router, prefix="/admin/support", tags=["admin-support"])
     app.include_router(uploads_router, prefix="/uploads", tags=["uploads"])
     app.include_router(vendor_router, prefix="/vendors", tags=["vendors"])
     app.include_router(orders_router, prefix="/orders", tags=["orders"])
@@ -157,6 +162,7 @@ def create_app() -> FastAPI:
     app.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
     app.include_router(hub_router, prefix="/hub", tags=["hub"])
     app.include_router(ws_router, prefix="/ws", tags=["tracking"])
+    app.include_router(support_ws_router, prefix="/ws", tags=["support"])
     app.include_router(routing_router, prefix="/routing", tags=["routing"])
 
     @app.get("/health", tags=["health"])

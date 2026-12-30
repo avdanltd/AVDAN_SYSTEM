@@ -303,3 +303,25 @@ class TestEmailCodes:
         resp = client.post("/auth/otp/request", json={"email": _unique_email(), "purpose": "login"})
         assert resp.status_code == 200
         assert "otp_dev" not in resp.json()
+
+
+def test_delete_account_with_an_emailed_code_and_no_password(client: TestClient) -> None:
+    """Someone who signs in with a code can still delete their account (store rule): the code is
+    emailed to the signed-in account, works once, and the account cannot sign in afterwards."""
+    acct = _register_and_activate(client)
+    _login(client, acct["email"], acct["password"])
+
+    # Neither proof: refused before anything happens.
+    assert client.post("/auth/me/delete-account", json={}).status_code == 422
+
+    sent = client.post("/auth/me/delete-account/code")
+    assert sent.status_code == 200, sent.text
+    code = sent.json()["otp_dev"]
+    wrong = "000000" if code != "000000" else "111111"
+    assert client.post("/auth/me/delete-account", json={"code": wrong}).status_code == 400
+
+    done = client.post("/auth/me/delete-account", json={"code": code})
+    assert done.status_code == 200, done.text
+
+    again = client.post("/auth/login", json={"email": acct["email"], "password": acct["password"]})
+    assert again.status_code in (401, 403, 422)

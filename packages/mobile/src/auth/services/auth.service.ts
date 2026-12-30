@@ -19,6 +19,9 @@ export interface RegisterCustomerPayload {
   password: string
 }
 
+/** How a person confirms deleting their account: the password, or the code emailed to them. */
+export type DeleteProof = { password: string } | { code: string }
+
 /** What an emailed 6-digit code is for. The API decides what verifying it means. */
 export type OtpPurpose = 'verify_email' | 'login' | 'reset_password'
 
@@ -76,8 +79,12 @@ export const authService = {
   forgotPassword: (email: string) =>
     apiClient.post<{ message: string }>('/auth/forgot-password', { email }),
 
-  deleteAccount: (password: string) =>
-    apiClient.post<{ message: string }>('/auth/me/delete-account', { password }),
+  /** Confirm with the current password, or with the code from `requestDeleteCode`. */
+  deleteAccount: (proof: DeleteProof) =>
+    apiClient.post<{ message: string }>('/auth/me/delete-account', proof),
+
+  /** Email the signed-in person a 6-digit code that confirms deleting their account. */
+  requestDeleteCode: () => apiClient.post<{ message: string }>('/auth/me/delete-account/code', {}),
 
   changePassword: (payload: { current_password: string; new_password: string }) =>
     apiClient.post<{ message: string }>('/auth/change-password', payload),

@@ -22,7 +22,8 @@ export function ProfileHelp() {
           <MenuRow icon="store" label="Sell on AVDAN" onPress={() => router.push('/profile/selling' as Href)} />
           <MenuRow icon="book" label="Terms of service" onPress={() => openLegal('terms')} />
           <MenuRow icon="shield" label="Privacy policy" onPress={() => openLegal('privacy')} />
-          <MenuRow icon="mail" label="Contact support" onPress={() => void Linking.openURL(SUPPORT_MAILTO)} />
+          <MenuRow icon="mail" label="Chat with support" onPress={() => router.push('/profile/support-chat' as Href)} />
+          <MenuRow icon="mail" label="Email support" onPress={() => void Linking.openURL(SUPPORT_MAILTO)} />
         </View>
         <Txt color="muted">Write to the AVDAN team at {CONTACT_EMAILS.customer} and we’ll get back to you.</Txt>
         <Btn label="Email support" variant="secondary" icon="mail" onPress={() => void Linking.openURL(SUPPORT_MAILTO)} />

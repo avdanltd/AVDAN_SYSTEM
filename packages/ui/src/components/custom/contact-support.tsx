@@ -1,7 +1,7 @@
 import { Card, CardContent } from '../ui/card'
 
 /** "Need help? Email …" card for the account/profile pages of every portal. */
-export function ContactSupport({ email, audience }: { email: string; audience?: string }) {
+export function ContactSupport({ email, audience, chatHref }: { email: string; audience?: string; chatHref?: string }) {
   return (
     <Card className="shadow-card">
       <CardContent className="p-6">
@@ -13,6 +13,14 @@ export function ContactSupport({ email, audience }: { email: string; audience?: 
           </a>{' '}
           and the AVDAN team will get back to you.
         </p>
+        {chatHref ? (
+          <a
+            href={chatHref}
+            className="mt-3 inline-flex rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-90"
+          >
+            Chat with support
+          </a>
+        ) : null}
       </CardContent>
     </Card>
   )

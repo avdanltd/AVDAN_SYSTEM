@@ -125,3 +125,4 @@ def test_deleting_through_the_api_ends_the_session_immediately(client) -> None: 
     client.cookies.clear()
     assert client.get("/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
     assert client.post("/auth/login", json={"email": acct["email"], "password": acct["password"]}).status_code in (400, 401)
+
