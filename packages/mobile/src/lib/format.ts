@@ -51,7 +51,7 @@ export function isToday(iso: string): boolean {
 
 /** Short human order reference, e.g. "#A3F91C22". */
 export function orderRef(id: string): string {
-  return `#${id.slice(-8).toUpperCase()}`
+  return `#${id.slice(0, 8).toUpperCase()}`
 }
 
 export function initials(name: string | null | undefined, fallback = 'R'): string {

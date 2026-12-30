@@ -25,6 +25,7 @@ from services.auth.models import User
 from services.notification.models import Notification
 from services.orders.models import Order
 from services.orders.state_machine import OrderStatus
+from services.saved.models import SavedItem
 
 # Roles that can delete themselves. Staff accounts (admin, support, hub agents) are managed by admins.
 SELF_DELETE_ROLES = {"customer", "vendor", "rider"}
@@ -86,6 +87,7 @@ async def delete_account(db: AsyncSession, user_id: str, password: str) -> None:
     user.payout_pin_hash = None
     user.status = "deleted"
     await db.execute(delete(Notification).where(Notification.user_id == user.id))
+    await db.execute(delete(SavedItem).where(SavedItem.user_id == user.id))  # their wishlist and followed stores
 
     if vendor:
         if vendor.business_id:
