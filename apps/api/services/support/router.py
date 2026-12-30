@@ -138,6 +138,33 @@ async def inbox(
     return {"items": await SupportService(db).inbox(status=status, scope=scope, staff_id=current_user.user_id)}
 
 
+@staff_router.get("/by-user/{user_id}")
+async def conversation_of_user(
+    user_id: str,
+    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """The thread of one person (for example a vendor, from their admin page); created if new."""
+    svc = SupportService(db)
+    conv = await svc.conversation_for(user_id)
+    return await svc.conversation_dict(conv)
+
+
+@staff_router.get("/by-vendor/{vendor_id}")
+async def conversation_of_vendor(
+    vendor_id: str,
+    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """The thread of a vendor's owner, from the vendor's admin page; created if new."""
+    from services.admin.service import AdminService
+
+    vendor = await AdminService(db).get_vendor(vendor_id)
+    svc = SupportService(db)
+    conv = await svc.conversation_for(vendor.user_id)
+    return await svc.conversation_dict(conv)
+
+
 @staff_router.get("/conversations/{conversation_id}")
 async def open_conversation(
     conversation_id: str,
