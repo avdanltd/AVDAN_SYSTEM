@@ -93,7 +93,7 @@ const config: ExpoConfig = {
     [
       'expo-image-picker',
       {
-        photosPermission: 'AVDAN Vendor needs photo access to attach images to your product listings.',
+        photosPermission: 'AVDAN Vendor needs photo access to attach images to your product listings and to messages for AVDAN Support.',
         cameraPermission: 'AVDAN Vendor uses the camera to photograph your products.',
       },
     ],
