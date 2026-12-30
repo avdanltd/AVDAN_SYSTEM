@@ -35,7 +35,7 @@ function OrderRow({ order }: { order: RiderOrder }) {
       <Card className="cursor-pointer transition-shadow hover:shadow-md">
         <CardContent className="flex items-center justify-between p-4">
           <div className="space-y-1">
-            <p className="text-sm font-medium">Order #{order.id.slice(-8).toUpperCase()}</p>
+            <p className="text-sm font-medium">Order #{order.id.slice(0, 8).toUpperCase()}</p>
             {order.customer_name && (
               <p className="text-sm text-foreground">Customer: {order.customer_name}</p>
             )}

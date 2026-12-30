@@ -90,7 +90,7 @@ export function OrderDetailPage({ orderId }: OrderDetailPageProps) {
       </button>
 
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Order #{order.id.slice(-8).toUpperCase()}</h1>
+        <h1 className="text-lg font-semibold">Order #{order.id.slice(0, 8).toUpperCase()}</h1>
         <OrderStatusBadge status={order.status} />
       </div>
       {order.customer_name && (

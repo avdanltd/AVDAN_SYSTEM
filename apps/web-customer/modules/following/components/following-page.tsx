@@ -9,7 +9,7 @@ import { useVendors } from '@/modules/vendors/hooks/use-vendors'
 import { ROUTES } from '@/config/routes'
 import { useFollowingStore } from '../store/following.store'
 
-/** Stores the customer follows. Held on this device until the follow endpoint exists. */
+/** Stores the customer follows (kept on the account, so the apps show the same list). */
 export function FollowingPage() {
   const ids = useFollowingStore((s) => s.ids)
   const [ready, setReady] = useState(false)
