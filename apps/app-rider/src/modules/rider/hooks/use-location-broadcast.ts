@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import * as Location from 'expo-location'
 
+import { hasAgreedToLocationDisclosure } from '@/lib/location-disclosure'
 import { LOCATION_TASK_NAME } from '@/tasks/location-task'
 import { riderService } from '../services/rider.service'
 
@@ -43,6 +44,13 @@ export function useLocationBroadcast(isOnline: boolean) {
     async function start() {
       const { status: fgStatus } = await Location.requestForegroundPermissionsAsync()
       if (fgStatus !== 'granted' || cancelled) return
+
+      // Background location is only asked for after the rider has agreed to the in-app disclosure
+      // (store rule); until then the position is shared only while the app is open.
+      if (!(await hasAgreedToLocationDisclosure())) {
+        await startForegroundFallback()
+        return
+      }
 
       try {
         const { status: bgStatus } = await Location.requestBackgroundPermissionsAsync()
