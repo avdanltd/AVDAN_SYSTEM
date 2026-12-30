@@ -119,3 +119,20 @@ export async function uploadImage(params: {
 
   return { key: presigned.key, publicUrl: presigned.public_url }
 }
+
+/** Upload a photo into the signed-in person's support chat. Returns the object key to send. */
+export async function uploadSupportImage(params: {
+  uri: string
+  fileSize: number
+  mimeType?: string | null
+}): Promise<string> {
+  const contentType = guessImageMime(params.uri, params.mimeType)
+  const blob = await readLocalBlob(params.uri)
+  const presigned = await apiClient.post<PresignResponse>('/support/images/presign', {
+    content_type: contentType,
+    content_length: blob.size > 0 ? blob.size : params.fileSize,
+  })
+  const status = await putBlob(presigned.upload_url, presigned.content_type, blob)
+  if (status < 200 || status > 299) throw new Error(`Upload failed (${status}).`)
+  return presigned.key
+}

@@ -139,6 +139,7 @@ export { toast } from './components/feedback/toast'
 export { cn } from './lib/utils'
 export { downloadCsv } from './lib/download-csv'
 export { ContactSupport } from './components/custom/contact-support'
+export { SupportChat, SupportThread, useSupportThread, type ChatApi, type ChatMessage } from './components/custom/support-chat'
 
 // ─── Redesign kit (shared by the redesigned web apps) ─────────────────────────
 export * from './lib/money'

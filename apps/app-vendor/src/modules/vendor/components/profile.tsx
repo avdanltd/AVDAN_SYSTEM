@@ -164,6 +164,7 @@ export function Profile() {
           onPress={() => go('/profile/messages')}
           trailing={attention?.messages ? <Pill label={`${attention.messages} new`} tone="info" /> : undefined}
         />
+        <MenuRow icon="mail" label="Chat with support" onPress={() => go('/profile/support-chat')} />
         <MenuRow
           icon="store"
           label="Branches"

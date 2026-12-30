@@ -157,7 +157,7 @@ export function ProfilePage() {
         <div className="space-y-6">
           <ChangePasswordCard />
           <DeleteAccountCard />
-          <ContactSupport email={CONTACT_EMAILS.customer} />
+          <ContactSupport email={CONTACT_EMAILS.customer} chatHref="/support" />
         </div>
       </div>
     </div>

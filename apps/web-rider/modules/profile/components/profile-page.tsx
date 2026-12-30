@@ -174,7 +174,7 @@ export function ProfilePage() {
         loading={isLoggingOut}
         onConfirm={() => logout()}
       />
-      <ContactSupport email={CONTACT_EMAILS.business} audience="Riders" />
+      <ContactSupport email={CONTACT_EMAILS.business} audience="Riders" chatHref="/support" />
     </div>
   )
 }

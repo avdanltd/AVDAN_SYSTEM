@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, Response, WebSocket, WebSocketDisconnect
@@ -23,6 +24,8 @@ from services.support.schemas import (
     StatusRequest,
 )
 from services.support.service import AVAILABLE_KEY, STAFF_ROLES, SupportService, message_dict
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()  # /support — the person's own thread
 staff_router = APIRouter()  # /admin/support — the shared inbox
@@ -281,39 +284,40 @@ async def chat_socket(websocket: WebSocket) -> None:
             except Exception:  # noqa: BLE001
                 break
 
-    async def receive() -> None:
+    async def handle(frame: dict) -> None:
         from services.support.service import publish
 
-        try:
-            while True:
-                frame = json.loads(await websocket.receive_text())
-                kind = frame.get("type")
-                if kind == "typing":
-                    async with AsyncSessionLocal() as db:
-                        svc = SupportService(db)
-                        conv = await (svc.get(frame["conversation_id"]) if is_staff
-                                      else svc.conversation_for(uid))
-                        owner = None if is_staff else conv.user_id
-                        if is_staff:
-                            owner = conv.user_id
-                        await db.commit()
-                    event = {"type": "typing", "conversation_id": str(conv.id),
-                             "from": "staff" if is_staff else "user", "user_id": uid}
-                    await publish(event, user_id=owner if is_staff else None, staff=True)
-                    if not is_staff:
-                        await publish(event, staff=True)
-                elif kind == "ack":
-                    async with AsyncSessionLocal() as db:
-                        svc = SupportService(db)
-                        conv = await (svc.get(frame["conversation_id"]) if is_staff
-                                      else svc.conversation_for(uid))
-                        ids = await svc.mark_delivered(conv, "staff" if is_staff else "user", list(frame.get("ids", []))[:100])
-                        await db.commit()
-                    await svc.announce_receipts(conv, "delivered", ids)
-                elif kind == "ping":
-                    await websocket.send_text(json.dumps({"type": "pong"}))
-        except (WebSocketDisconnect, Exception):  # noqa: BLE001
-            pass
+        kind = frame.get("type")
+        if kind == "typing":
+            async with AsyncSessionLocal() as db:
+                svc = SupportService(db)
+                conv = await (svc.get(frame["conversation_id"]) if is_staff else svc.conversation_for(uid))
+                await db.commit()
+            event = {"type": "typing", "conversation_id": str(conv.id),
+                     "from": "staff" if is_staff else "user", "user_id": uid}
+            await publish(event, user_id=conv.user_id, staff=True)
+        elif kind == "ack":
+            async with AsyncSessionLocal() as db:
+                svc = SupportService(db)
+                conv = await (svc.get(frame["conversation_id"]) if is_staff else svc.conversation_for(uid))
+                ids = await svc.mark_delivered(conv, "staff" if is_staff else "user", [str(i) for i in list(frame.get("ids", []))[:100]])
+                await db.commit()
+            await svc.announce_receipts(conv, "delivered", ids)
+        elif kind == "ping":
+            await websocket.send_text(json.dumps({"type": "pong"}))
+
+    async def receive() -> None:
+        while True:
+            try:
+                raw = await websocket.receive_text()
+            except WebSocketDisconnect:
+                return
+            except Exception:  # noqa: BLE001 - the socket is gone
+                return
+            try:
+                await handle(json.loads(raw))
+            except Exception:  # noqa: BLE001 - one bad frame must not end the chat
+                logger.warning("support chat: dropped a bad frame", exc_info=True)
 
     tasks = [asyncio.create_task(pump()), asyncio.create_task(receive())]
     try:
@@ -322,5 +326,5 @@ async def chat_socket(websocket: WebSocket) -> None:
         for t in tasks:
             t.cancel()
         await pubsub.unsubscribe(channel)
-        await pubsub.close()
+        await pubsub.aclose()
         await redis.aclose()

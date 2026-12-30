@@ -75,3 +75,70 @@ def test_a_resolved_chat_reopens_when_the_person_writes() -> None:
         assert conv.status == "open"
 
     run(body)
+
+
+def test_live_chat_over_http_and_websocket(client, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A customer and a staff member talk through the real routes and the real socket."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from services.support import router as support_router
+    from tests.conftest import TEST_DATABASE_URL, app_session_factory
+    from tests.services.test_admin_api_gaps import _auth, _commit_users
+
+    # the socket opens its own sessions; point them at the test database
+    monkeypatch.setattr(
+        support_router, "AsyncSessionLocal",
+        app_session_factory(create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)),
+    )
+
+    cust_id, staff_id = _commit_users("customer", "support")
+    cust, staff = _auth(cust_id, "customer"), _auth(staff_id, "support")
+    cust_token = cust["Authorization"].split()[1]
+    staff_token = staff["Authorization"].split()[1]
+
+    with client.websocket_connect(f"/ws/chat?token={cust_token}") as person, \
+            client.websocket_connect(f"/ws/chat?token={staff_token}") as agent:
+        sent = client.post("/support/messages", json={"body": "Where is my order?", "client_id": "k1"}, headers=cust)
+        assert sent.status_code == 201, sent.text
+        mid, conv = sent.json()["id"], sent.json()["conversation_id"]
+
+        # the staff inbox hears about the thread and the message at once
+        seen = {agent.receive_json()["type"], agent.receive_json()["type"]}
+        assert seen == {"conversation", "message"}
+
+        # a retry with the same client id is not a second message
+        again = client.post("/support/messages", json={"body": "Where is my order?", "client_id": "k1"}, headers=cust)
+        assert again.json()["id"] == mid
+
+        # staff replies; the customer's open socket receives it
+        reply = client.post(f"/admin/support/conversations/{conv}/messages", json={"body": "On it."}, headers=staff)
+        assert reply.status_code == 201, reply.text
+        got = person.receive_json()
+        if got["message"]["sender_role"] == "user":  # the echo of their own message, for other devices
+            got = person.receive_json()
+        assert got["type"] == "message" and got["message"]["body"] == "On it." and got["message"]["sender_role"] == "staff"
+
+        # the customer's app acknowledges it; staff see it delivered, then read
+        person.send_json({"type": "ack", "ids": [got["message"]["id"]]})
+        while (ev := agent.receive_json())["type"] != "delivered":
+            pass
+        assert ev["message_ids"] == [got["message"]["id"]]
+        assert client.post("/support/read", headers=cust).status_code == 204
+        while (ev := agent.receive_json())["type"] != "read":
+            pass
+
+        # typing travels both ways without being stored
+        person.send_json({"type": "typing"})
+        while (ev := agent.receive_json())["type"] != "typing":
+            pass
+        assert ev["from"] == "user"
+
+    # an internal note never reaches the customer's history
+    note = client.post(f"/admin/support/conversations/{conv}/messages", json={"body": "check payment", "internal": True}, headers=staff)
+    assert note.status_code == 201
+    history = client.get("/support/conversation", headers=cust).json()["messages"]
+    assert [m["body"] for m in history] == ["Where is my order?", "On it."]
+    # and a stranger cannot read someone else's thread
+    other_id, = _commit_users("vendor")
+    assert client.get(f"/admin/support/conversations/{conv}", headers=_auth(other_id, "vendor")).status_code == 403

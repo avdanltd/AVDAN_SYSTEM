@@ -76,6 +76,7 @@ export function Profile() {
         <Row icon="pen" label="Edit profile" onPress={() => router.push('/profile/edit')} />
         <Row icon="lock" label="Change password" onPress={() => router.push('/profile/password')} />
         <Row icon="bell" label="Notifications" value={unread ? `${unread} new` : undefined} onPress={() => router.push('/profile/notifications' as Href)} />
+        <Row icon="mail" label="Chat with support" onPress={() => router.push('/profile/support-chat' as Href)} />
         <Row icon="moon" label="Appearance" value={themeLabel} onPress={() => router.push('/profile/appearance')} />
         <Row
           icon="bank"
