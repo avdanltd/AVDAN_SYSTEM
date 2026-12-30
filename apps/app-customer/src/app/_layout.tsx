@@ -39,6 +39,7 @@ import Constants from 'expo-constants'
 import { router } from 'expo-router'
 
 import { GuestSheetHost } from '@/modules/shop/components/guest-sheet-host'
+import { useSyncSavedLists } from '@/modules/shop/hooks/use-sync-saved-lists'
 import { useCartStore } from '@/modules/shop/store/cart.store'
 import { useFollowingStore } from '@/modules/shop/store/following.store'
 import { useWishlistStore } from '@/modules/shop/store/wishlist.store'
@@ -92,6 +93,7 @@ function AppShell() {
     router.push({ pathname: '/orders/[id]', params: { id } })
   }, [])
   usePushNotifications({ onOpenOrder: openOrder })
+  useSyncSavedLists()
   const [isHydrating, setIsHydrating] = useState(true)
   const setUser = useAuthStore((s) => s.setUser)
   const hydrateCart = useCartStore((s) => s.hydrate)
