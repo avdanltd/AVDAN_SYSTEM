@@ -250,8 +250,8 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-NG', { hour:
 
 /** The conversation view and composer. `as` decides which side's messages sit on the right. */
 export function SupportThread({
-  api, wsUrl, as, conversationId, className, allowNotes,
-}: ThreadOptions & { className?: string; allowNotes?: boolean }) {
+  api, wsUrl, as, conversationId, className, allowNotes, quickReplies,
+}: ThreadOptions & { className?: string; allowNotes?: boolean; quickReplies?: { label: string; text: string }[] }) {
   const thread = useSupportThread({ api, wsUrl, as, conversationId })
   const [draft, setDraft] = useState('')
   const [note, setNote] = useState(false)
@@ -315,6 +315,20 @@ export function SupportThread({
         <div ref={end} />
       </div>
       <div className="border-t p-3">
+        {quickReplies?.length ? (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {quickReplies.map((q) => (
+              <button
+                key={q.label}
+                type="button"
+                onClick={() => setDraft(q.text)}
+                className="rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-muted"
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {allowNotes ? (
           <label className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" checked={note} onChange={(e) => setNote(e.target.checked)} /> Internal note (the customer won’t see it)

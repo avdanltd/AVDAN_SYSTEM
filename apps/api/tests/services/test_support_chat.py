@@ -142,3 +142,46 @@ def test_live_chat_over_http_and_websocket(client, monkeypatch) -> None:  # type
     # and a stranger cannot read someone else's thread
     other_id, = _commit_users("vendor")
     assert client.get(f"/admin/support/conversations/{conv}", headers=_auth(other_id, "vendor")).status_code == 403
+
+
+def test_old_vendor_messages_move_into_the_support_thread() -> None:
+    import importlib.util
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import select
+
+    from services.support.models import SupportConversation, SupportMessage
+    from services.vendor.models import VendorMessage
+    from tests.services.test_account_deletion import _vendor
+
+    spec = importlib.util.spec_from_file_location("m", "migrations/versions/0046_vendor_messages_to_support.py")
+    mig = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(mig)  # type: ignore[union-attr]
+
+    async def body(db):  # type: ignore[no-untyped-def]
+        owner, vendor = await _vendor(db)
+        staff = await _user(db, "admin")
+        from datetime import UTC, datetime, timedelta
+
+        t0 = datetime.now(UTC) - timedelta(hours=1)  # real messages arrive at different moments
+        db.add_all([
+            VendorMessage(vendor_id=vendor.id, sender_role="admin", sender_id=staff.id, body="Please add a pickup pin", created_at=t0),
+            VendorMessage(vendor_id=vendor.id, sender_role="vendor", sender_id=owner.id, body="Done, thanks", created_at=t0 + timedelta(minutes=5)),
+        ])
+        await db.flush()
+
+        def migrate(sync):  # type: ignore[no-untyped-def]
+            with Operations.context(MigrationContext.configure(sync)):
+                mig.upgrade()
+                mig.upgrade()  # twice is harmless
+
+        await (await db.connection()).run_sync(migrate)
+        conv = (await db.execute(select(SupportConversation).where(SupportConversation.user_id == owner.id))).scalar_one()
+        msgs = list((await db.execute(
+            select(SupportMessage).where(SupportMessage.conversation_id == conv.id).order_by(SupportMessage.created_at)
+        )).scalars())
+        assert [(m.sender_role, m.body) for m in msgs] == [("staff", "Please add a pickup pin"), ("user", "Done, thanks")]
+        assert conv.status == "open" and conv.last_message_preview == "Done, thanks"
+
+    run(body)
