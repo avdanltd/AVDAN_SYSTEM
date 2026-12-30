@@ -193,7 +193,9 @@ jobs:
             if [ \$pulled != yes ]; then echo \"Giving up: the images could not be pulled\"; exit 1; fi
             docker compose -f docker-compose.prod.yml run --rm api uv run alembic upgrade head
             docker compose -f docker-compose.prod.yml up -d --remove-orphans
-            docker image prune -f
+            # Every release leaves its old tagged images behind (a full disk blocked a deploy once).
+            # Nothing running uses them, and they can be pulled again; never fail a deploy over this.
+            docker image prune -af || true
           "
 
       - name: Verify production is up

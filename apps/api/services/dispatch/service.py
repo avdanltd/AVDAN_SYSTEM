@@ -465,7 +465,7 @@ class DispatchService:
         # paid — `workers/tasks/escrow.py` only ever polled for orders ALREADY in
         # PAYMENT_RELEASE_PENDING. Chaining here (same pattern the hub QA flow uses for
         # QA_PASSED -> OUT_FOR_DELIVERY) closes the lifecycle: entering the state stamps
-        # `updated_at`, which is the timestamp the 48h release cutoff is measured from.
+        # `updated_at`, which is the timestamp the 24h release cutoff is measured from.
         if to_state == OrderStatus.DELIVERED:
             # The rider is NOT paid yet: like the vendor, their money is released after the hold
             # (PaymentService.release_escrow), so it is only withdrawable once it has surely

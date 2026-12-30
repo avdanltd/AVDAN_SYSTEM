@@ -18,7 +18,7 @@ export interface CheckItem {
  * the only time-critical one). The keys are what the API expects on confirm; do not rename them.
  */
 export const CHECK_ITEMS: CheckItem[] = [
-  { key: 'orders', title: 'Orders', text: 'I will respond to all orders within 30 minutes', short: 'Respond within 30 minutes', example: 'Example: reply to new orders within 30 minutes.', action: 'Tap to see orders', links: [{ label: 'Orders', href: '/orders' }] },
+  { key: 'orders', title: 'Orders', text: 'I will respond to all orders within 15 minutes', short: 'Respond within 15 minutes', example: 'Example: reply to new orders within 15 minutes.', action: 'Tap to see orders', links: [{ label: 'Orders', href: '/orders' }] },
   {
     key: 'prices',
     title: 'Prices',
