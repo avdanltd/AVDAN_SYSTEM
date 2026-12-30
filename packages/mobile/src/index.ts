@@ -46,6 +46,7 @@ export { AuthSplitShell } from './components/auth-split-shell'
 export { ForgotPasswordScreen } from './components/forgot-password'
 export { OtpCodeStep } from './components/otp-code-step'
 export { CodeInput } from './components/code-input'
+export { DeleteProofField } from './components/delete-proof'
 export { CodeLoginForm } from './components/code-login-form'
 export { ChangePasswordScreen } from './components/change-password'
 export { ConfirmDialog } from './components/confirm-dialog'
@@ -104,6 +105,7 @@ export {
   authService,
   type LoginPayload,
   type LoginResponse,
+  type DeleteProof,
   type OtpPurpose,
   type OtpVerifyResponse,
   type RegisterCustomerPayload,

@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { onlineManager, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { walletRangeParams, type WalletRangeValue } from '@avdan/types'
-import { authService, secureStorage, useAuthStore } from '@avdan/mobile'
+import { authService, secureStorage, useAuthStore, type DeleteProof } from '@avdan/mobile'
 
 import { vendorService } from '../services/vendor.service'
 
@@ -88,7 +88,7 @@ export function useDeleteAccount(onDeleted: () => void) {
   const qc = useQueryClient()
   const clearUser = useAuthStore((s) => s.clearUser)
   return useMutation({
-    mutationFn: (password: string) => authService.deleteAccount(password),
+    mutationFn: (proof: DeleteProof) => authService.deleteAccount(proof),
     onSuccess: async () => {
       await secureStorage.clear()
       clearUser()

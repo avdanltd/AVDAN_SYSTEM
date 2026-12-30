@@ -4,8 +4,8 @@ import { useRouter, type Href } from 'expo-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import Constants from 'expo-constants'
 import {
-  BlockTitle, Box, Btn, Field, Icon, Notice, Pill, Sheet, Txt, authService, initials, openLegal,
-  secureStorage, toast, useAuthStore, useDesign, useSession, useTheme, useUnreadNotifications, type IconName,
+  BlockTitle, Box, Btn, DeleteProofField, Icon, Notice, Pill, Sheet, Txt, authService, initials, openLegal,
+  secureStorage, toast, useAuthStore, useDesign, useSession, useTheme, useUnreadNotifications, type DeleteProof, type IconName,
 } from '@avdan/mobile'
 import { CONTACT_EMAILS } from '@avdan/types'
 
@@ -119,16 +119,16 @@ export function Profile() {
   )
 }
 
-/** Deletion needs the password; the server refuses while orders or money are outstanding. */
+/** Deletion needs the password or an emailed code; the server refuses while orders or money are outstanding. */
 function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   const clearUser = useAuthStore((s) => s.clearUser)
-  const [password, setPassword] = useState('')
+  const [proof, setProof] = useState<DeleteProof | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const remove = useMutation({
-    mutationFn: () => authService.deleteAccount(password),
+    mutationFn: (p: DeleteProof) => authService.deleteAccount(p),
     networkMode: 'always',
     onSuccess: async () => {
       toast.success('Account deleted', 'Your account has been removed.')
@@ -143,7 +143,7 @@ function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onClose: (
 
   const close = () => {
     if (remove.isPending) return
-    setPassword('')
+    setProof(null)
     setError(null)
     onClose()
   }
@@ -155,18 +155,10 @@ function DeleteAccountSheet({ visible, onClose }: { visible: boolean; onClose: (
       </Txt>
       {error ? <Notice tone="danger" icon="alert">{error}</Notice> : null}
       <Notice tone="warn" icon="info">Complete any active deliveries and resolve outstanding payouts first. Contact support for help.</Notice>
-      <Field
-        label="Your password"
-        value={password}
-        onChangeText={(v) => { setPassword(v); setError(null) }}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        placeholder="Enter your password"
-      />
+      <DeleteProofField onChange={setProof} onEdit={() => setError(null)} />
       <View style={styles.buttons}>
         <Btn label="Cancel" variant="secondary" onPress={close} style={{ flex: 1 }} />
-        <Btn label="Delete account" variant="danger" busy={remove.isPending} busyLabel="Deleting…" disabled={!password} onPress={() => remove.mutate()} style={{ flex: 1 }} />
+        <Btn label="Delete account" variant="danger" busy={remove.isPending} busyLabel="Deleting…" disabled={!proof} onPress={() => proof && remove.mutate(proof)} style={{ flex: 1 }} />
       </View>
     </Sheet>
   )
