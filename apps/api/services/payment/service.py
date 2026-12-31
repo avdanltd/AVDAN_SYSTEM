@@ -404,6 +404,7 @@ class PaymentService:
             record_audit(
                 self.db, admin_id, "payment.refund", "order", order_id, None,
                 {"amount_kobo": amount_kobo, "reason": reason, "refund_ref": refund_ref},
+                reason=reason, amount_kobo=amount_kobo, reference=str(refund_ref) if refund_ref else None,
             )
         return escrow
 

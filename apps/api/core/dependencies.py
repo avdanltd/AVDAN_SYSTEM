@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from contextvars import ContextVar
 
 import redis.asyncio as aioredis
 from fastapi import Cookie, Depends, Header
@@ -8,6 +9,10 @@ from core.redis import get_redis
 from core.roles import normalize_role
 from core.security import decode_token
 from core.session_guard import check_token
+
+# Who is making this request, so the audit trail can record their role without every caller
+# passing it. Set once per request in `get_current_user`.
+current_actor: ContextVar[tuple[str, str] | None] = ContextVar("current_actor", default=None)
 
 
 class CurrentUser:
@@ -45,7 +50,9 @@ async def get_current_user(
     # at once instead of working until the 15-minute token expires.
     await check_token(redis, payload)
 
-    return CurrentUser(user_id=str(user_id), role=normalize_role(str(role)))
+    user = CurrentUser(user_id=str(user_id), role=normalize_role(str(role)))
+    current_actor.set((user.user_id, user.role))
+    return user
 
 
 def require_role(*roles: str) -> Callable[[CurrentUser], CurrentUser]:

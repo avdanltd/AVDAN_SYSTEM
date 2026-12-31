@@ -1,6 +1,5 @@
 import { apiClient } from '@/lib/api-client'
-import type { PlatformConfig, AuditLogEntry } from '../types'
-import type { PaginatedResponse } from '@avdan/types'
+import type { PlatformConfig } from '../types'
 
 export const configService = {
   // Backend wraps the config dict under a `config` key (`PlatformConfigResponse`) and expects
@@ -17,7 +16,4 @@ export const configService = {
     })
     return res.config
   },
-
-  getAuditLog: (params?: Record<string, string>) =>
-    apiClient.get<PaginatedResponse<AuditLogEntry>>('/admin/audit-log', params),
 }

@@ -30,15 +30,3 @@ export interface PlatformConfig {
   escrow_release_hours: number
   order_cancellation_window_minutes: number
 }
-
-export interface AuditLogEntry {
-  id: string
-  admin_id: string
-  /** Name, else email, of whoever did it. */
-  actor_name: string | null
-  action: string
-  resource: string
-  resource_id: string | null
-  metadata: Record<string, unknown> | null
-  created_at: string
-}

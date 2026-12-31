@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   BarChart2,
   Building2,
+  History,
   Landmark,
   LayoutDashboard,
   MessageSquare,
@@ -64,6 +65,7 @@ export const navGroups: { heading: string; items: NavItem[] }[] = [
     items: [
       { label: 'Escrow', href: ROUTES.escrow, icon: Lock, permission: 'escrow:view' },
       { label: 'Financial Tracker', href: ROUTES.finance, icon: Landmark, permission: 'finance:view' },
+      { label: 'Activity log', href: ROUTES.activity, icon: History, permission: 'audit:view' },
       { label: 'Config', href: ROUTES.config, icon: Settings, permission: 'config:view' },
     ],
   },

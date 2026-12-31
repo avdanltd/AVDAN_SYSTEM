@@ -507,12 +507,13 @@ class WalletService:
         return request
 
     def _audit(self, admin_id: str, action: str, request: PayoutRequest, before: dict, after: dict) -> None:
-        from services.analytics.models import AuditLog
+        from services.analytics.audit import record_audit
 
-        self.db.add(AuditLog(
-            actor_id=uuid.UUID(admin_id), action=action, target_type="payout_request",
-            target_id=str(request.id), before=before, after=after,
-        ))
+        record_audit(
+            self.db, admin_id, action, "payout_request", request.id, before, after,
+            reason=after.get("note"),
+            amount_kobo=after.get("approved_kobo") or request.requested_kobo,
+        )
 
     async def _assert_destination_unchanged(self, request: PayoutRequest, owner: object) -> None:
         """The money must go to the account the admin sees on the request. Requests made before the

@@ -428,7 +428,7 @@ class ReviewService:
         } for r in rows]
 
     async def _moderate(self, review_id: str, admin_id: str, hide: bool, reason: str | None) -> Review:
-        from services.analytics.models import AuditLog
+        from services.analytics.audit import record_audit
 
         try:
             rid = uuid.UUID(review_id)
@@ -451,11 +451,10 @@ class ReviewService:
             review.status, review.hidden_by, review.hidden_at, review.hidden_reason = (
                 ReviewStatus.VISIBLE, None, None, None,
             )
-        self.db.add(AuditLog(
-            actor_id=uuid.UUID(admin_id), action="review.hide" if hide else "review.unhide",
-            target_type="review", target_id=str(review.id), before=before,
-            after={"status": review.status, "reason": reason},
-        ))
+        record_audit(
+            self.db, admin_id, "review.hide" if hide else "review.unhide", "review", review.id,
+            before, {"status": review.status, "reason": reason}, reason=reason if hide else None,
+        )
         await self.db.flush()
         if review.target_type == ReviewTarget.PRODUCT and review.product_id:
             await self._recompute_product(review.product_id)

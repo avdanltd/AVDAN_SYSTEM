@@ -54,7 +54,14 @@ class AuditLogEntryResponse(BaseModel):
     action: str
     resource: str
     resource_id: str | None
-    metadata: dict | None
+    metadata: dict | None  # what it became (the "after")
+    before: dict | None = None
+    actor_role: str | None = None
+    actor_role_label: str | None = None
+    reason: str | None = None
+    target_label: str | None = None
+    amount_kobo: int | None = None
+    reference: str | None = None
     created_at: str
 
 
