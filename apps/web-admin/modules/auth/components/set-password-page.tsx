@@ -1,5 +1,6 @@
 'use client'
 
+import { ROLE_LABELS } from '@avdan/types'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -38,7 +39,7 @@ export function SetPasswordPage() {
               {[
                 ['Name', invite.data.name ?? '—'],
                 ['Email', invite.data.email ?? '—'],
-                ['Role', invite.data.role.replace(/^\w/, (c) => c.toUpperCase())],
+                ['Role', ROLE_LABELS[invite.data.role] ?? invite.data.role],
               ].map(([term, value]) => (
                 <div key={term} className="flex justify-between gap-3 py-2.5">
                   <dt className="text-muted-foreground">{term}</dt>

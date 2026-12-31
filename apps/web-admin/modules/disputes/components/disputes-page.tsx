@@ -85,7 +85,7 @@ export function DisputesPage() {
           </Button>
         }
       />
-      <ReadOnlyNotice>You can read cases, but only an administrator can release or refund money.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="disputes:resolve">You can read cases, but only an administrator can release or refund money.</ReadOnlyNotice>
       <FilterTabs<Tab>
         label="Dispute status"
         value={tab}

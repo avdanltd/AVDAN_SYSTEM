@@ -15,7 +15,7 @@ import {
   formatTime,
   lagosDateKey,
 } from '@avdan/ui'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useUpdateConfig } from '../hooks/use-update-config'
 import type { DeliveryPromo, PlatformConfig } from '../types'
 
@@ -51,7 +51,7 @@ function endsAt(draft: Draft): string | null {
  * charges are never discounted.
  */
 export function PromotionPanel({ config }: { config: PlatformConfig }) {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('config:edit')
   const { mutate: updateConfig, isPending, error, reset } = useUpdateConfig()
   const saved = config.delivery_promo ?? DEFAULT_PROMO
   const [draft, setDraft] = useState<Draft>(() => toDraft(saved))

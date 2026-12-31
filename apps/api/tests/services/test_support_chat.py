@@ -10,7 +10,7 @@ from tests.services.test_admin_attention import run
 def test_a_person_writes_staff_reply_and_ticks_follow() -> None:
     async def body(db):  # type: ignore[no-untyped-def]
         cust = await _user(db, "customer")
-        staff = await _user(db, "support")
+        staff = await _user(db, "customer_service")
         svc = SupportService(db)
         conv = await svc.conversation_for(cust.id)
         assert (await svc.conversation_for(cust.id)).id == conv.id  # one thread per person
@@ -36,7 +36,7 @@ def test_a_person_writes_staff_reply_and_ticks_follow() -> None:
 def test_internal_notes_stay_with_staff_and_do_not_reopen() -> None:
     async def body(db):  # type: ignore[no-untyped-def]
         cust = await _user(db, "customer")
-        staff = await _user(db, "admin")
+        staff = await _user(db, "super_admin")
         svc = SupportService(db)
         conv = await svc.conversation_for(cust.id)
         await svc.post(conv, sender_id=str(cust.id), sender_role="user", body="hi")
@@ -92,8 +92,8 @@ def test_live_chat_over_http_and_websocket(client, monkeypatch) -> None:  # type
         app_session_factory(create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)),
     )
 
-    cust_id, staff_id = _commit_users("customer", "support")
-    cust, staff = _auth(cust_id, "customer"), _auth(staff_id, "support")
+    cust_id, staff_id = _commit_users("customer", "customer_service")
+    cust, staff = _auth(cust_id, "customer"), _auth(staff_id, "customer_service")
     cust_token = cust["Authorization"].split()[1]
     staff_token = staff["Authorization"].split()[1]
 
@@ -161,7 +161,7 @@ def test_old_vendor_messages_move_into_the_support_thread() -> None:
 
     async def body(db):  # type: ignore[no-untyped-def]
         owner, vendor = await _vendor(db)
-        staff = await _user(db, "admin")
+        staff = await _user(db, "super_admin")
         from datetime import UTC, datetime, timedelta
 
         t0 = datetime.now(UTC) - timedelta(hours=1)  # real messages arrive at different moments

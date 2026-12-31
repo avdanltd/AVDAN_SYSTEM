@@ -18,23 +18,20 @@ import {
   Notice,
   ResponsiveDialog,
 } from '@avdan/ui'
+import { ROLE_DESCRIPTIONS } from '@avdan/types'
 import { useCreateAdmin } from '../hooks/use-create-admin'
+import { CREATE_ROLES, roleLabel } from '../roles'
 
 const createAdminSchema = z.object({
   name: z.string().trim().min(2, 'Name is required'),
   email: z.string().trim().email('Valid email is required'),
   phone: z.string().optional(),
-  role: z.enum(['admin', 'support', 'agent', 'rider']),
+  role: z.enum(CREATE_ROLES),
 })
 
 type CreateAdminFormValues = z.infer<typeof createAdminSchema>
 
-const STAFF_ROLES: { value: CreateAdminFormValues['role']; label: string }[] = [
-  { value: 'support', label: 'Support' },
-  { value: 'admin', label: 'Admin' },
-  { value: 'agent', label: 'Hub agent' },
-  { value: 'rider', label: 'Rider' },
-]
+const ROLE_OPTIONS = CREATE_ROLES.map((value) => ({ value, label: roleLabel(value) }))
 
 /** Mount only while open, so each invitation starts from an empty form. */
 export function CreateAdminDialog({ onClose }: { onClose: () => void }) {
@@ -43,7 +40,7 @@ export function CreateAdminDialog({ onClose }: { onClose: () => void }) {
 
   const form = useForm<CreateAdminFormValues>({
     resolver: zodResolver(createAdminSchema),
-    defaultValues: { name: '', email: '', phone: '', role: 'support' },
+    defaultValues: { name: '', email: '', phone: '', role: 'customer_service' },
   })
 
   function handleSubmit(values: CreateAdminFormValues) {
@@ -115,7 +112,8 @@ export function CreateAdminDialog({ onClose }: { onClose: () => void }) {
             render={({ field }) => (
               <FormItem className="flex flex-col">
                 <FormLabel>Role</FormLabel>
-                <FilterSelect label="Role" value={field.value} onChange={field.onChange} options={STAFF_ROLES} className="w-full" />
+                <FilterSelect label="Role" value={field.value} onChange={field.onChange} options={ROLE_OPTIONS} className="w-full" />
+                <p className="text-xs text-muted-foreground" aria-live="polite">{ROLE_DESCRIPTIONS[field.value]}</p>
                 <FormMessage />
               </FormItem>
             )}

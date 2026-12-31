@@ -24,6 +24,9 @@ export interface User {
   phone: string | null
   role: string
   status: string
+  /** The role's name for screens, and what it may do (from the API; see @avdan/types). */
+  role_label?: string
+  permissions?: string[]
 }
 
 export interface InvitePreview {

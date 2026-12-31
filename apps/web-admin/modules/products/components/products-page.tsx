@@ -16,7 +16,7 @@ import {
 } from '@avdan/ui'
 import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { PageWrapper } from '@/components/layout/page-wrapper'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useAdminProducts } from '../hooks/use-admin-products'
 import { useProductCounts } from '../hooks/use-product-counts'
 import { PRODUCT_STATUS_LABELS } from '../status'
@@ -45,7 +45,7 @@ interface ProductsPageProps {
 
 export function ProductsPage({ vendorId, vendorName, embedded = false, onReviewingChange }: ProductsPageProps = {}) {
   const router = useRouter()
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('products:edit')
   const [page, setPage] = useState(1)
   // A vendor's own page opens on everything they have; the all-vendors queue opens on what is waiting.
   const [status, setStatus] = useState(vendorId ? '__all__' : 'PENDING')
@@ -199,7 +199,7 @@ export function ProductsPage({ vendorId, vendorName, embedded = false, onReviewi
               description="Set the price customers see; the difference from the vendor's price is the platform's gain."
             />
           </div>
-          <ReadOnlyNotice />
+          <ReadOnlyNotice permission="products:edit" />
         </>
       )}
 

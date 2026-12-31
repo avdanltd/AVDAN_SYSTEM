@@ -334,7 +334,7 @@ class ReviewService:
             raise ValidationException("You have already reported this review.") from None
         now = datetime.now(UTC)
         for admin_id in (await self.db.execute(
-            select(User.id).where(User.role == "admin", User.status == "active")
+            select(User.id).where(User.role == "super_admin", User.status == "active")
         )).scalars().all():
             self.db.add(Notification(user_id=admin_id, type="review_report", channel="in_app", sent_at=now, content={
                 "title": "Review reported", "body": f"A review was reported as {reason}. Open Reviews to look at it.",

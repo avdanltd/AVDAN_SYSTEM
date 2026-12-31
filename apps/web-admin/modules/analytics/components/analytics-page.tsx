@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useState } from 'react'
 import { Download, RefreshCw } from 'lucide-react'
 
@@ -25,6 +26,7 @@ const RANGES: { value: VolumeRange; label: string }[] = [
 ]
 
 export function AnalyticsPage() {
+  const canSeeMoney = useCan('analytics:money')
   const [range, setRange] = useState<VolumeRange>('30d')
   const overview = usePlatformOverview()
   const volume = useOrderVolume(range)
@@ -41,8 +43,12 @@ export function AnalyticsPage() {
     if (!volume.data) return
     downloadCsv(
       `avdan-analytics-${range}-${lagosDateKey()}.csv`,
-      ['Period (Lagos)', 'Orders', 'Order value (kobo)', 'Released revenue (kobo)'],
-      volume.data.data.map((d) => [d.period, d.order_count, d.volume_kobo, d.released_revenue_kobo]),
+      canSeeMoney
+        ? ['Period (Lagos)', 'Orders', 'Order value (kobo)', 'Released revenue (kobo)']
+        : ['Period (Lagos)', 'Orders'],
+      volume.data.data.map((d) =>
+        canSeeMoney ? [d.period, d.order_count, d.volume_kobo, d.released_revenue_kobo] : [d.period, d.order_count],
+      ),
     )
   }
 
@@ -77,19 +83,19 @@ export function AnalyticsPage() {
       {(volume.isLoading || volume.data) && (
         <StatGrid cols={3}>
           <StatCard label="Orders placed" value={orders ?? '—'} hint={`Last ${label}`} loading={volume.isLoading} />
-          <StatCard
+          {canSeeMoney && (<StatCard
             label="Order value"
             value={value !== undefined ? formatKobo(value) : '—'}
             hint="Without unpaid, cancelled, rejected"
             loading={volume.isLoading}
-          />
-          <StatCard
+          />)}
+          {canSeeMoney && (<StatCard
             tone="blue"
             label="AVDAN revenue"
             value={volume.data ? formatKobo(volume.data.released_revenue_kobo) : '—'}
             hint={`Released in the last ${label}`}
             loading={volume.isLoading}
-          />
+          />)}
         </StatGrid>
       )}
 
@@ -104,7 +110,7 @@ export function AnalyticsPage() {
           failed={volume.isError}
           onRetry={() => void volume.refetch()}
         />
-        <ChartPanel
+        {canSeeMoney && (<ChartPanel
           title="Released revenue"
           description={`AVDAN's actual earnings, last ${label}`}
           points={labelled((d) => d.released_revenue_kobo)}
@@ -115,10 +121,10 @@ export function AnalyticsPage() {
           loading={volume.isLoading}
           failed={volume.isError}
           onRetry={() => void volume.refetch()}
-        />
+        />)}
       </div>
-      <p className="text-xs text-muted-foreground">{REVENUE_NOTE}</p>
-      <ChartPanel
+      {canSeeMoney && <p className="text-xs text-muted-foreground">{REVENUE_NOTE}</p>}
+      {canSeeMoney && (<ChartPanel
         title="Order value"
         description="Value of orders placed, leaving out unpaid, cancelled and rejected ones"
         points={labelled((d) => d.volume_kobo)}
@@ -129,7 +135,7 @@ export function AnalyticsPage() {
         loading={volume.isLoading}
         failed={volume.isError}
         onRetry={() => void volume.refetch()}
-      />
+      />)}
 
       <h2 className="mt-1 text-base font-bold">Right now</h2>
       {overview.isError && (

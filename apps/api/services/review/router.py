@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from core.dependencies import CurrentUser, get_current_user, require_role
+from core.permissions import require_permission
 from services.review.schemas import (
     AdminReviewResponse,
     HideReviewRequest,
@@ -92,7 +93,7 @@ async def admin_list_reviews(
     reported: bool = Query(default=False, description="Only reviews with open reports"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin")),
+    _current_user: CurrentUser = Depends(require_permission("reviews:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedAdminReviewsResponse:
     return PaginatedAdminReviewsResponse(
@@ -104,7 +105,7 @@ async def admin_list_reviews(
 async def admin_hide_review(
     review_id: str,
     data: HideReviewRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("reviews:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> AdminReviewResponse:
     """Take a review down (abuse, spam, wrong target). It stops counting toward averages."""
@@ -116,7 +117,7 @@ async def admin_hide_review(
 @admin_router.post("/{review_id}/dismiss-reports", response_model=AdminReviewResponse)
 async def admin_dismiss_reports(
     review_id: str,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("reviews:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> AdminReviewResponse:
     """The review is fine: close its open reports and leave it up."""
@@ -128,7 +129,7 @@ async def admin_dismiss_reports(
 @admin_router.post("/{review_id}/unhide", response_model=AdminReviewResponse)
 async def admin_unhide_review(
     review_id: str,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("reviews:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> AdminReviewResponse:
     svc = ReviewService(db)

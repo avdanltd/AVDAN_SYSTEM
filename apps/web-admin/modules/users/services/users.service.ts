@@ -15,6 +15,9 @@ export const usersService = {
   updateStatus: (id: string, status: string) =>
     apiClient.patch<AdminUser>(`/admin/users/${id}/status`, { status }),
 
+  changeRole: (id: string, role: string) =>
+    apiClient.patch<AdminUser>(`/admin/users/${id}/role`, { role }),
+
   createAdmin: (payload: CreateAdminPayload) =>
     apiClient.post<AdminUser>('/admin/users', payload),
 

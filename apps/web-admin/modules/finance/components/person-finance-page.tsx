@@ -85,7 +85,7 @@ export function PersonFinancePage({ kind, userId }: { kind: FinanceKind; userId:
           </Button>
         }
       />
-      <ReadOnlyNotice />
+      <ReadOnlyNotice permission="finance:edit" />
 
       {!notFound && (
         <PeriodPicker

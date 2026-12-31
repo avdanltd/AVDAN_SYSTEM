@@ -198,8 +198,12 @@ def build_password_reset_email(
 
 
 _ROLE_LABELS = {
-    "admin": "an administrator",
-    "support": "a support agent",
+    "super_admin": "a super admin",
+    "customer_service": "a customer service agent",
+    "sales": "a member of the sales team",
+    "logistics": "a member of the logistics team",
+    "finance": "a member of the finance team",
+    "marketing": "a member of the marketing team",
     "agent": "a hub agent",
     "rider": "a rider",
 }

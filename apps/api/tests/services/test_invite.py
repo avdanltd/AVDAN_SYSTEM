@@ -114,7 +114,7 @@ def test_resend_invalidates_the_old_link(sent) -> None:  # type: ignore[no-untyp
 def test_revoke_removes_unclaimed_account_and_kills_link(sent) -> None:  # type: ignore[no-untyped-def]
     async def body(db):  # type: ignore[no-untyped-def]
         svc = AuthService(db, FakeRedis())
-        user = await svc.create_privileged_user(_req("admin"))
+        user = await svc.create_privileged_user(_req("super_admin"))
         token = _token_from(sent[0][3])
         assert "admin." in sent[0][3]
         await svc.revoke_invite(str(user.id))

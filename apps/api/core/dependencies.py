@@ -5,6 +5,7 @@ from fastapi import Cookie, Depends, Header
 
 from core.exceptions import AuthException, ForbiddenException
 from core.redis import get_redis
+from core.roles import normalize_role
 from core.security import decode_token
 from core.session_guard import check_token
 
@@ -44,7 +45,7 @@ async def get_current_user(
     # at once instead of working until the 15-minute token expires.
     await check_token(redis, payload)
 
-    return CurrentUser(user_id=str(user_id), role=str(role))
+    return CurrentUser(user_id=str(user_id), role=normalize_role(str(role)))
 
 
 def require_role(*roles: str) -> Callable[[CurrentUser], CurrentUser]:

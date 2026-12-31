@@ -19,7 +19,7 @@ from services.auth.models import User
 from services.notification.models import Notification
 from services.support.models import ConversationStatus, SupportConversation, SupportMessage
 
-STAFF_ROLES = ("admin", "support")
+STAFF_ROLES = ("super_admin", "customer_service")  # roles with `support` access
 MAX_LEN = 2000
 HISTORY = 200
 AVAILABLE_KEY = "support:available"  # Redis set of staff user ids who are taking chats

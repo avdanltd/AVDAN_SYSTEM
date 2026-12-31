@@ -99,7 +99,7 @@ def test_only_the_customer_and_staff_can_read_an_orders_escrow() -> None:
         with pytest.raises(ForbiddenException):  # another customer
             await svc.get_escrow_for_order("o", str(uuid.uuid4()), "customer")
         assert (await svc.get_escrow_for_order("o", str(owner), "customer")).amount_kobo == 1500
-        assert (await svc.get_escrow_for_order("o", str(uuid.uuid4()), "support")).amount_kobo == 1500
+        assert (await svc.get_escrow_for_order("o", str(uuid.uuid4()), "customer_service")).amount_kobo == 1500
     run(body)
 
 

@@ -12,7 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import AsyncSessionLocal, get_db
 from core.dependencies import CurrentUser, get_current_user, require_role
 from core.exceptions import ForbiddenException
+from core.permissions import require_permission
 from core.redis import redis_pool
+from core.roles import normalize_role
 from core.security import decode_token
 from services.storage.schemas import PresignUploadResponse
 from services.storage.service import StorageService
@@ -132,7 +134,7 @@ async def message_image(
 async def inbox(
     status: str | None = None,
     scope: str = "all",  # all | unassigned | mine
-    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    current_user: CurrentUser = Depends(require_permission("support:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     return {"items": await SupportService(db).inbox(status=status, scope=scope, staff_id=current_user.user_id)}
@@ -141,7 +143,7 @@ async def inbox(
 @staff_router.get("/by-user/{user_id}")
 async def conversation_of_user(
     user_id: str,
-    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    current_user: CurrentUser = Depends(require_permission("support:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """The thread of one person (for example a vendor, from their admin page); created if new."""
@@ -153,7 +155,7 @@ async def conversation_of_user(
 @staff_router.get("/by-vendor/{vendor_id}")
 async def conversation_of_vendor(
     vendor_id: str,
-    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    current_user: CurrentUser = Depends(require_permission("support:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """The thread of a vendor's owner, from the vendor's admin page; created if new."""
@@ -168,7 +170,7 @@ async def conversation_of_vendor(
 @staff_router.get("/conversations/{conversation_id}")
 async def open_conversation(
     conversation_id: str,
-    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    current_user: CurrentUser = Depends(require_permission("support:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     svc = SupportService(db)
@@ -183,7 +185,7 @@ async def open_conversation(
 async def staff_send(
     conversation_id: str,
     data: SendMessageRequest,
-    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    current_user: CurrentUser = Depends(require_permission("support:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     svc = SupportService(db)
@@ -204,7 +206,7 @@ async def staff_send(
 @staff_router.post("/conversations/{conversation_id}/read", status_code=204)
 async def staff_read(
     conversation_id: str,
-    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    current_user: CurrentUser = Depends(require_permission("support:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     svc = SupportService(db)
@@ -218,7 +220,7 @@ async def staff_read(
 @staff_router.post("/conversations/{conversation_id}/claim")
 async def claim(
     conversation_id: str,
-    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    current_user: CurrentUser = Depends(require_permission("support:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     svc = SupportService(db)
@@ -236,7 +238,7 @@ async def claim(
 async def set_status(
     conversation_id: str,
     data: StatusRequest,
-    current_user: CurrentUser = Depends(require_role(*STAFF_ROLES)),
+    current_user: CurrentUser = Depends(require_permission("support:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     svc = SupportService(db)
@@ -252,7 +254,7 @@ async def set_status(
 
 @staff_router.put("/availability", status_code=204)
 async def set_availability(
-    data: AvailabilityRequest, current_user: CurrentUser = Depends(require_role(*STAFF_ROLES))
+    data: AvailabilityRequest, current_user: CurrentUser = Depends(require_permission("support:edit"))
 ) -> Response:
     import redis.asyncio as aioredis
 
@@ -283,7 +285,7 @@ async def chat_socket(websocket: WebSocket) -> None:
     if not payload:
         await websocket.close(code=1008, reason="Authentication required")
         return
-    uid, role = str(payload.get("sub")), str(payload.get("role"))
+    uid, role = str(payload.get("sub")), normalize_role(str(payload.get("role")))
     redis = aioredis.Redis(connection_pool=redis_pool)
     try:
         await check_token(redis, payload)

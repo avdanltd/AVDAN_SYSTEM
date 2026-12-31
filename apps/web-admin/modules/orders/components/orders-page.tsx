@@ -180,7 +180,7 @@ export function OrdersPage({ activeOnly = false }: { activeOnly?: boolean }) {
           </Button>
         }
       />
-      <ReadOnlyNotice />
+      <ReadOnlyNotice permission="orders:status" />
 
       <DateRangeBar
         preset={preset}

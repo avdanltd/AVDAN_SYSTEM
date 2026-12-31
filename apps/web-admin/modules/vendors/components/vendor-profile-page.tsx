@@ -8,7 +8,7 @@ import { Button, Notice, PageHeader, Panel, RecordStatusPill, Skeleton, StateVie
 import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ROUTES } from '@/config/routes'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useVendorProfile } from '../hooks/use-vendor-profile'
 import { VendorBusinessCard } from './vendor-business-card'
 import { VendorMessages } from './vendor-messages'
@@ -33,7 +33,7 @@ const contactLink = 'inline-flex min-h-11 items-center text-info hover:underline
  * the conversation with them. Approve / suspend / reject live here too.
  */
 export function VendorProfilePage({ vendorId }: { vendorId: string }) {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('vendors:edit')
   const { data: v, isLoading, error, refetch } = useVendorProfile(vendorId)
   const [action, setAction] = useState<VendorStatusAction | null>(null)
 
@@ -111,7 +111,7 @@ export function VendorProfilePage({ vendorId }: { vendorId: string }) {
           )
         }
       />
-      <ReadOnlyNotice>You can view this profile and message the vendor. Approvals and branch links need an administrator.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="vendors:edit">You can view this profile and message the vendor. Approvals and branch links need an administrator.</ReadOnlyNotice>
 
       {v.missing.length > 0 && (
         <Notice tone="gold" icon={<AlertTriangle className="h-4 w-4" />}>

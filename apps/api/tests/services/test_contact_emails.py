@@ -9,7 +9,7 @@ from services.notification.emails import (
 def test_customer_gets_hello_everyone_else_gets_info() -> None:
     assert contact_email_for("customer") == "hello@avdanstore.com"
     assert contact_email_for(None) == "hello@avdanstore.com"
-    for role in ("vendor", "rider", "agent", "admin", "support"):
+    for role in ("vendor", "rider", "agent", "super_admin", "customer_service"):
         assert contact_email_for(role) == "info@avdanstore.com"
 
 

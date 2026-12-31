@@ -9,7 +9,7 @@ import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ROUTES } from '@/config/routes'
 import { ApiClientError } from '@/lib/api-client'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useAdminDispute } from '../hooks/use-admin-dispute'
 import { useDisputeOrder } from '../hooks/use-dispute-orders'
 import { raisedBy, shortRef, words } from './labels'
@@ -37,7 +37,7 @@ export function DisputeDetailPage({ disputeId }: { disputeId: string }) {
   const { data: dispute, isLoading, error, refetch } = useAdminDispute(disputeId)
   const orderQuery = useDisputeOrder(dispute?.order_id)
   const order = orderQuery.data
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('disputes:resolve')
 
   if (isLoading) {
     return (
@@ -82,7 +82,7 @@ export function DisputeDetailPage({ disputeId }: { disputeId: string }) {
         description={`Order ${shortRef(dispute.order_id)} · Raised ${formatDateTime(dispute.created_at)} WAT`}
         actions={<RecordStatusPill status={dispute.status} />}
       />
-      <ReadOnlyNotice>You can read this case, but only an administrator can release or refund money.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="disputes:resolve">You can read this case, but only an administrator can release or refund money.</ReadOnlyNotice>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel>

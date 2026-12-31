@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from core.dependencies import CurrentUser, require_role
 from core.limiter import limiter
+from core.permissions import require_permission
 from core.redis import get_redis
 from services.dispatch.schemas import (
     AssignRiderRequest,
@@ -113,7 +114,7 @@ async def update_location(
 async def assign_rider(
     order_id: str,
     data: AssignRiderRequest,
-    _current_user: CurrentUser = Depends(require_role("admin")),
+    _current_user: CurrentUser = Depends(require_permission("dispatch:edit")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> AssignRiderResponse:
@@ -448,7 +449,7 @@ async def get_rider_payout_account(
 @router.get("/riders/available", response_model=list[RiderResponse])
 async def get_available_riders(
     zone_id: str | None = Query(default=None),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("dispatch:view")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> list[RiderResponse]:
@@ -460,7 +461,7 @@ async def get_available_riders(
 
 @router.get("/riders", response_model=list[RiderResponse])
 async def list_all_riders(
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("dispatch:view")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> list[RiderResponse]:

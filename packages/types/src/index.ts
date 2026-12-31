@@ -2,7 +2,17 @@ export type * from './generated'
 
 // Hand-written types that supplement the generated API types
 
-export type UserRole = 'customer' | 'vendor' | 'rider' | 'agent' | 'admin' | 'support'
+export type UserRole =
+  | 'customer'
+  | 'vendor'
+  | 'rider'
+  | 'agent'
+  | 'super_admin'
+  | 'customer_service'
+  | 'sales'
+  | 'logistics'
+  | 'finance'
+  | 'marketing'
 
 export type OrderStatus =
   | 'PENDING'
@@ -87,3 +97,4 @@ export * from './order-stats'
 export * from './legal'
 
 export { CONTACT_EMAILS } from './contact-emails'
+export * from './permissions'

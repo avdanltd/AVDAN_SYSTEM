@@ -11,7 +11,10 @@ from models.base import BaseModel
 if TYPE_CHECKING:
     pass
 
-UserRole = Literal["customer", "vendor", "rider", "agent", "admin", "support"]
+UserRole = Literal[
+    "customer", "vendor", "rider", "agent",
+    "super_admin", "customer_service", "sales", "logistics", "finance", "marketing",
+]
 UserStatus = Literal["pending", "active", "suspended", "banned"]
 
 

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import type { BranchRequest } from '@avdan/types'
 import { ActionDialog, Button, InlineError, Input, Label, Panel, StatusPill, formatDateTime } from '@avdan/ui'
 import { ROUTES } from '@/config/routes'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useBranchActions, useBranchRequests } from '../hooks/use-branches'
 
 /**
@@ -14,7 +14,7 @@ import { useBranchActions, useBranchRequests } from '../hooks/use-branches'
  * open the vendor and message them for proof before approving.
  */
 export function BranchRequestsPanel() {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('vendors:edit')
   const { data, isError, refetch } = useBranchRequests()
   const { approve, reject } = useBranchActions()
   const [approving, setApproving] = useState<BranchRequest | null>(null)

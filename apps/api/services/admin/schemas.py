@@ -239,3 +239,7 @@ class UserCountsResponse(BaseModel):
     total: int
     by_role: dict[str, int]
     by_status: dict[str, int]
+
+
+class ChangeStaffRoleRequest(BaseModel):
+    role: Literal["super_admin", "customer_service", "sales", "logistics", "finance", "marketing"]

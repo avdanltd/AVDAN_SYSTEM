@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from core.dependencies import CurrentUser, get_current_user
 from core.exceptions import ForbiddenException, NotFoundException, ValidationException
+from core.permissions import is_staff
 from services.storage.schemas import PresignUploadRequest, PresignUploadResponse
 from services.storage.service import StorageService
 
@@ -88,7 +89,7 @@ async def get_qa_evidence(
     except ValueError as exc:
         raise NotFoundException("Evidence not found") from exc
 
-    if current_user.role not in {"admin", "support", "agent"}:
+    if current_user.role != "agent" and not is_staff(current_user.role):
         raise ForbiddenException("You cannot view QA evidence")
 
     if current_user.role == "agent":

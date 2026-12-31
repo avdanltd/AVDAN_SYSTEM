@@ -10,7 +10,7 @@ import { ROUTES } from '@/config/routes'
 import { formatKobo } from '@/lib/format'
 import { useAttention } from '@/modules/attention/hooks/use-attention'
 import type { Attention } from '@/modules/attention/services/attention.service'
-import { useIsAdmin, useSession } from '@/modules/auth/hooks/use-session'
+import { useCan, useSession } from '@/modules/auth/hooks/use-session'
 import { useAdminDisputes } from '@/modules/disputes/hooks/use-admin-disputes'
 import { downloadCsv } from '@/modules/finance/lib/csv'
 import { useOrderVolume } from '../hooks/use-order-volume'
@@ -20,9 +20,9 @@ import { ChartPanel, nairaTick } from './chart-panel'
 import { REVENUE_NOTE } from './revenue-note'
 import { StatGrid } from './stat-grid'
 
-const QUEUES: { key: keyof Attention; label: string; href: string; icon: typeof Truck; adminOnly?: boolean }[] = [
+const QUEUES: { key: keyof Attention; label: string; href: string; icon: typeof Truck }[] = [
   { key: 'dispatch', label: 'Awaiting dispatch', href: ROUTES.dispatch, icon: Truck },
-  { key: 'payouts', label: 'Payout requests', href: ROUTES.payouts, icon: Wallet, adminOnly: true },
+  { key: 'payouts', label: 'Payout requests', href: ROUTES.payouts, icon: Wallet },
   { key: 'disputes', label: 'Open disputes', href: ROUTES.disputes, icon: AlertTriangle },
   { key: 'vendors', label: 'Vendor approvals', href: ROUTES.vendors, icon: Store },
   { key: 'products', label: 'Product approvals', href: ROUTES.products, icon: PackageCheck },
@@ -32,11 +32,13 @@ const ROW = 'flex min-h-14 items-center gap-3 border-t border-border py-2.5 firs
 
 export function DashboardPage() {
   const { user } = useSession()
-  const isAdmin = useIsAdmin()
+  const canSeeMoney = useCan('dashboard:money')
+  const canSeeDisputes = useCan('disputes:view')
+  const permissions = user?.permissions ?? []
   const overview = usePlatformOverview()
   const volume = useOrderVolume('30d')
   const attention = useAttention()
-  const disputes = useAdminDisputes({ page: '1', page_size: '5', status: 'open' })
+  const disputes = useAdminDisputes({ page: '1', page_size: '5', status: 'open' }, canSeeDisputes)
 
   const o = overview.data
   const points = volume.data?.data
@@ -46,7 +48,7 @@ export function DashboardPage() {
     void overview.refetch()
     void volume.refetch()
     void attention.refetch()
-    void disputes.refetch()
+    if (canSeeDisputes) void disputes.refetch()
   }
 
   function handleExport() {
@@ -55,18 +57,28 @@ export function DashboardPage() {
       ['Active Orders', o.active_orders],
       ['Orders Today', o.orders_today],
       ['Riders Online', o.riders_online],
-      ['Revenue released today (kobo)', o.released_revenue_today_kobo],
-      ['Total GMV (kobo)', o.gmv_total_kobo],
-      ['Ordered Today (kobo)', o.gmv_today_kobo],
+      ...(canSeeMoney
+        ? [
+            ['Revenue released today (kobo)', o.released_revenue_today_kobo],
+            ['Total GMV (kobo)', o.gmv_total_kobo],
+            ['Ordered Today (kobo)', o.gmv_today_kobo],
+          ]
+        : []),
       ['Pending Disputes', o.pending_disputes],
       [],
-      ['Date', 'Order Count', 'Order value (kobo)', 'Released revenue (kobo)'],
-      ...volume.data.data.map((d) => [d.period.slice(0, 10), d.order_count, d.volume_kobo, d.released_revenue_kobo]),
+      canSeeMoney
+        ? ['Date', 'Order Count', 'Order value (kobo)', 'Released revenue (kobo)']
+        : ['Date', 'Order Count'],
+      ...volume.data.data.map((d) =>
+        canSeeMoney
+          ? [d.period.slice(0, 10), d.order_count, d.volume_kobo, d.released_revenue_kobo]
+          : [d.period.slice(0, 10), d.order_count],
+      ),
     ])
   }
 
   const queues = attention.data
-    ? QUEUES.filter((q) => (isAdmin || !q.adminOnly) && attention.data[q.key] > 0)
+    ? QUEUES.filter((q) => permissions.includes(`${q.key}:view`) && attention.data[q.key] > 0)
     : []
   const hasStats = overview.isLoading || Boolean(o)
 
@@ -123,7 +135,7 @@ export function DashboardPage() {
             href={ROUTES.onlineRiders}
             linkAs={Link}
           />
-          <StatCard
+          {canSeeMoney && (<StatCard
             tone="blue"
             label="Revenue today"
             value={o ? formatKobo(o.released_revenue_today_kobo) : '—'}
@@ -131,15 +143,15 @@ export function DashboardPage() {
             loading={overview.isLoading}
             href={ROUTES.revenue}
             linkAs={Link}
-          />
-          <StatCard
+          />)}
+          {canSeeMoney && (<StatCard
             label="Total GMV"
             value={o ? formatKobo(o.gmv_total_kobo) : '—'}
             hint={o ? `${formatKobo(o.gmv_today_kobo)} ordered today` : undefined}
             loading={overview.isLoading}
             href={ROUTES.gmv}
             linkAs={Link}
-          />
+          />)}
         </StatGrid>
       )}
 
@@ -155,7 +167,7 @@ export function DashboardPage() {
           failed={volume.isError}
           onRetry={() => void volume.refetch()}
         />
-        <ChartPanel
+        {canSeeMoney && (<ChartPanel
           title="AVDAN revenue"
           description="Released earnings, last 30 days"
           total={volume.data ? formatKobo(volume.data.released_revenue_kobo) : undefined}
@@ -167,11 +179,11 @@ export function DashboardPage() {
           loading={volume.isLoading}
           failed={volume.isError}
           onRetry={() => void volume.refetch()}
-        />
+        />)}
       </div>
-      <p className="text-xs text-muted-foreground">{REVENUE_NOTE}</p>
+      {canSeeMoney && <p className="text-xs text-muted-foreground">{REVENUE_NOTE}</p>}
 
-      <ChartPanel
+      {canSeeMoney && (<ChartPanel
         title="Order value"
         description="Orders placed in the last 30 days, leaving out unpaid, cancelled and rejected ones"
         total={points ? formatKobo(points.reduce((sum, d) => sum + d.volume_kobo, 0)) : undefined}
@@ -183,7 +195,7 @@ export function DashboardPage() {
         loading={volume.isLoading}
         failed={volume.isError}
         onRetry={() => void volume.refetch()}
-      />
+      />)}
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Panel className="min-w-0">
@@ -213,7 +225,7 @@ export function DashboardPage() {
           )}
         </Panel>
 
-        <Panel className="min-w-0">
+        {canSeeDisputes && (<Panel className="min-w-0">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-bold">Recent disputes</h2>
@@ -247,7 +259,7 @@ export function DashboardPage() {
               ))}
             </ul>
           )}
-        </Panel>
+        </Panel>)}
       </div>
     </PageWrapper>
   )

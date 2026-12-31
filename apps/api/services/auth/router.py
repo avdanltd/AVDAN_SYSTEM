@@ -8,6 +8,7 @@ from core.database import get_db
 from core.dependencies import CurrentUser, get_current_user
 from core.exceptions import AuthException, ValidationException
 from core.limiter import limiter
+from core.permissions import ROLE_LABELS, permissions_for
 from core.redis import get_redis
 from services.auth.schemas import (
     ChangePasswordRequest,
@@ -16,6 +17,7 @@ from services.auth.schemas import (
     InvitePreviewResponse,
     LoginRequest,
     LogoutRequest,
+    MeResponse,
     OtpRequest,
     OtpVerifyRequest,
     PushTokenRequest,
@@ -315,15 +317,19 @@ async def change_password(
     return {"message": "Password changed"}
 
 
-@router.get("/me", response_model=UserResponse)
+@router.get("/me", response_model=MeResponse)
 async def get_me(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
-) -> UserResponse:
+) -> MeResponse:
     svc = AuthService(db, redis)
     user = await svc.get_user_by_id(current_user.user_id)
-    return _user_response(user)
+    return MeResponse(
+        **_user_response(user).model_dump(),
+        role_label=ROLE_LABELS.get(user.role, user.role),
+        permissions=sorted(permissions_for(user.role)),
+    )
 
 
 @router.patch("/me", response_model=UserResponse)

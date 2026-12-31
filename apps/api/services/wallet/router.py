@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
 from core.dependencies import CurrentUser, require_role
+from core.permissions import require_permission
 from services.wallet.models import PayoutRequest, PayoutRequestEvent, WalletEntry
 from services.wallet.schemas import (
     ApprovePayoutRequest,
@@ -144,7 +145,7 @@ async def admin_list_payout_requests(
     owner_type: str | None = Query(default=None, pattern="^(vendor|rider)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin")),
+    _current_user: CurrentUser = Depends(require_permission("payouts:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedPayoutRequestsResponse:
     svc = WalletService(db)
@@ -160,7 +161,7 @@ async def admin_list_payout_requests(
 
 @admin_router.get("/pin", response_model=PayoutPinStatusResponse)
 async def admin_payout_pin_status(
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("payouts:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PayoutPinStatusResponse:
     return PayoutPinStatusResponse(is_set=await WalletService(db).payout_pin_is_set(current_user.user_id))
@@ -169,7 +170,7 @@ async def admin_payout_pin_status(
 @admin_router.put("/pin", response_model=PayoutPinStatusResponse)
 async def admin_set_payout_pin(
     data: SetPayoutPinRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("payouts:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> PayoutPinStatusResponse:
     await WalletService(db).set_payout_pin(current_user.user_id, data.pin, data.current_password)
@@ -179,7 +180,7 @@ async def admin_set_payout_pin(
 @admin_router.get("/{request_id}", response_model=PayoutRequestResponse)
 async def admin_get_payout_request(
     request_id: str,
-    _current_user: CurrentUser = Depends(require_role("admin")),
+    _current_user: CurrentUser = Depends(require_permission("payouts:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PayoutRequestResponse:
     svc = WalletService(db)
@@ -194,7 +195,7 @@ async def admin_get_payout_request(
 async def admin_approve_payout_request(
     request_id: str,
     data: ApprovePayoutRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("payouts:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> PayoutRequestResponse:
     svc = WalletService(db)
@@ -207,7 +208,7 @@ async def admin_approve_payout_request(
 @admin_router.post("/{request_id}/refresh", response_model=PayoutRequestResponse)
 async def admin_refresh_payout_request(
     request_id: str,
-    _current_user: CurrentUser = Depends(require_role("admin")),
+    _current_user: CurrentUser = Depends(require_permission("payouts:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> PayoutRequestResponse:
     """Ask Paystack for the transfer's real status and settle the payout — for when the webhook
@@ -221,7 +222,7 @@ async def admin_refresh_payout_request(
 async def admin_reject_payout_request(
     request_id: str,
     data: RejectPayoutRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("payouts:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> PayoutRequestResponse:
     svc = WalletService(db)

@@ -14,7 +14,7 @@ export interface CreateAdminPayload {
   email: string
   name: string
   phone?: string
-  role: 'admin' | 'support' | 'agent' | 'rider'
+  role: 'super_admin' | 'customer_service' | 'sales' | 'logistics' | 'finance' | 'marketing' | 'agent' | 'rider'
 }
 
 export interface Hub {

@@ -99,7 +99,7 @@ def test_vendor_with_money_is_blocked_then_store_comes_off_the_marketplace() -> 
 
 def test_staff_cannot_self_delete() -> None:
     async def body(db):  # type: ignore[no-untyped-def]
-        a = await _user(db, "admin")
+        a = await _user(db, "super_admin")
         with pytest.raises(ValidationException, match="admin"):
             await delete_account(db, str(a.id), PW)
     run(body)

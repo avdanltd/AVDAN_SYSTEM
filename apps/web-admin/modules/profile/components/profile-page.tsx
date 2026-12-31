@@ -1,5 +1,6 @@
 'use client'
 
+import { ROLE_LABELS, normalizeRole } from '@avdan/types'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -25,8 +26,6 @@ import {
 import { PageWrapper } from '@/components/layout/page-wrapper'
 import { useProfile, useUpdateProfile } from '../hooks/use-profile'
 import { ChangePasswordCard } from './change-password-card'
-
-const ROLE_LABEL: Record<string, string> = { admin: 'Administrator', support: 'Support' }
 
 const profileSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -67,7 +66,7 @@ export function ProfilePage() {
     updateProfile({ name: values.name, phone: values.phone || undefined })
   }
 
-  const role = profile ? (ROLE_LABEL[profile.role] ?? profile.role) : ''
+  const role = profile ? (ROLE_LABELS[normalizeRole(profile.role)] ?? profile.role) : ''
 
   return (
     <PageWrapper>

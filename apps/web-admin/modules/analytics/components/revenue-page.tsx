@@ -6,7 +6,6 @@ import { Download } from 'lucide-react'
 
 import { Button, FilterTabs, Input, PageHeader, RecordStatusPill, RecordTable, StatCard, StateView, lagosDateKey, type RecordColumn } from '@avdan/ui'
 
-import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ROUTES } from '@/config/routes'
 import { formatDate, formatKobo } from '@/lib/format'
@@ -76,7 +75,6 @@ export function RevenuePage() {
           </>
         }
       />
-      <ReadOnlyNotice />
 
       {failed ? (
         <StateView

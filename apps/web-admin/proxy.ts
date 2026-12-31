@@ -1,6 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { jwtVerify } from 'jose'
 
+import { canOpenPath, landingFor } from '@/config/access'
+import { isStaffRole } from '@avdan/types'
+
 // Fail closed: with no real secret configured (an empty key still "verifies" a token signed with an
 // empty key), no token is accepted and every protected page sends the visitor to sign in.
 const SECRET_TEXT = process.env.JWT_SECRET ?? ''
@@ -18,12 +21,6 @@ const AUTH_PAGES = ['/login', '/register', '/forgot-password', '/reset-password'
 
 function isAuthPage(pathname: string): boolean {
   return AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
-}
-
-const ADMIN_ONLY_PAGES = ['/reviews', '/payouts']
-
-function isAdminOnlyPage(pathname: string): boolean {
-  return ADMIN_ONLY_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))
 }
 
 /** The branded 403: the address stays, the restricted page is never rendered. */
@@ -57,7 +54,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       try {
         const { payload } = await jwtVerify(existing, requireSecret())
         const role = String(payload.role ?? '')
-        if (role === 'admin' || role === 'support') {
+        if (isStaffRole(role)) {
           const from = request.nextUrl.searchParams.get('from')
           const target = from && from.startsWith('/') && !from.startsWith('//') ? from : '/'
           return NextResponse.redirect(new URL(target, request.url))
@@ -82,7 +79,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const { payload } = await jwtVerify(token, requireSecret())
     const role = String(payload.role ?? '')
 
-    if (role !== 'admin' && role !== 'support') {
+    if (!isStaffRole(role)) {
       const loginUrl = new URL('/login', request.url)
       loginUrl.searchParams.set('error', 'unauthorized')
       const response = NextResponse.redirect(loginUrl)
@@ -91,9 +88,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       return response
     }
 
-    // Reviews and payouts are admin only (the API refuses support).
-    if (role === 'support' && isAdminOnlyPage(pathname)) {
-      return forbidden(request)
+    // A page the role has no permission for: the home page sends them to the first page they can
+    // use; any other address gets the branded 403 (the API refuses the data as well).
+    if (!canOpenPath(role, pathname)) {
+      return pathname === '/' ? NextResponse.redirect(new URL(landingFor(role), request.url)) : forbidden(request)
     }
 
     // Attach claims to headers for server components
@@ -123,7 +121,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
           if (newAccessToken) {
             const { payload: newPayload } = await jwtVerify(newAccessToken, requireSecret())
             const role = String(newPayload.role ?? '')
-            if (role !== 'admin' && role !== 'support') {
+            if (!isStaffRole(role)) {
               const loginUrl = new URL('/login', request.url)
               loginUrl.searchParams.set('error', 'unauthorized')
               const response = NextResponse.redirect(loginUrl)
@@ -132,8 +130,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
               return response
             }
 
-            const response =
-              role === 'support' && isAdminOnlyPage(pathname) ? forbidden(request) : NextResponse.next()
+            const response = canOpenPath(role, pathname)
+              ? NextResponse.next()
+              : pathname === '/'
+                ? NextResponse.redirect(new URL(landingFor(role), request.url))
+                : forbidden(request)
             for (const cookie of setCookies) {
               response.headers.append('Set-Cookie', cookie)
             }

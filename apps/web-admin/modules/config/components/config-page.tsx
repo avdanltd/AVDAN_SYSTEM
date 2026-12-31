@@ -22,7 +22,7 @@ import {
 } from '@avdan/ui'
 import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { PageWrapper } from '@/components/layout/page-wrapper'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { usePlatformConfig } from '../hooks/use-platform-config'
 import { useUpdateConfig } from '../hooks/use-update-config'
 import { configSchema, toConfigUpdate, toFormValues, type ConfigField, type ConfigFormValues } from '../schemas/config.schemas'
@@ -71,7 +71,7 @@ const GROUPS: { title: string; description: string; fields: Setting[] }[] = [
 const ALL_FIELDS = GROUPS.flatMap((g) => g.fields)
 
 function SettingsForm({ config }: { config: PlatformConfig }) {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('config:edit')
   const { mutate: updateConfig, isPending, error, reset } = useUpdateConfig()
   const [pending, setPending] = useState<ConfigFormValues | null>(null)
   const saved = toFormValues(config)
@@ -184,7 +184,7 @@ export function ConfigPage() {
   return (
     <PageWrapper>
       <PageHeader title="Platform configuration" description="Marketplace fees, delivery pricing and payment timing." />
-      <ReadOnlyNotice>You can view these settings. Only an administrator can change them.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="config:edit">You can view these settings. Only an administrator can change them.</ReadOnlyNotice>
       {isLoading ? (
         <div className="grid gap-4 lg:grid-cols-2" aria-busy>
           {Array.from({ length: 4 }, (_, i) => (

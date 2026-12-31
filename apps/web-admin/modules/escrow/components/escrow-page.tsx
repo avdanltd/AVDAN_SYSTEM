@@ -86,7 +86,7 @@ export function EscrowPage() {
           </Button>
         }
       />
-      <ReadOnlyNotice />
+      <ReadOnlyNotice permission="escrow:edit" />
 
       {totalsFailed && (
         <InlineError message="Some totals couldn't be loaded and are not shown." onRetry={refresh} />

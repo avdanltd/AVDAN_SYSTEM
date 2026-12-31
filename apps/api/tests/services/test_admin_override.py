@@ -12,7 +12,7 @@ from tests.services.test_admin_attention import run
 def test_override_returns_order_with_items_loaded() -> None:
     async def body(db):  # type: ignore[no-untyped-def]
         uid = uuid.uuid4().hex[:8]
-        admin = User(role="admin", email=f"a{uid}@t.io", password_hash="x", name="A", status="active")
+        admin = User(role="super_admin", email=f"a{uid}@t.io", password_hash="x", name="A", status="active")
         cust = User(role="customer", email=f"c{uid}@t.io", password_hash="x", name="C", status="active")
         vu = User(role="vendor", email=f"v{uid}@t.io", password_hash="x", name="V", status="active")
         db.add_all([admin, cust, vu])

@@ -3,17 +3,10 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { FilterTabs, InlineError, Panel, Skeleton } from '@avdan/ui'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useNewUserStats } from '../hooks/use-new-user-stats'
+import { ROLE_FILTERS } from '../roles'
 
-const ROLE_TABS: { value: string; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'customer', label: 'Customers' },
-  { value: 'vendor', label: 'Vendors' },
-  { value: 'rider', label: 'Riders' },
-  { value: 'agent', label: 'Hub agents' },
-  { value: 'support', label: 'Support' },
-  { value: 'admin', label: 'Admins' },
-]
 
 function bucketLabel(bucket: string, unit: string): string {
   // Buckets are Lagos calendar days; reading them as UTC keeps the day from shifting.
@@ -38,6 +31,7 @@ export function NewUsersPanel({
   role: string
   onRoleChange: (role: string) => void
 }) {
+  const canManageStaff = useCan('staff:manage')
   const all = useNewUserStats(params)
   const chosen = useNewUserStats(role ? { ...params, role } : params)
   const { data, isLoading, isError } = chosen
@@ -59,7 +53,7 @@ export function NewUsersPanel({
         label="New users by role"
         value={role}
         onChange={onRoleChange}
-        options={ROLE_TABS.map((t) => ({
+        options={[{ value: '', label: 'All' }, ...ROLE_FILTERS.filter((r) => !r.staff || canManageStaff)].map((t) => ({
           ...t,
           count: all.data ? (t.value ? (all.data.by_role[t.value] ?? 0) : all.data.total) : undefined,
         }))}

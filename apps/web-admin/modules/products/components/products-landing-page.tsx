@@ -103,7 +103,7 @@ export function ProductsLandingPage() {
       {!reviewing && (
         <>
           <PageHeader className="mb-0" title="Products" description="Review listings, confirm pricing and manage product visibility." />
-          <ReadOnlyNotice />
+          <ReadOnlyNotice permission="products:edit" />
           {counts.isError && <InlineError message="Couldn't load product totals." onRetry={() => void counts.refetch()} />}
           <div className="grid gap-3 sm:grid-cols-3">
             <StatCard label="All products" value={count('__all__')} hint="Across vendors" loading={counts.isLoading} />
