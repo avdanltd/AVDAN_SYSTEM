@@ -6,8 +6,9 @@ export function useSession() {
   return { user, isAuthenticated, role: user?.role ?? null }
 }
 
-/** Support can look at everything it can open, but only admin changes things. False until the
- *  session has loaded, so admin-only controls never flash for support. */
-export function useIsAdmin(): boolean {
-  return useAuthStore((s) => s.user?.role === 'admin')
+/** True when the signed-in role holds at least one of these permissions (the list comes from the
+ *  API with the session). False until the session has loaded, so a control never flashes for a role
+ *  that cannot use it. Hiding is a courtesy: the API refuses the action either way. */
+export function useCan(...permissions: string[]): boolean {
+  return useAuthStore((s) => permissions.some((p) => s.user?.permissions?.includes(p) ?? false))
 }

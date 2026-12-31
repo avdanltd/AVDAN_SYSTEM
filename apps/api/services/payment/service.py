@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
 from core.exceptions import AppError, ForbiddenException, NotFoundException, ValidationException
+from core.permissions import can
 from services.orders.models import Order
 from services.orders.service import OrderService
 from services.orders.state_machine import OrderStatus
@@ -283,7 +284,7 @@ class PaymentService:
 
         # The escrow holds what the customer paid and the provider reference: only that customer
         # and AVDAN staff may read it (vendors, riders and hub agents must not).
-        if requesting_role in ("admin", "support"):
+        if can(requesting_role, "orders:view"):
             pass
         elif requesting_role == "customer" and str(order.customer_id) == requesting_user_id:
             pass

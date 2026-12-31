@@ -16,7 +16,7 @@ export function SidebarContent({ onNav }: { onNav?: () => void }) {
   const pathname = usePathname()
   const { data: attention } = useAttention()
   const { user } = useSession()
-  const isAdmin = user?.role === 'admin'
+  const permissions = user?.permissions ?? []
   const current = locate(pathname).current?.href
 
   return (
@@ -35,12 +35,14 @@ export function SidebarContent({ onNav }: { onNav?: () => void }) {
             <p className="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-muted-foreground">{group.heading}</p>
             <ul className="flex flex-col gap-0.5">
               {group.items
-                .filter((item) => !item.adminOnly || isAdmin)
+                .filter((item) => permissions.includes(item.permission))
                 .map((item) => {
                   const Icon = item.icon
                   const active = current === item.href
                   const count = item.attention ? (attention?.[item.attention] ?? 0) : 0
                   const badge = badgeCount(count)
+                  // Red when the role can act on the queue; grey when it can only look.
+                  const canAct = permissions.includes(item.permission.replace(':view', ':edit'))
                   return (
                     <li key={item.href}>
                       <Link
@@ -60,9 +62,9 @@ export function SidebarContent({ onNav }: { onNav?: () => void }) {
                           <span
                             className={cn(
                               'tnum rounded-full px-[7px] py-0.5 text-[11px] font-bold',
-                              isAdmin ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-muted-foreground',
+                              canAct ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-muted-foreground',
                             )}
-                            aria-label={isAdmin ? `${badge} waiting for action` : `${badge} in this queue`}
+                            aria-label={canAct ? `${badge} waiting for action` : `${badge} in this queue`}
                           >
                             {badge}
                           </span>

@@ -26,44 +26,45 @@ export interface NavItem {
   icon: typeof Users
   /** Which waiting-for-action count this destination shows. */
   attention?: keyof Attention
-  adminOnly?: boolean
+  /** Shown only to roles holding this permission. */
+  permission: string
 }
 
 export const navGroups: { heading: string; items: NavItem[] }[] = [
   {
     heading: 'Workspace',
     items: [
-      { label: 'Dashboard', href: ROUTES.home, icon: LayoutDashboard },
-      { label: 'Analytics', href: ROUTES.analytics, icon: BarChart2 },
+      { label: 'Dashboard', href: ROUTES.home, icon: LayoutDashboard, permission: 'dashboard:view' },
+      { label: 'Analytics', href: ROUTES.analytics, icon: BarChart2, permission: 'analytics:view' },
     ],
   },
   {
     heading: 'Work queues',
     items: [
-      { label: 'Dispatch', href: ROUTES.dispatch, icon: Truck, attention: 'dispatch' },
-      { label: 'Vendors', href: ROUTES.vendors, icon: Store, attention: 'vendors' },
-      { label: 'Products', href: ROUTES.products, icon: PackageCheck, attention: 'products' },
-      { label: 'Support inbox', href: ROUTES.support, icon: MessageSquare },
-      { label: 'Disputes', href: ROUTES.disputes, icon: AlertTriangle, attention: 'disputes' },
-      { label: 'Payouts', href: ROUTES.payouts, icon: Wallet, attention: 'payouts', adminOnly: true },
+      { label: 'Dispatch', href: ROUTES.dispatch, icon: Truck, attention: 'dispatch', permission: 'dispatch:view' },
+      { label: 'Vendors', href: ROUTES.vendors, icon: Store, attention: 'vendors', permission: 'vendors:view' },
+      { label: 'Products', href: ROUTES.products, icon: PackageCheck, attention: 'products', permission: 'products:view' },
+      { label: 'Support inbox', href: ROUTES.support, icon: MessageSquare, permission: 'support:view' },
+      { label: 'Disputes', href: ROUTES.disputes, icon: AlertTriangle, attention: 'disputes', permission: 'disputes:view' },
+      { label: 'Payouts', href: ROUTES.payouts, icon: Wallet, attention: 'payouts', permission: 'payouts:view' },
     ],
   },
   {
     heading: 'Records',
     items: [
-      { label: 'Orders', href: ROUTES.orders, icon: ShoppingBag },
-      { label: 'Users', href: ROUTES.users, icon: Users },
-      { label: 'Categories', href: ROUTES.categories, icon: Tag },
-      { label: 'Reviews', href: ROUTES.reviews, icon: Star, adminOnly: true },
-      { label: 'Hubs', href: ROUTES.hubs, icon: Building2 },
+      { label: 'Orders', href: ROUTES.orders, icon: ShoppingBag, permission: 'orders:view' },
+      { label: 'Users', href: ROUTES.users, icon: Users, permission: 'users:view' },
+      { label: 'Categories', href: ROUTES.categories, icon: Tag, permission: 'categories:view' },
+      { label: 'Reviews', href: ROUTES.reviews, icon: Star, permission: 'reviews:view' },
+      { label: 'Hubs', href: ROUTES.hubs, icon: Building2, permission: 'hubs:view' },
     ],
   },
   {
     heading: 'Finance & platform',
     items: [
-      { label: 'Escrow', href: ROUTES.escrow, icon: Lock },
-      { label: 'Financial Tracker', href: ROUTES.finance, icon: Landmark },
-      { label: 'Config', href: ROUTES.config, icon: Settings },
+      { label: 'Escrow', href: ROUTES.escrow, icon: Lock, permission: 'escrow:view' },
+      { label: 'Financial Tracker', href: ROUTES.finance, icon: Landmark, permission: 'finance:view' },
+      { label: 'Config', href: ROUTES.config, icon: Settings, permission: 'config:view' },
     ],
   },
 ]

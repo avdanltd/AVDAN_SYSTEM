@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouter, useSearchParams } from 'next/navigation'
 
+import { isStaffRole } from '@avdan/types'
+
 import { authService, type LoginPayload } from '../services/auth.service'
 import { useAuthStore } from '../store/auth.store'
 
@@ -16,7 +18,7 @@ function useFinishLogin() {
     const go = () => router.push(from && from.startsWith('/') && !from.startsWith('//') ? from : '/')
     try {
       const user = await authService.getMe()
-      if (user.role !== 'admin' && user.role !== 'support') {
+      if (!isStaffRole(user.role)) {
         // A full load lets the proxy clear the cookies and explain why.
         window.location.assign('/')
         return

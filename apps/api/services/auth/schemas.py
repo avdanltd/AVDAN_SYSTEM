@@ -76,12 +76,18 @@ class UserResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class MeResponse(UserResponse):
+    """The signed-in person, plus what their role may do (the admin web app hides what they can't)."""
+    role_label: str = ""
+    permissions: list[str] = []
+
+
 class AdminCreateUserRequest(BaseModel):
     """Admin invites a staff member: no password here. They set their own via the emailed link."""
     email: EmailStr
     phone: str | None = None
     name: str = Field(min_length=1, max_length=100)
-    role: Literal["admin", "support", "agent", "rider"]
+    role: Literal["super_admin", "customer_service", "sales", "logistics", "finance", "marketing", "agent", "rider"]
 
     @field_validator("name", "phone", mode="before")
     @classmethod

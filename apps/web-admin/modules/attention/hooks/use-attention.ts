@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { ROUTES } from '@/config/routes'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { attentionService } from '../services/attention.service'
 
 /** Refreshed every 30s so the menu badges stay current while staff work. */
@@ -18,12 +18,12 @@ export function useAttention() {
  *  (Dispatch, then Payouts, Disputes, Vendors, Products). */
 export function useAttentionSummary(): { total: number; href: string } {
   const { data } = useAttention()
-  const isAdmin = useIsAdmin()
+  const canSeePayouts = useCan('payouts:view')
   if (!data) return { total: 0, href: ROUTES.dispatch }
   const queue = [
     { count: data.dispatch, href: ROUTES.dispatch },
-    // Support cannot open Payouts, so it is not counted for them.
-    { count: isAdmin ? data.payouts : 0, href: ROUTES.payouts },
+    // A role that cannot open Payouts does not count them.
+    { count: canSeePayouts ? data.payouts : 0, href: ROUTES.payouts },
     { count: data.disputes, href: ROUTES.disputes },
     { count: data.vendors, href: ROUTES.vendors },
     { count: data.products, href: ROUTES.products },

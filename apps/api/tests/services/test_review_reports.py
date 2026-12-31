@@ -49,7 +49,7 @@ def test_hiding_a_review_marks_its_reports_actioned() -> None:
     async def body(db):  # type: ignore[no-untyped-def]
         _, review = await _review(db)
         reporter = await _user(db, "customer")
-        admin = await _user(db, "admin")
+        admin = await _user(db, "super_admin")
         svc = ReviewService(db)
         await svc.report(str(review.id), str(reporter.id), "false", None)
         await svc.hide(str(review.id), str(admin.id), "fake review")

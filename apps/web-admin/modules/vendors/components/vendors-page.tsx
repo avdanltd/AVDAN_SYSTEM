@@ -25,7 +25,7 @@ import {
 import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ROUTES } from '@/config/routes'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useAdminVendors } from '../hooks/use-admin-vendors'
 import { useVendorCounts } from '../hooks/use-vendor-counts'
 import type { AdminVendor } from '../types'
@@ -46,7 +46,7 @@ const STATUS_TABS = [
 
 export function VendorsPage() {
   const router = useRouter()
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('vendors:edit')
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
   const [target, setTarget] = useState<VendorStatusTarget | null>(null)
@@ -168,7 +168,7 @@ export function VendorsPage() {
   return (
     <PageWrapper>
       <PageHeader title="Vendors" description="Manage onboarding, business relationships and marketplace sellers." />
-      <ReadOnlyNotice>You can view vendors and message them. Approvals, suspensions and branch decisions need an administrator.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="vendors:edit">You can view vendors and message them. Approvals, suspensions and branch decisions need an administrator.</ReadOnlyNotice>
 
       {incomplete > 0 && status !== 'incomplete' && (
         <Notice

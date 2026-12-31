@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { ActionDialog, Button, InlineError, Input, Label, Notice, Panel, ResponsiveDialog, SearchInput, cn } from '@avdan/ui'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useBranchActions, useBusinesses } from '../hooks/use-branches'
 import type { VendorProfile } from '../types'
 
@@ -15,7 +15,7 @@ const choice = (selected: boolean) =>
 /** Which business this vendor belongs to, with the other branches, and the tools to fix it by hand. */
 export function VendorBusinessCard({ vendor }: { vendor: VendorProfile }) {
   const { link, unlink } = useBranchActions()
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('vendors:edit')
   const [linkOpen, setLinkOpen] = useState(false)
   const [unlinkOpen, setUnlinkOpen] = useState(false)
   const [search, setSearch] = useState('')

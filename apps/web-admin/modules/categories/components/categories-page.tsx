@@ -20,14 +20,14 @@ import {
 import { Plus, MoreHorizontal, Pencil, PowerOff } from 'lucide-react'
 import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { PageWrapper } from '@/components/layout/page-wrapper'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useCategories, useCategoryCommissions, useDeactivateCategory } from '../hooks/use-categories'
 import { CategoryDialog } from './category-dialog'
 import type { Category } from '../types'
 
 export function CategoriesPage() {
   const { data: categories = [], isLoading, isError, refetch } = useCategories()
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('categories:edit')
   const deactivate = useDeactivateCategory()
   const { data: commissions = [] } = useCategoryCommissions()
   const [query, setQuery] = useState('')
@@ -170,7 +170,7 @@ export function CategoriesPage() {
           )
         }
       />
-      <ReadOnlyNotice>You can view categories. Changes need an administrator.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="categories:edit">You can view categories. Changes need an administrator.</ReadOnlyNotice>
 
       <FilterBar>
         <SearchInput value={query} onChange={setQuery} placeholder="Search category or slug" />

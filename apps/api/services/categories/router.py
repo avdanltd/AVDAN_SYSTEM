@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
-from core.dependencies import require_role
+from core.permissions import require_permission, require_role_or_permission
 from core.sizes import size_type
 from services.categories.schemas import (
     CategoryCommission,
@@ -44,7 +44,7 @@ async def list_categories(db: AsyncSession = Depends(get_db)) -> list[CategoryRe
 
 
 @router.get("/commissions", response_model=list[CategoryCommission],
-            dependencies=[Depends(require_role("admin", "support", "vendor"))])
+            dependencies=[Depends(require_role_or_permission(("vendor",), "categories:view"))])
 async def list_commissions(db: AsyncSession = Depends(get_db)) -> list[CategoryCommission]:
     """AVDAN's commission per category. Not part of the public list: customers have no use for it."""
     cats = await CategoryService(db).list_categories(active_only=False)
@@ -62,7 +62,7 @@ async def list_commissions(db: AsyncSession = Depends(get_db)) -> list[CategoryC
 # ── Admin ─────────────────────────────────────────────────────────────────────
 
 @router.post("", response_model=CategoryResponse, status_code=201,
-             dependencies=[Depends(require_role("admin"))])
+             dependencies=[Depends(require_permission("categories:edit"))])
 async def create_category(
     data: CategoryCreate,
     db: AsyncSession = Depends(get_db),
@@ -73,7 +73,7 @@ async def create_category(
 
 
 @router.patch("/{category_id}", response_model=CategoryResponse,
-              dependencies=[Depends(require_role("admin"))])
+              dependencies=[Depends(require_permission("categories:edit"))])
 async def update_category(
     category_id: str,
     data: CategoryUpdate,
@@ -85,7 +85,7 @@ async def update_category(
 
 
 @router.delete("/{category_id}", status_code=204,
-               dependencies=[Depends(require_role("admin"))])
+               dependencies=[Depends(require_permission("categories:edit"))])
 async def deactivate_category(
     category_id: str,
     db: AsyncSession = Depends(get_db),

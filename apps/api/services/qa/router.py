@@ -247,7 +247,7 @@ async def remove_evidence(
 @router.get("/analytics", response_model=HubAnalyticsResponse)
 async def hub_analytics(
     period_days: int = Query(default=7, ge=1, le=90),
-    current_user: CurrentUser = Depends(require_role("agent", "admin")),
+    current_user: CurrentUser = Depends(require_role("agent", "super_admin")),
     db: AsyncSession = Depends(get_db),
 ) -> HubAnalyticsResponse:
     svc = QAService(db)

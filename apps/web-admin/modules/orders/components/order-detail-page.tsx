@@ -26,7 +26,7 @@ import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { ApiClientError } from '@/lib/api-client'
 import { formatKobo, formatDate } from '@/lib/format'
 import { ROUTES } from '@/config/routes'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { AssignRiderDialog } from '@/modules/dispatch/components/assign-rider-dialog'
 import { useAdminOrder } from '../hooks/use-admin-order'
 import { useOverrideStatus } from '../hooks/use-override-status'
@@ -160,6 +160,12 @@ const ACTORS: Record<string, string> = {
   agent: 'Hub agent',
   admin: 'Administrator',
   support: 'Support',
+  super_admin: 'Super Admin',
+  customer_service: 'Customer Service',
+  sales: 'Sales',
+  logistics: 'Logistics',
+  finance: 'Finance',
+  marketing: 'Marketing',
   system: 'System',
 }
 
@@ -189,7 +195,9 @@ function Timeline({ events }: { events: AdminOrderEvent[] }) {
 }
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
-  const isAdmin = useIsAdmin()
+  const canAssignRider = useCan('dispatch:edit')
+  const canOverride = useCan('orders:status', 'orders:override')
+  const canRefund = useCan('escrow:edit')
   const { data: order, isLoading, error, refetch } = useAdminOrder(orderId)
   const override = useOverrideStatus(orderId)
 
@@ -259,9 +267,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         }
         actions={<OrderStatusPill status={order.status} />}
       />
-      <ReadOnlyNotice />
+      <ReadOnlyNotice permission="orders:status" />
       {error && <InlineError message="Couldn't refresh this order. Showing the last loaded details." onRetry={() => void refetch()} />}
-      {isAdmin && needsRider && (
+      {canAssignRider && needsRider && (
         <Notice
           tone="gold"
           icon={<Bike className="h-4 w-4" />}
@@ -380,23 +388,27 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         </Section>
       </div>
 
-      {isAdmin && (
+      {(canOverride || canRefund) && (
         <Section title="Administrative actions" hint="Use only for verified exceptions. Status changes are audited.">
           <Notice tone="gold" icon={<Shield className="h-4 w-4" />}>
             Status overrides are sensitive and irreversible. Verify the order before changing its status.
           </Notice>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              className="min-h-11 text-destructive"
-              onClick={openOverride}
-              disabled={NO_OVERRIDE_FROM.has(order.status)}
-            >
-              <Pencil className="mr-1.5 h-4 w-4" aria-hidden /> Override status
-            </Button>
-            <Button variant="outline" className="min-h-11" onClick={() => setRefundOpen(true)}>
-              <Wallet className="mr-1.5 h-4 w-4" aria-hidden /> Review refund eligibility
-            </Button>
+            {canOverride && (
+              <Button
+                variant="outline"
+                className="min-h-11 text-destructive"
+                onClick={openOverride}
+                disabled={NO_OVERRIDE_FROM.has(order.status)}
+              >
+                <Pencil className="mr-1.5 h-4 w-4" aria-hidden /> Override status
+              </Button>
+            )}
+            {canRefund && (
+              <Button variant="outline" className="min-h-11" onClick={() => setRefundOpen(true)}>
+                <Wallet className="mr-1.5 h-4 w-4" aria-hidden /> Review refund eligibility
+              </Button>
+            )}
           </div>
           {NO_OVERRIDE_FROM.has(order.status) && (
             <p className="mt-2 text-xs text-muted-foreground">
@@ -406,7 +418,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         </Section>
       )}
 
-      {isAdmin && (
+      {canOverride && (
         <ActionDialog
           open={overrideOpen}
           onOpenChange={setOverrideOpen}
@@ -473,7 +485,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         </div>
       </ResponsiveDialog>
 
-      {isAdmin && assignOpen && needsRider && (
+      {canAssignRider && assignOpen && needsRider && (
         <AssignRiderDialog
           orderId={order.id}
           totalKobo={total}

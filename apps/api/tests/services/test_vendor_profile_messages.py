@@ -24,7 +24,7 @@ async def _vendor(db, **kw):  # type: ignore[no-untyped-def]
     return owner, v
 
 
-async def _admin(db, role="admin"):  # type: ignore[no-untyped-def]
+async def _admin(db, role="super_admin"):  # type: ignore[no-untyped-def]
     uid = uuid.uuid4().hex[:8]
     a = User(role=role, email=f"a{uid}@t.io", password_hash="x", name="Admin", status="active")
     db.add(a)
@@ -62,7 +62,7 @@ def test_thread_notifies_the_other_side_and_tracks_unread() -> None:
     async def body(db):  # type: ignore[no-untyped-def]
         owner, v = await _vendor(db)
         admin = await _admin(db)
-        support = await _admin(db, "support")
+        support = await _admin(db, "customer_service")
 
         await post_message(db, v, "admin", str(admin.id), "Please pin your pickup location.")
         await db.flush()  # what the request's commit does

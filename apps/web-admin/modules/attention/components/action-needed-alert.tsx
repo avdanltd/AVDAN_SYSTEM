@@ -4,17 +4,17 @@ import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
 
 import { badgeCount } from '@avdan/ui'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useAttentionSummary } from '../hooks/use-attention'
 
 /** "Action needed · n" in the header; opens the most urgent queue. Hidden when nothing waits.
- *  Support sees the same count worded as open queues, since they cannot action them. */
+ *  Roles that cannot action the queues see the same count worded as open queues. */
 export function ActionNeededAlert() {
   const { total, href } = useAttentionSummary()
-  const isAdmin = useIsAdmin()
+  const canAct = useCan('dispatch:edit', 'vendors:edit', 'payouts:edit', 'products:edit', 'disputes:resolve')
   const badge = badgeCount(total)
   if (!badge) return null
-  const label = isAdmin ? 'Action needed' : 'Open queues'
+  const label = canAct ? 'Action needed' : 'Open queues'
   return (
     <Link
       href={href}

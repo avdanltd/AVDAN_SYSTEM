@@ -101,7 +101,7 @@ export function FinancePage() {
           </Button>
         }
       />
-      <ReadOnlyNotice />
+      <ReadOnlyNotice permission="finance:edit" />
 
       <PeriodPicker
         preset={preset}

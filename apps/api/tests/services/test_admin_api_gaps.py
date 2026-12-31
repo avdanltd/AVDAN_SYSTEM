@@ -55,29 +55,9 @@ def _admin_operations(client) -> list[tuple[str, str]]:  # type: ignore[no-untyp
     return ops
 
 
-def test_support_can_read_but_not_change_anything(client) -> None:  # type: ignore[no-untyped-def]
-    [support] = _commit_users("support")
-    headers = _auth(support, "support")
-    checked = 0
-    for method, url in _admin_operations(client):
-        closed = url.startswith(("/admin/payouts", "/admin/reviews"))
-        # Messaging a vendor and answering the support inbox are what support may write.
-        message = (method == "POST" and url.startswith("/admin/vendors/") and url.endswith("/messages")) or (
-            url.startswith("/admin/support/")
-        )
-        public = method == "GET" and url.startswith("/categories")
-        status = client.request(method, url, headers=headers).status_code
-        if closed or (method != "GET" and not message):
-            assert status == 403, f"{method} {url} -> {status}"
-        elif not public:
-            assert status not in (401, 403), f"{method} {url} -> {status}"
-        checked += 1
-    assert checked > 50
-
-
 def test_staff_cannot_suspend_or_ban_themselves(client) -> None:  # type: ignore[no-untyped-def]
-    admin, other = _commit_users("admin", "admin")
-    headers = _auth(admin, "admin")
+    admin, other = _commit_users("super_admin", "super_admin")
+    headers = _auth(admin, "super_admin")
     for status in ("suspended", "banned"):
         res = client.patch(f"/admin/users/{admin}/status", json={"status": status}, headers=headers)
         assert res.status_code == 400 and res.json()["error"]["code"] == "CANNOT_CHANGE_OWN_STATUS", res.text
@@ -86,7 +66,7 @@ def test_staff_cannot_suspend_or_ban_themselves(client) -> None:  # type: ignore
 
 
 def test_payout_trail_names_the_actor(client) -> None:  # type: ignore[no-untyped-def]
-    [admin] = _commit_users("admin")
+    [admin] = _commit_users("super_admin")
 
     async def _request() -> str:
         engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
@@ -101,31 +81,9 @@ def test_payout_trail_names_the_actor(client) -> None:  # type: ignore[no-untype
         await engine.dispose()
         return str(request.id)
 
-    res = client.get(f"/admin/payouts/{asyncio.run(_request())}", headers=_auth(admin, "admin"))
+    res = client.get(f"/admin/payouts/{asyncio.run(_request())}", headers=_auth(admin, "super_admin"))
     assert res.status_code == 200, res.text
-    assert res.json()["events"][0]["actor_name"] == "The admin"
-
-
-def test_support_sees_no_payout_count_or_payout_audit_entries(client) -> None:  # type: ignore[no-untyped-def]
-    admin, support = _commit_users("admin", "support")
-
-    async def _audit() -> None:
-        engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-        async with app_session_factory(engine)() as db:
-            record_audit(db, admin, "payout.approve", "payout_request", "p1")
-            record_audit(db, admin, "review.hide", "review", "r1")
-            record_audit(db, admin, "hub.create", "hub", "h1")
-            await db.commit()
-        await engine.dispose()
-
-    asyncio.run(_audit())
-    as_admin = client.get("/admin/audit-log?page_size=100", headers=_auth(admin, "admin")).json()
-    as_support = client.get("/admin/audit-log?page_size=100", headers=_auth(support, "support")).json()
-    actions = {e["action"] for e in as_support["items"]}
-    assert "hub.create" in actions and not actions & {"payout.approve", "review.hide"}
-    assert as_support["total"] <= as_admin["total"] - 2
-    assert as_admin["items"][0]["actor_name"] == "The admin"
-    assert client.get("/admin/attention", headers=_auth(support, "support")).json()["payouts"] == 0
+    assert res.json()["events"][0]["actor_name"] == "The super_admin"
 
 
 @pytest.mark.parametrize("updates", [
@@ -139,7 +97,7 @@ def test_support_sees_no_payout_count_or_payout_audit_entries(client) -> None:  
 ])
 def test_config_rejects_bad_values(updates: dict) -> None:
     async def body(db):  # type: ignore[no-untyped-def]
-        admin = _staff("admin")
+        admin = _staff("super_admin")
         db.add(admin)
         await db.flush()
         with pytest.raises(ValidationException):
@@ -150,7 +108,7 @@ def test_config_rejects_bad_values(updates: dict) -> None:
 
 def test_partial_fee_structure_keeps_the_other_parts() -> None:
     async def body(db):  # type: ignore[no-untyped-def]
-        admin = _staff("admin")
+        admin = _staff("super_admin")
         db.add(admin)
         await db.flush()
         config = await AnalyticsService(db).update_config(
@@ -162,8 +120,8 @@ def test_partial_fee_structure_keeps_the_other_parts() -> None:
 
 
 def test_hub_and_override_validation(client) -> None:  # type: ignore[no-untyped-def]
-    admin, rider = _commit_users("admin", "rider")
-    headers = _auth(admin, "admin")
+    admin, rider = _commit_users("super_admin", "rider")
+    headers = _auth(admin, "super_admin")
     for body in ({"name": " a "}, {"name": "Ikeja", "capacity": 0}):
         assert client.post("/admin/hubs", json=body, headers=headers).status_code == 422
     hub = client.post("/admin/hubs", json={"name": "Ikeja Hub"}, headers=headers).json()

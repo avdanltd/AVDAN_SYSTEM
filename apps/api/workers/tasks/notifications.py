@@ -114,7 +114,8 @@ def notify_admins_new_user(user_id: str) -> None:
 
 _ROLE_LABELS = {
     "customer": "Customer", "vendor": "Vendor", "rider": "Rider", "agent": "Hub agent",
-    "support": "Support", "admin": "Admin",
+    "customer_service": "Customer Service", "super_admin": "Super Admin", "sales": "Sales",
+    "logistics": "Logistics", "finance": "Finance", "marketing": "Marketing",
 }
 
 
@@ -148,7 +149,7 @@ async def create_new_user_alerts(db, user_id: str) -> int:  # type: ignore[no-un
         "role": user.role,
     }
     admins = (await db.execute(
-        select(User.id).where(User.role.in_(["admin", "support"]), User.status == "active")
+        select(User.id).where(User.role.in_(["super_admin", "customer_service"]), User.status == "active")
     )).scalars().all()
     now = datetime.now(UTC)
     for admin_id in admins:

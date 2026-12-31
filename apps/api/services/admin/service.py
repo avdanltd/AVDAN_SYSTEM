@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from core.exceptions import AppError, NotFoundException, ValidationException
+from core.permissions import STAFF_ROLES
 from services.analytics.audit import record_audit
 from services.analytics.service import lagos_midnight_now
 from services.auth.models import User
@@ -37,9 +38,14 @@ class AdminService:
         search: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
+        hide_staff: bool = False,
     ) -> tuple[list[User], int]:
         query = select(User)
         count_query = select(func.count()).select_from(User)
+
+        if hide_staff:  # only a Super Admin may see the staff
+            query = query.where(User.role.not_in(STAFF_ROLES))
+            count_query = count_query.where(User.role.not_in(STAFF_ROLES))
 
         joined = self._joined_between(date_from, date_to)
         if joined:
@@ -90,7 +96,8 @@ class AdminService:
         return conds
 
     async def new_user_stats(
-        self, date_from: date | None, date_to: date | None, role: str | None, bucket: str | None
+        self, date_from: date | None, date_to: date | None, role: str | None, bucket: str | None,
+        hide_staff: bool = False,
     ) -> dict:
         """How many accounts were created in a period: totals by role plus a time series.
 
@@ -101,6 +108,8 @@ class AdminService:
         conds = self._joined_between(date_from, date_to)
         if role:
             conds.append(User.role == role)
+        if hide_staff:
+            conds.append(User.role.not_in(STAFF_ROLES))
 
         by_role_rows = (await self.db.execute(
             select(User.role, func.count()).where(*conds).group_by(User.role)
@@ -179,6 +188,21 @@ class AdminService:
             )
         before = user.status
         user.status = new_status
+        return user, before
+
+    async def change_staff_role(self, user_id: str, new_role: str, actor_id: str) -> tuple[User, str]:
+        """Move a staff member to another staff role. Returns (user, previous role) for the audit entry."""
+        user = (await self.db.execute(select(User).where(User.id == uuid.UUID(user_id)))).scalar_one_or_none()
+        if not user:
+            raise NotFoundException("User not found")
+        if user.id == uuid.UUID(actor_id):
+            raise AppError(400, "CANNOT_CHANGE_OWN_ROLE", "You can't change your own role.")
+        if user.role not in STAFF_ROLES:
+            raise ValidationException("Only staff roles can be changed here.")
+        before = user.role
+        if before == new_role:
+            return user, before
+        user.role = new_role
         return user, before
 
     # ── Vendor management ─────────────────────────────────────────────────────
@@ -609,9 +633,10 @@ class AdminService:
         counts["__all__"] = sum(counts.values())
         return counts
 
-    async def user_counts(self) -> dict:
-        by_role = dict((await self.db.execute(select(User.role, func.count()).group_by(User.role))).all())
-        by_status = dict((await self.db.execute(select(User.status, func.count()).group_by(User.status))).all())
+    async def user_counts(self, hide_staff: bool = False) -> dict:
+        scope = [User.role.not_in(STAFF_ROLES)] if hide_staff else []
+        by_role = dict((await self.db.execute(select(User.role, func.count()).where(*scope).group_by(User.role))).all())
+        by_status = dict((await self.db.execute(select(User.status, func.count()).where(*scope).group_by(User.status))).all())
         return {"total": sum(by_role.values()), "by_role": by_role, "by_status": by_status}
 
     async def product_counts(self, vendor_id: str | None) -> dict[str, int]:

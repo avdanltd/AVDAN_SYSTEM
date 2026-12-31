@@ -15,7 +15,9 @@ import uuid
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from core.permissions import can
 from core.redis import redis_pool
+from core.roles import normalize_role
 from core.security import decode_token
 from services.dispatch.service import TRACKED_STATUSES, eta_for, load_eta_context
 
@@ -91,7 +93,7 @@ async def order_tracking(websocket: WebSocket, order_id: str) -> None:
         await websocket.close(code=1008, reason="Invalid or expired token")
         return
 
-    user_id, role = payload.get("sub"), payload.get("role")
+    user_id, role = payload.get("sub"), normalize_role(str(payload.get("role")))
     import redis.asyncio as _aioredis
 
     from core.exceptions import AuthException
@@ -111,7 +113,7 @@ async def order_tracking(websocket: WebSocket, order_id: str) -> None:
         await websocket.close(code=1008, reason="Order not found")
         return
     is_owner = role == "customer" and str(order.customer_id) == str(user_id)
-    is_staff = role in ("admin", "support")
+    is_staff = can(role, "orders:view")
     if not (is_owner or is_staff):
         await websocket.close(code=1008, reason="Not authorized for this order")
         return

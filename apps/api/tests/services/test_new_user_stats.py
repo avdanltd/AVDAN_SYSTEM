@@ -61,8 +61,8 @@ def test_new_user_alert_reaches_admins_and_support_only() -> None:
     async def body(db):  # type: ignore[no-untyped-def]
         from workers.tasks.notifications import create_new_user_alerts
 
-        admin = await _user(db, "admin")
-        support = await _user(db, "support")
+        admin = await _user(db, "super_admin")
+        support = await _user(db, "customer_service")
         customer = await _user(db, "customer")  # an ordinary customer gets no alert
         joiner = await _user(db, "vendor", status="pending")
 

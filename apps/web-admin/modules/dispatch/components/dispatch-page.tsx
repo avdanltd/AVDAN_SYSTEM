@@ -22,7 +22,7 @@ import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { formatKobo, formatRelativeTime } from '@/lib/format'
 import { ROUTES } from '@/config/routes'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useOnlineRiders } from '@/modules/analytics/hooks/use-drilldowns'
 import { mapsLink } from '@/modules/analytics/components/format-distance'
 import {
@@ -154,7 +154,7 @@ function AllRiders() {
 
 export function DispatchPage() {
   const queryClient = useQueryClient()
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('dispatch:edit')
   const [stage, setStage] = useState<Stage>('ready')
   const [assignId, setAssignId] = useState<string | null>(null)
   const [pages, setPages] = useState<Record<Stage, number>>({
@@ -216,7 +216,7 @@ export function DispatchPage() {
           </>
         }
       />
-      <ReadOnlyNotice />
+      <ReadOnlyNotice permission="dispatch:edit" />
 
       <div className="grid gap-3.5 sm:grid-cols-3">
         <StatCard label="Ready for pickup" value={queues.ready.query.data?.total ?? '—'} loading={queues.ready.query.isLoading} />

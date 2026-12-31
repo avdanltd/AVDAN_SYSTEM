@@ -67,7 +67,7 @@ async def _seed(db, *, delivered_kobo: int = 1_000_000):  # type: ignore[no-unty
     uid = uuid.uuid4().hex[:8]
     vendor_user = User(role="vendor", email=f"v{uid}@t.io", password_hash="x", name="Vend", status="active")
     rider_user = User(role="rider", email=f"r{uid}@t.io", password_hash="x", name="Ride", status="active")
-    admin_user = User(role="admin", email=f"a{uid}@t.io", password_hash="x", name="Adm", status="active")
+    admin_user = User(role="super_admin", email=f"a{uid}@t.io", password_hash="x", name="Adm", status="active")
     cust = User(role="customer", email=f"c{uid}@t.io", password_hash="x", name="Cust", status="active")
     db.add_all([vendor_user, rider_user, admin_user, cust])
     await db.flush()

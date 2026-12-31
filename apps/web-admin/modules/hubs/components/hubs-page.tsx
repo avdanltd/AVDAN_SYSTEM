@@ -21,7 +21,7 @@ import {
 } from '@avdan/ui'
 import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { PageWrapper } from '@/components/layout/page-wrapper'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useHubs } from '@/modules/users/hooks/use-hubs'
 import type { Hub } from '@/modules/users/types'
 import { useDeleteHub } from '../hooks/use-hub-actions'
@@ -51,7 +51,7 @@ function HubLocation({ hub }: { hub: Hub }) {
 }
 
 export function HubsPage() {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('hubs:edit')
   const { data, isLoading, isError, refetch } = useHubs()
   const remove = useDeleteHub()
   const [search, setSearch] = useState('')
@@ -132,7 +132,7 @@ export function HubsPage() {
           )
         }
       />
-      <ReadOnlyNotice>You can view hubs. Creating, editing and deleting them needs an administrator.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="hubs:edit">You can view hubs. Creating, editing and deleting them needs an administrator.</ReadOnlyNotice>
 
       <div className="grid grid-cols-2 gap-3">
         <StatCard label="Active hubs" value={unknown ? '—' : activeCount} hint={unknown ? undefined : `of ${hubs.length} registered`} loading={isLoading} />

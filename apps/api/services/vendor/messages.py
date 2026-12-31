@@ -107,7 +107,7 @@ async def post_message(
             pass
     else:
         admins = (await db.execute(
-            select(User.id).where(User.role.in_(["admin", "support"]), User.status == "active")
+            select(User.id).where(User.role.in_(["super_admin", "customer_service"]), User.status == "active")
         )).scalars().all()
         for admin_id in admins:
             db.add(Notification(

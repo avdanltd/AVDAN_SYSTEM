@@ -52,8 +52,8 @@ SUBCATEGORIES = [
 
 USERS = [
     # Admin & support
-    {"email": "admin@avdan.com",    "role": "admin",   "name": "Platform Admin"},
-    {"email": "support@avdan.com",  "role": "support", "name": "Support Agent"},
+    {"email": "admin@avdan.com",    "role": "super_admin", "name": "Platform Admin"},
+    {"email": "support@avdan.com",  "role": "customer_service", "name": "Support Agent"},
 
     # Vendors
     {"email": "vendor1@avdan.com",  "role": "vendor",  "name": "Chidi Okonkwo",   "business": "TechHub Electronics"},

@@ -17,7 +17,7 @@ import {
   nairaTextToKobo,
 } from '@avdan/ui'
 import { ReadOnlyNotice } from '@/components/common/read-only-notice'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useReviewProduct } from '../hooks/use-review-product'
 import { PRODUCT_STATUS_LABELS } from '../status'
 import type { AdminProduct } from '../types'
@@ -34,7 +34,7 @@ interface ProductEditorProps {
 
 /** Review, price and approve (or re-price) one product. Support sees it read-only. */
 export function ProductEditor({ product, onBack, onChanged }: ProductEditorProps) {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('products:edit')
   const { approve } = useReviewProduct()
   const commission = product.pricing_model === 'COMMISSION'
   const live = product.approval_status === 'APPROVED'
@@ -138,7 +138,7 @@ export function ProductEditor({ product, onBack, onChanged }: ProductEditorProps
           actions={<RecordStatusPill status={product.approval_status} label={PRODUCT_STATUS_LABELS[product.approval_status]} />}
         />
       </div>
-      <ReadOnlyNotice>You can view this listing. Approvals and price changes need an administrator.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="products:edit">You can view this listing. Approvals and price changes need an administrator.</ReadOnlyNotice>
       {product.approval_status === 'REJECTED' && product.rejection_reason && (
         <Notice tone="red">
           <strong>Rejected:</strong> {product.rejection_reason}

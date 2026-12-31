@@ -7,7 +7,7 @@ import { Bell, ChevronRight, Star, Store, UserPlus } from 'lucide-react'
 import { Button, PageHeader, Pagination, Panel, Skeleton, StateView, cn, formatAgo, formatDay, toast } from '@avdan/ui'
 import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ROUTES } from '@/config/routes'
-import { useIsAdmin } from '@/modules/auth/hooks/use-session'
+import { useCan } from '@/modules/auth/hooks/use-session'
 import { useMarkAllRead, useMarkRead, useNotifications } from '../hooks/use-notifications'
 import type { Notification } from '../services/notifications.service'
 
@@ -33,7 +33,7 @@ const ICONS: Record<string, typeof Bell> = {
 
 export function NotificationsPage() {
   const router = useRouter()
-  const isAdmin = useIsAdmin()
+  const canSeeReviews = useCan('reviews:view')
   const [page, setPage] = useState(1)
   const { data, isLoading, isError, refetch } = useNotifications({ page: String(page), page_size: String(PAGE_SIZE) })
   const { mutate: markRead } = useMarkRead()
@@ -80,7 +80,7 @@ export function NotificationsPage() {
         <Panel pad={false} className="overflow-hidden">
           <ul>
             {items.map((n) => {
-              const to = destinationFor(n, isAdmin)
+              const to = destinationFor(n, canSeeReviews)
               const Icon = ICONS[n.type] ?? Bell
               const fresh = !n.read_at
               const old = Date.now() - new Date(n.created_at).getTime() > WEEK_MS

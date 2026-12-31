@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 
 import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, Query
@@ -6,7 +7,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.address import address_fields
 from core.database import get_db
-from core.dependencies import CurrentUser, require_role
+from core.dependencies import CurrentUser
+from core.exceptions import ForbiddenException
+from core.permissions import (
+    ALL_PERMISSIONS,
+    can,
+    mask_email,
+    mask_phone,
+    require_permission,
+    require_staff,
+)
 from core.redis import get_redis
 from services.admin.drilldown import (
     DrilldownService,
@@ -24,6 +34,7 @@ from services.admin.schemas import (
     AttentionResponse,
     BranchRequestResponse,
     BusinessSummary,
+    ChangeStaffRoleRequest,
     NewUserStatsResponse,
     OrderStatsResponse,
     PaginatedAdminProductsResponse,
@@ -77,15 +88,23 @@ from services.vendor.schemas import (
 
 router = APIRouter()
 
+# What Logistics may set. DELIVERED joins this list once it needs proof of delivery.
+DELIVERY_STATUSES = {
+    "PICKED_UP", "IN_TRANSIT_TO_HUB", "ARRIVED_AT_HUB", "AT_HUB", "OUT_FOR_DELIVERY", "FAILED_DELIVERY",
+}
 
-def _user_response(user: object) -> UserResponse:
+
+def _user_response(user: object, viewer_role: str | None = None) -> UserResponse:
+    """`viewer_role` set: phone and email are hidden unless that role may see them."""
     from services.auth.models import User
 
     u: User = user  # type: ignore[assignment]
+    show_email = viewer_role is None or can(viewer_role, "users:email")
+    show_phone = viewer_role is None or can(viewer_role, "users:phone")
     return UserResponse(
         id=str(u.id),
-        email=u.email,
-        phone=u.phone,
+        email=u.email if show_email else mask_email(u.email),
+        phone=u.phone if show_phone else mask_phone(u.phone),
         name=u.name,
         role=u.role,
         status=u.status,
@@ -93,14 +112,19 @@ def _user_response(user: object) -> UserResponse:
     )
 
 
+def _sees_money(role: str) -> bool:
+    return can(role, "dashboard:money") or can(role, "analytics:money")
+
+
 @router.get("/attention", response_model=AttentionResponse)
 async def attention(
-    current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_staff()),
     db: AsyncSession = Depends(get_db),
 ) -> AttentionResponse:
     counts = await AdminService(db).attention_counts()
-    if current_user.role != "admin":
-        counts["payouts"] = 0  # payouts are admin only
+    for key in counts:  # a queue the role can't open shows no number
+        if f"{key}:view" in ALL_PERMISSIONS and not can(current_user.role, f"{key}:view"):
+            counts[key] = 0
     return AttentionResponse(**counts)
 
 
@@ -112,7 +136,7 @@ async def attention(
 async def finance_summary(
     start: datetime,
     end: datetime,
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("finance:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     return await FinanceService(db).summary(start, end)
@@ -122,7 +146,7 @@ async def finance_summary(
 async def finance_pending(
     start: datetime,
     end: datetime,
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("finance:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Orders paid for but not yet released: money that is coming in."""
@@ -135,7 +159,7 @@ async def finance_people(
     start: datetime = Query(),
     end: datetime = Query(),
     search: str | None = Query(default=None, max_length=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("finance:view")),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
     return await FinanceService(db).people(kind, start, end, search)
@@ -147,7 +171,7 @@ async def finance_person(
     user_id: str,
     start: datetime,
     end: datetime,
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("finance:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     return await FinanceService(db).person(kind, user_id, start, end)
@@ -155,11 +179,11 @@ async def finance_person(
 
 @router.get("/users/counts", response_model=UserCountsResponse)
 async def user_counts(
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_permission("users:view")),
     db: AsyncSession = Depends(get_db),
 ) -> UserCountsResponse:
     """Users per role and per status, for the numbers in the Users filter dropdowns."""
-    return UserCountsResponse(**await AdminService(db).user_counts())
+    return UserCountsResponse(**await AdminService(db).user_counts(hide_staff=not can(current_user.role, "staff:manage")))
 
 
 @router.get("/users/stats", response_model=NewUserStatsResponse)
@@ -168,12 +192,13 @@ async def new_user_stats(
     date_to: date | None = Query(default=None),
     role: str | None = Query(default=None),
     bucket: str | None = Query(default=None, pattern="^(day|week|month)$"),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_permission("users:view")),
     db: AsyncSession = Depends(get_db),
 ) -> NewUserStatsResponse:
     """How many new accounts joined in a period (Lagos dates): totals by role + a day/week/month
     series. Powers the "New users" panel on the admin Users page."""
-    return NewUserStatsResponse(**await AdminService(db).new_user_stats(date_from, date_to, role, bucket))
+    return NewUserStatsResponse(**await AdminService(db).new_user_stats(
+        date_from, date_to, role, bucket, hide_staff=not can(current_user.role, "staff:manage")))
 
 
 @router.get("/users", response_model=PaginatedUsersResponse)
@@ -185,16 +210,16 @@ async def list_users(
     date_to: date | None = Query(default=None, description="Joined on/before (Lagos date)"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_permission("users:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedUsersResponse:
     svc = AdminService(db)
     users, total = await svc.list_users(
         role=role, status=status, page=page, page_size=page_size, search=search,
-        date_from=date_from, date_to=date_to,
+        date_from=date_from, date_to=date_to, hide_staff=not can(current_user.role, "staff:manage"),
     )
     return PaginatedUsersResponse(
-        items=[_user_response(u) for u in users],
+        items=[_user_response(u, current_user.role) for u in users],
         total=total,
         page=page,
         page_size=page_size,
@@ -205,7 +230,7 @@ async def list_users(
 async def update_user_status(
     user_id: str,
     data: UpdateUserStatusRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("users:manage")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> UserResponse:
@@ -222,7 +247,7 @@ async def update_user_status(
 @router.post("/users", response_model=UserResponse, status_code=201)
 async def create_admin_user(
     data: AdminCreateUserRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("staff:manage")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> UserResponse:
@@ -232,10 +257,28 @@ async def create_admin_user(
     return _user_response(user)
 
 
+@router.patch("/users/{user_id}/role", response_model=UserResponse)
+async def change_staff_role(
+    user_id: str,
+    data: ChangeStaffRoleRequest,
+    current_user: CurrentUser = Depends(require_permission("staff:manage")),
+    db: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
+) -> UserResponse:
+    """Move a staff member to another role. Their sign-ins end so the new role applies at once."""
+    from core.session_guard import sign_out_everywhere
+
+    user, before = await AdminService(db).change_staff_role(user_id, data.role, current_user.user_id)
+    if before != user.role:
+        record_audit(db, current_user.user_id, "user.role_change", "user", user_id, {"role": before}, {"role": user.role})
+        await sign_out_everywhere(redis, user_id)
+    return _user_response(user)
+
+
 @router.post("/users/{user_id}/resend-invite", response_model=UserResponse)
 async def resend_invite(
     user_id: str,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("staff:manage")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> UserResponse:
@@ -248,7 +291,7 @@ async def resend_invite(
 @router.delete("/users/{user_id}/invite", status_code=204)
 async def revoke_invite(
     user_id: str,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("staff:manage")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> None:
@@ -282,7 +325,7 @@ def _admin_vendor_response(vendor: object, missing: list[str] | None = None) -> 
 
 @router.get("/vendors/counts", response_model=dict[str, int])
 async def vendor_counts(
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("vendors:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
     """Vendors per status plus how many have not filled all requirements: the numbers shown in the
@@ -296,7 +339,7 @@ async def list_vendors(
     incomplete: bool = Query(default=False, description="Only vendors that have not filled all requirements"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("vendors:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedAdminVendorsResponse:
     from sqlalchemy import select as _select
@@ -323,7 +366,7 @@ async def list_vendors(
 @router.get("/branch-requests", response_model=list[BranchRequestResponse])
 async def list_branch_requests(
     status: str | None = Query(default="pending", pattern="^(pending|approved|rejected|cancelled)$"),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("vendors:view")),
     db: AsyncSession = Depends(get_db),
 ) -> list[BranchRequestResponse]:
     from services.vendor import business as biz
@@ -335,7 +378,7 @@ async def list_branch_requests(
 async def approve_branch_request(
     request_id: str,
     data: ApproveBranchRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("vendors:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> BusinessSummary:
     from services.vendor import business as biz
@@ -349,7 +392,7 @@ async def approve_branch_request(
 async def reject_branch_request(
     request_id: str,
     data: RejectBranchRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("vendors:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     from services.vendor import business as biz
@@ -361,7 +404,7 @@ async def reject_branch_request(
 @router.get("/businesses", response_model=list[BusinessSummary])
 async def list_businesses(
     search: str | None = Query(default=None, max_length=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("vendors:view")),
     db: AsyncSession = Depends(get_db),
 ) -> list[BusinessSummary]:
     from services.vendor import business as biz
@@ -373,7 +416,7 @@ async def list_businesses(
 async def rename_business(
     business_id: str,
     data: RenameBusinessRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("vendors:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> BusinessSummary:
     from services.vendor import business as biz
@@ -387,7 +430,7 @@ async def rename_business(
 async def set_vendor_business(
     vendor_id: str,
     data: SetVendorBusinessRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("vendors:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> BusinessSummary:
     """Link a vendor to a business (or start a new one from it): the fix for brands that were
@@ -402,7 +445,7 @@ async def set_vendor_business(
 @router.delete("/vendors/{vendor_id}/business", status_code=204)
 async def unlink_vendor_business(
     vendor_id: str,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("vendors:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     from services.vendor import business as biz
@@ -414,7 +457,7 @@ async def unlink_vendor_business(
 @router.get("/vendors/{vendor_id}", response_model=AdminVendorProfileResponse)
 async def get_vendor_profile(
     vendor_id: str,
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("vendors:view")),
     db: AsyncSession = Depends(get_db),
 ) -> AdminVendorProfileResponse:
     """The full profile of a vendor, with a checklist of what is filled in and what is missing,
@@ -435,7 +478,7 @@ def _message_resp(m: object) -> VendorMessageResponse:
 @router.get("/vendors/{vendor_id}/messages", response_model=list[VendorMessageResponse])
 async def list_vendor_messages(
     vendor_id: str,
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("support:view")),
     db: AsyncSession = Depends(get_db),
 ) -> list[VendorMessageResponse]:
     from services.vendor.messages import list_thread
@@ -448,7 +491,7 @@ async def list_vendor_messages(
 async def send_vendor_message(
     vendor_id: str,
     data: PostVendorMessageRequest,
-    current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_permission("support:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> VendorMessageResponse:
     """Message a vendor (e.g. about a missing pickup location). They get it in the app and portal,
@@ -468,7 +511,7 @@ async def send_vendor_message(
 async def update_vendor_status(
     vendor_id: str,
     data: UpdateVendorStatusRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("vendors:approve")),
     db: AsyncSession = Depends(get_db),
 ) -> AdminVendorResponse:
     svc = AdminService(db)
@@ -525,7 +568,7 @@ def _admin_product_response(p: object) -> AdminProductResponse:
 @router.get("/products/counts", response_model=dict[str, int])
 async def product_counts(
     vendor_id: str | None = Query(default=None),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("products:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
     """Products per approval status (PENDING / APPROVED / REJECTED), for the Products dropdown."""
@@ -537,7 +580,7 @@ async def list_product_vendors(
     search: str | None = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("products:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedProductVendorsResponse:
     """Vendors with their product counts (live / awaiting / rejected): the Products landing page."""
@@ -552,7 +595,7 @@ async def list_products(
     search: str | None = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("products:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedAdminProductsResponse:
     products, total = await AdminService(db).list_products(approval_status, vendor_id, page, page_size, search)
@@ -565,7 +608,7 @@ async def list_products(
 async def approve_product(
     product_id: str,
     data: ApproveProductRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("products:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> AdminProductResponse:
     """Approve a product and set the price customers will see. Also re-prices a live product."""
@@ -585,7 +628,7 @@ async def approve_product(
 async def reject_product(
     product_id: str,
     data: RejectProductRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("products:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> AdminProductResponse:
     product = await AdminService(db).reject_product(product_id, data.reason)
@@ -597,7 +640,7 @@ async def reject_product(
 async def set_product_category(
     product_id: str,
     data: SetProductCategoryRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("products:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> AdminProductResponse:
     """Fix a product's category at any time (e.g. the vendor put it in the wrong one)."""
@@ -787,7 +830,7 @@ def _order_detail_resp(
 async def order_status_counts(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("orders:view")),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
     """Orders per exact status in a period (Lagos dates), for the numbers in the status dropdown."""
@@ -800,7 +843,7 @@ async def order_stats(
     date_to: date | None = Query(default=None),
     group: str | None = Query(default=None),
     bucket: str | None = Query(default=None, pattern="^(day|week|month)$"),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("orders:view")),
     db: AsyncSession = Depends(get_db),
 ) -> OrderStatsResponse:
     """How many orders were placed in a period (Lagos dates): counts per status group (awaiting
@@ -820,7 +863,7 @@ async def list_all_orders(
     active: bool = Query(default=False, description="Only orders that have not reached an end state"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("orders:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedOrdersResponse:
     svc = AdminService(db)
@@ -855,10 +898,29 @@ async def list_all_orders(
     )
 
 
+@router.get("/escrow/orders", response_model=PaginatedOrdersResponse)
+async def escrow_orders(
+    status: Literal["PAYMENT_RELEASE_PENDING", "DELIVERED"] = Query(),
+    search: str | None = Query(default=None, max_length=64),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_user: CurrentUser = Depends(require_permission("escrow:view")),
+    db: AsyncSession = Depends(get_db),
+) -> PaginatedOrdersResponse:
+    """The Escrow page's own list (money waiting to be released or held), so it follows the
+    `escrow` permission rather than the broader `orders` one."""
+    return await list_all_orders(
+        status=status, search=search, date_from=date_from, date_to=date_to, vendor_id=None,
+        customer_id=None, active=False, page=page, page_size=page_size, _current_user=current_user, db=db,
+    )
+
+
 @router.get("/orders/{order_id}", response_model=OrderDetailResponse)
 async def get_order_detail(
     order_id: str,
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("orders:view")),
     db: AsyncSession = Depends(get_db),
 ) -> OrderDetailResponse:
     svc = AdminService(db)
@@ -872,9 +934,13 @@ async def get_order_detail(
 async def override_order_status(
     order_id: str,
     data: AdminOverrideStatusRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("orders:status", "orders:override")),
     db: AsyncSession = Depends(get_db),
 ) -> OrderResponse:
+    if not can(current_user.role, "orders:override") and data.status not in DELIVERY_STATUSES:
+        # Logistics moves a parcel along its journey; cancelling or forcing any other state is
+        # for a Super Admin.
+        raise ForbiddenException("Your role can only update delivery progress, not cancel or force an order")
     svc = AdminService(db)
     order = await svc.override_order_status(
         order_id, data.status, data.reason, current_user.user_id
@@ -904,7 +970,7 @@ def _escrow_resp(escrow: object) -> EscrowStatusResponse:
 async def refund_order(
     order_id: str,
     data: RefundRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("escrow:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> EscrowStatusResponse:
     from services.payment.service import PaymentService
@@ -940,7 +1006,7 @@ async def list_all_disputes(
     status: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("disputes:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedDisputesResponse:
     from services.dispute.service import DisputeService
@@ -957,7 +1023,7 @@ async def list_all_disputes(
 @router.get("/disputes/{dispute_id}", response_model=DisputeResponse)
 async def get_dispute_detail(
     dispute_id: str,
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("disputes:view")),
     db: AsyncSession = Depends(get_db),
 ) -> DisputeResponse:
     from services.dispute.service import DisputeService
@@ -970,7 +1036,7 @@ async def get_dispute_detail(
 async def resolve_dispute(
     dispute_id: str,
     data: ResolveDisputeRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("disputes:resolve")),
     db: AsyncSession = Depends(get_db),
 ) -> DisputeResponse:
     from services.dispute.service import DisputeService
@@ -983,11 +1049,13 @@ async def resolve_dispute(
 
 @router.get("/analytics/overview", response_model=OverviewResponse)
 async def analytics_overview(
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_permission("dashboard:view", "analytics:view")),
     db: AsyncSession = Depends(get_db),
 ) -> OverviewResponse:
     from services.analytics.service import AnalyticsService
     data = await AnalyticsService(db).get_overview()
+    if not _sees_money(current_user.role):  # the figures are withheld, not just hidden on screen
+        data.update(revenue_today_kobo=0, released_revenue_today_kobo=0, gmv_today_kobo=0, gmv_total_kobo=0)
     return OverviewResponse(**data)
 
 
@@ -995,18 +1063,21 @@ async def analytics_overview(
 async def analytics_orders(
     period: str = Query(default="day", pattern="^(day|week|month)$"),
     window: str | None = Query(default=None, alias="range", pattern="^(24h|7d|30d)$"),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_permission("dashboard:view", "analytics:view")),
     db: AsyncSession = Depends(get_db),
 ) -> OrderVolumeResponse:
     from services.analytics.service import AnalyticsService
     data = await AnalyticsService(db).get_order_volume(period, window)
+    if not _sees_money(current_user.role):
+        data["released_revenue_kobo"] = 0
+        data["data"] = [{**p, "volume_kobo": 0, "released_revenue_kobo": 0} for p in data["data"]]
     return OrderVolumeResponse(**data)
 
 
 @router.get("/analytics/revenue", response_model=RevenueBreakdown)
 async def analytics_revenue(
     day: date | None = Query(default=None, alias="date", description="Lagos date; default today"),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("dashboard:money", "analytics:money")),
     db: AsyncSession = Depends(get_db),
 ) -> RevenueBreakdown:
     """Revenue per order released on a day, plus the revenue still waiting on held payments."""
@@ -1017,7 +1088,7 @@ async def analytics_revenue(
 async def analytics_gmv(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("dashboard:money", "analytics:money")),
     db: AsyncSession = Depends(get_db),
 ) -> GmvBreakdown:
     """GMV (value of paid orders) split by day, vendor and status; all time unless dates are given."""
@@ -1026,7 +1097,7 @@ async def analytics_gmv(
 
 @router.get("/riders/online", response_model=list[OnlineRider])
 async def online_riders(
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("dispatch:view")),
     db: AsyncSession = Depends(get_db),
 ) -> list[OnlineRider]:
     """Riders who are online now, with their contact details and how many deliveries each has."""
@@ -1036,7 +1107,7 @@ async def online_riders(
 @router.get("/riders/{rider_id}/live", response_model=RiderLive)
 async def rider_live(
     rider_id: str,
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("dispatch:view")),
     db: AsyncSession = Depends(get_db),
 ) -> RiderLive:
     """One rider: current position, and for each active delivery the distance to the vendor
@@ -1047,7 +1118,7 @@ async def rider_live(
 @router.get("/analytics/vendors/{vendor_id}", response_model=VendorAnalyticsResponse)
 async def analytics_vendor(
     vendor_id: str,
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("analytics:view")),
     db: AsyncSession = Depends(get_db),
 ) -> VendorAnalyticsResponse:
     from services.analytics.service import AnalyticsService
@@ -1059,7 +1130,7 @@ async def analytics_vendor(
 
 @router.get("/config", response_model=PlatformConfigResponse)
 async def get_platform_config(
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("config:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PlatformConfigResponse:
     from services.analytics.service import AnalyticsService
@@ -1070,7 +1141,7 @@ async def get_platform_config(
 @router.patch("/config", response_model=PlatformConfigResponse)
 async def update_platform_config(
     data: UpdateConfigRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("config:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> PlatformConfigResponse:
     from services.analytics.service import AnalyticsService
@@ -1082,13 +1153,13 @@ async def update_platform_config(
 async def get_audit_log(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    current_user: CurrentUser = Depends(require_role("admin", "support")),
+    current_user: CurrentUser = Depends(require_permission("audit:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedAuditLogResponse:
     from services.analytics.schemas import AuditLogEntryResponse
     from services.analytics.service import AnalyticsService
     entries, total, names = await AnalyticsService(db).list_audit_log(
-        page, page_size, admin_only_entries=current_user.role == "admin"
+        page, page_size, admin_only_entries=can(current_user.role, "audit:view")
     )
     return PaginatedAuditLogResponse(
         items=[
@@ -1130,7 +1201,7 @@ def _hub_resp(hub: object) -> HubResponse:
 
 @router.get("/hubs", response_model=list[HubResponse])
 async def list_hubs(
-    _current_user: CurrentUser = Depends(require_role("admin", "support")),
+    _current_user: CurrentUser = Depends(require_permission("hubs:view")),
     db: AsyncSession = Depends(get_db),
 ) -> list[HubResponse]:
     svc = AdminService(db)
@@ -1141,7 +1212,7 @@ async def list_hubs(
 @router.post("/hubs", response_model=HubResponse, status_code=201)
 async def create_hub(
     data: CreateHubRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("hubs:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> HubResponse:
     svc = AdminService(db)
@@ -1154,7 +1225,7 @@ async def create_hub(
 async def update_hub(
     hub_id: str,
     data: UpdateHubRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("hubs:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> HubResponse:
     svc = AdminService(db)
@@ -1166,7 +1237,7 @@ async def update_hub(
 @router.delete("/hubs/{hub_id}", status_code=204)
 async def delete_hub(
     hub_id: str,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("hubs:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     svc = AdminService(db)
@@ -1178,7 +1249,7 @@ async def delete_hub(
 async def assign_agent_hub(
     user_id: str,
     data: AssignHubRequest,
-    current_user: CurrentUser = Depends(require_role("admin")),
+    current_user: CurrentUser = Depends(require_permission("hubs:edit")),
     db: AsyncSession = Depends(get_db),
 ) -> UserResponse:
     svc = AdminService(db)

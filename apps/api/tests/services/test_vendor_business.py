@@ -28,7 +28,7 @@ async def _vendor(db, name=None, status="active", **kw):  # type: ignore[no-unty
 
 
 async def _admin(db):  # type: ignore[no-untyped-def]
-    a = User(role="admin", email=f"a{uuid.uuid4().hex[:8]}@t.io", password_hash="x", name="Admin", status="active")
+    a = User(role="super_admin", email=f"a{uuid.uuid4().hex[:8]}@t.io", password_hash="x", name="Admin", status="active")
     db.add(a)
     await db.flush()
     return a

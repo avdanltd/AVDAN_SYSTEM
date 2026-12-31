@@ -35,7 +35,7 @@ def run(coro_fn):  # type: ignore[no-untyped-def]
 async def _seed(db, *, status=OrderStatus.COMPLETED, paid=True, n_products=2):  # type: ignore[no-untyped-def]
     uid = uuid.uuid4().hex[:8]
     users = {r: User(role=r, email=f"{r}{uid}@t.io", password_hash="x", name=n, status="active")
-             for r, n in (("customer", "Ada Obi"), ("vendor", "Vee"), ("admin", "Adm"), ("other", "Zed Z"))}
+             for r, n in (("customer", "Ada Obi"), ("vendor", "Vee"), ("super_admin", "Adm"), ("other", "Zed Z"))}
     users["other"].role = "customer"
     db.add_all(users.values())
     await db.flush()
@@ -150,14 +150,14 @@ def test_public_lists_summary_and_admin_hide_drops_the_average() -> None:
 
         listed = await svc.admin_list("visible", "product", None, 1, 20)
         review_id = next(i["id"] for i in listed["items"] if i["product_name"] == s.products[0].name)
-        await svc.hide(review_id, str(s.users["admin"].id), "Spam")
+        await svc.hide(review_id, str(s.users["super_admin"].id), "Spam")
         assert (await svc.list_product_reviews(str(s.products[0].id), 1, 10))["summary"]["count"] == 0
         assert s.products[0].review_count == 0 and float(s.products[0].rating) == 0.0
         hidden = await svc.admin_list("hidden", None, None, 1, 20)
         row = next(i for i in hidden["items"] if i["id"] == review_id)
         assert row["hidden_reason"] == "Spam" and row["hidden_by_name"] == "Adm" and row["order_outcome"] == "COMPLETED"
 
-        await svc.unhide(review_id, str(s.users["admin"].id))
+        await svc.unhide(review_id, str(s.users["super_admin"].id))
         assert s.products[0].review_count == 1 and float(s.products[0].rating) == 2.0
         assert float((await svc.list_vendor_reviews(str(s.vendor.id), 1, 10))["summary"]["average"]) == 5.0
     run(body)

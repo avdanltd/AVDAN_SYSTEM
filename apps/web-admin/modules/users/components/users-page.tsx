@@ -28,7 +28,7 @@ import {
 import { ReadOnlyNotice } from '@/components/common/read-only-notice'
 import { PageWrapper } from '@/components/layout/page-wrapper'
 import { ROUTES } from '@/config/routes'
-import { useIsAdmin, useSession } from '@/modules/auth/hooks/use-session'
+import { useCan, useSession } from '@/modules/auth/hooks/use-session'
 import { useResendInvite, useRevokeInvite } from '../hooks/use-invite-actions'
 import { useNewUserStats } from '../hooks/use-new-user-stats'
 import { useUpdateUserStatus } from '../hooks/use-update-user-status'
@@ -38,17 +38,11 @@ import type { AdminUser } from '../types'
 import { AssignHubDialog } from './assign-hub-dialog'
 import { CreateAdminDialog } from './create-admin-dialog'
 import { NewUsersPanel } from './new-users-panel'
+import { ChangeRoleDialog } from './change-role-dialog'
+import { ROLE_FILTERS, STAFF_ROLE_VALUES, roleLabel } from '../roles'
 
 const PAGE_SIZE = 20
 
-const ROLE_LABELS: Record<string, string> = {
-  customer: 'Customer',
-  vendor: 'Vendor',
-  rider: 'Rider',
-  agent: 'Hub agent',
-  admin: 'Admin',
-  support: 'Support',
-}
 
 const STATUS_OPTIONS = [
   { value: '', label: 'All statuses' },
@@ -75,7 +69,8 @@ const ACTION_COPY: Record<ActionKind, { title: string; confirm: string; body: (w
 const hasMoney = (role: string) => role === 'vendor' || role === 'rider' || role === 'customer'
 
 export function UsersPage() {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useCan('users:manage')
+  const canManageStaff = useCan('staff:manage')
   const myId = useSession().user?.id
   const [page, setPage] = useState(1)
   const [role, setRole] = useState('')
@@ -86,6 +81,7 @@ export function UsersPage() {
   const [customTo, setCustomTo] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [assigning, setAssigning] = useState<AdminUser | null>(null)
+  const [changingRole, setChangingRole] = useState<AdminUser | null>(null)
   const [pending, setPending] = useState<{ user: AdminUser; kind: ActionKind } | null>(null)
 
   // Wait for a pause in typing before asking the server, so each keystroke isn't a request.
@@ -156,8 +152,9 @@ export function UsersPage() {
     const canBan = isAdmin && !invited && !own && row.status !== 'banned'
     const canAssign = isAdmin && !invited && row.role === 'agent'
     const canInvite = isAdmin && invited
+    const canChangeRole = canManageStaff && !own && (STAFF_ROLE_VALUES as readonly string[]).includes(row.role)
 
-    if (!(money || canActivate || canSuspend || canBan || canAssign || canInvite)) {
+    if (!(money || canActivate || canSuspend || canBan || canAssign || canInvite || canChangeRole)) {
       return <span className="text-xs text-muted-foreground">{own ? 'Your account' : '—'}</span>
     }
 
@@ -197,6 +194,11 @@ export function UsersPage() {
                 <Wallet className="mr-2 h-4 w-4 text-info" aria-hidden />
                 {row.role === 'customer' ? 'Spending' : 'Earnings'}
               </Link>
+            </DropdownMenuItem>
+          )}
+          {canChangeRole && (
+            <DropdownMenuItem onClick={() => setChangingRole(row)}>
+              <ShieldCheck className="mr-2 h-4 w-4 text-info" aria-hidden /> Change role
             </DropdownMenuItem>
           )}
           {canAssign && (
@@ -241,7 +243,7 @@ export function UsersPage() {
         </div>
       ),
     },
-    { key: 'role', header: 'Role', cell: (row) => <StatusPill tone="blue">{ROLE_LABELS[row.role] ?? row.role}</StatusPill> },
+    { key: 'role', header: 'Role', cell: (row) => <StatusPill tone="blue">{roleLabel(row.role)}</StatusPill> },
     { key: 'status', header: 'Status', cell: (row) => <RecordStatusPill status={row.status} /> },
     { key: 'created_at', header: 'Joined', cell: (row) => <span className="whitespace-nowrap">{formatDay(row.created_at)}</span> },
     { key: 'actions', header: 'Actions', actions: true, align: 'right', cell: actions },
@@ -256,14 +258,14 @@ export function UsersPage() {
         title="Users"
         description="Manage marketplace accounts, roles and staff invitations."
         actions={
-          isAdmin && (
+          canManageStaff && (
             <Button className="min-h-11" onClick={() => setCreateOpen(true)}>
               <Plus className="mr-2 h-4 w-4" aria-hidden /> Create staff
             </Button>
           )
         }
       />
-      <ReadOnlyNotice>You can view accounts and their money history. Changing accounts and inviting staff needs an administrator.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="users:manage">You can view accounts and their money history. Changing accounts and inviting staff needs an administrator.</ReadOnlyNotice>
 
       <DateRangeBar
         variant="soft"
@@ -305,7 +307,7 @@ export function UsersPage() {
           label="Role"
           value={role}
           onChange={changeRole}
-          options={[{ value: '', label: 'All roles' }, ...Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))].map((o) => ({
+          options={[{ value: '', label: 'All roles' }, ...ROLE_FILTERS.filter((r) => !r.staff || canManageStaff)].map((o) => ({
             value: o.value,
             label: counts.data ? `${o.label} (${o.value ? (counts.data.by_role[o.value] ?? 0) : counts.data.total})` : o.label,
           }))}
@@ -343,6 +345,7 @@ export function UsersPage() {
 
       {createOpen && <CreateAdminDialog onClose={() => setCreateOpen(false)} />}
       {assigning && <AssignHubDialog user={assigning} onClose={() => setAssigning(null)} />}
+      {changingRole && <ChangeRoleDialog user={changingRole} onClose={() => setChangingRole(null)} />}
 
       <ActionDialog
         open={pending !== null}
