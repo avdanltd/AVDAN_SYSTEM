@@ -35,6 +35,7 @@ export const ROUTES = {
   hubs: '/hubs',
   analytics: '/analytics',
   config: '/config',
+  activity: '/activity',
   notifications: '/notifications',
   profile: '/profile',
 } as const

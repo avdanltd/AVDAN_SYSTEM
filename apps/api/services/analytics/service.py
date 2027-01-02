@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, func, literal_column, select
+from sqlalchemy import and_, case, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.exceptions import ValidationException
@@ -366,33 +366,55 @@ class AnalyticsService:
         else:
             self.db.add(PlatformConfig(key="global", value=new_config))
 
-        self.db.add(
-            AuditLog(
-                actor_id=uuid.UUID(admin_id),
-                action="config.update",
-                target_type="platform_config",
-                target_id="global",
-                before=old_config,
-                after=new_config,
-            )
-        )
+        from services.analytics.audit import record_audit
+
+        record_audit(self.db, admin_id, "config.update", "platform_config", "global", old_config, new_config)
         await self.db.flush()
         return new_config
 
     async def list_audit_log(
-        self, page: int = 1, page_size: int = 20, admin_only_entries: bool = True
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        *,
+        search: str | None = None,
+        action_group: str | None = None,
+        actor_id: str | None = None,
+        date_from: datetime | None = None,
+        date_to: datetime | None = None,
     ) -> tuple[list[AuditLog], int, dict[uuid.UUID, str]]:
-        """(entries, total, {actor_id: name}). Without `admin_only_entries`, payout and review
-        actions are left out: those areas are closed to support."""
-        conds = [] if admin_only_entries else [
-            AuditLog.action.not_like("payout.%"), AuditLog.action.not_like("review.%"),
-        ]
-        total = (await self.db.execute(
-            select(func.count()).select_from(AuditLog).where(*conds)
-        )).scalar_one()
+        """(entries, total, {actor_id: name}), newest first. `search` looks in the note, the record's
+        name, the action, the record id, the reference and the actor's name. `action_group` is the part
+        of the action before the dot (vendor, order, payout ...)."""
+        conds = []
+        if action_group:
+            conds.append(AuditLog.action.like(f"{action_group}.%"))
+        if actor_id:
+            conds.append(AuditLog.actor_id == uuid.UUID(actor_id))
+        if date_from:
+            conds.append(AuditLog.created_at >= date_from)
+        if date_to:
+            conds.append(AuditLog.created_at < date_to)
+        base = select(AuditLog).join(User, User.id == AuditLog.actor_id)
+        count = select(func.count()).select_from(AuditLog).join(User, User.id == AuditLog.actor_id)
+        term = (search or "").strip()
+        if term:
+            esc = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{esc}%"
+            match = or_(
+                AuditLog.reason.ilike(pattern, escape="\\"),
+                AuditLog.target_label.ilike(pattern, escape="\\"),
+                AuditLog.action.ilike(pattern, escape="\\"),
+                AuditLog.target_id.ilike(pattern, escape="\\"),
+                AuditLog.reference.ilike(pattern, escape="\\"),
+                User.name.ilike(pattern, escape="\\"),
+                User.email.ilike(pattern, escape="\\"),
+            )
+            conds.append(match)
+        total = (await self.db.execute(count.where(*conds))).scalar_one()
         offset = (page - 1) * page_size
         result = await self.db.execute(
-            select(AuditLog).where(*conds).order_by(AuditLog.created_at.desc()).offset(offset).limit(page_size)
+            base.where(*conds).order_by(AuditLog.created_at.desc(), AuditLog.id).offset(offset).limit(page_size)
         )
         entries = list(result.scalars().all())
         names: dict[uuid.UUID, str] = {}

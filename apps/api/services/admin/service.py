@@ -958,7 +958,7 @@ class AdminService:
         )
         record_audit(
             self.db, admin_id, "order.status_override", "order", order.id,
-            {"status": order.status}, {"status": new_status, "reason": reason},
+            {"status": order.status}, {"status": new_status, "reason": reason}, reason=reason,
         )
         order.status = new_status
         await self.db.flush()

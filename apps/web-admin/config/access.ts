@@ -22,6 +22,7 @@ const PAGE_ACCESS: { prefix: string; any: string[] }[] = [
   { prefix: '/escrow', any: ['escrow:view'] },
   { prefix: '/finance', any: ['finance:view'] },
   { prefix: '/config', any: ['config:view'] },
+  { prefix: '/activity', any: ['audit:view'] },
 ]
 
 /** Where a role lands when it has no Dashboard, in order of preference. */

@@ -398,7 +398,7 @@ async def reject_branch_request(
     from services.vendor import business as biz
 
     await biz.reject_request(db, request_id, current_user.user_id, data.reason)
-    record_audit(db, current_user.user_id, "business.link_reject", "business_request", request_id, None, {"reason": data.reason})
+    record_audit(db, current_user.user_id, "business.link_reject", "business_request", request_id, None, {"reason": data.reason}, reason=data.reason)
 
 
 @router.get("/businesses", response_model=list[BusinessSummary])
@@ -632,7 +632,7 @@ async def reject_product(
     db: AsyncSession = Depends(get_db),
 ) -> AdminProductResponse:
     product = await AdminService(db).reject_product(product_id, data.reason)
-    record_audit(db, current_user.user_id, "product.reject", "product", product_id, None, {"reason": data.reason})
+    record_audit(db, current_user.user_id, "product.reject", "product", product_id, None, {"reason": data.reason}, reason=data.reason)
     return _admin_product_response(product)
 
 
@@ -1153,13 +1153,28 @@ async def update_platform_config(
 async def get_audit_log(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
+    search: str | None = Query(default=None, max_length=100),
+    action_group: str | None = Query(default=None, pattern="^[a-z_]{1,30}$"),
+    actor_id: str | None = Query(default=None),
+    date_from: date | None = Query(default=None, description="On/after (Lagos date)"),
+    date_to: date | None = Query(default=None, description="On/before (Lagos date)"),
     current_user: CurrentUser = Depends(require_permission("audit:view")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedAuditLogResponse:
+    """Who did what, when and why. Newest first; append-only, nothing here can be edited."""
+    from datetime import time, timedelta
+    from zoneinfo import ZoneInfo
+
+    from core.permissions import ROLE_LABELS
     from services.analytics.schemas import AuditLogEntryResponse
     from services.analytics.service import AnalyticsService
+
+    lagos = ZoneInfo("Africa/Lagos")
+    start = datetime.combine(date_from, time.min, tzinfo=lagos) if date_from else None
+    end = datetime.combine(date_to, time.min, tzinfo=lagos) + timedelta(days=1) if date_to else None
     entries, total, names = await AnalyticsService(db).list_audit_log(
-        page, page_size, admin_only_entries=can(current_user.role, "audit:view")
+        page, page_size, search=search, action_group=action_group, actor_id=actor_id,
+        date_from=start, date_to=end,
     )
     return PaginatedAuditLogResponse(
         items=[
@@ -1171,6 +1186,13 @@ async def get_audit_log(
                 resource=e.target_type,
                 resource_id=e.target_id,
                 metadata=e.after,
+                before=e.before,
+                actor_role=e.actor_role,
+                actor_role_label=ROLE_LABELS.get(e.actor_role or ""),
+                reason=e.reason,
+                target_label=e.target_label,
+                amount_kobo=e.amount_kobo,
+                reference=e.reference,
                 created_at=e.created_at.isoformat(),
             )
             for e in entries

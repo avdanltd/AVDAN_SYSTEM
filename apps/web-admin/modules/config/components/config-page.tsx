@@ -27,7 +27,6 @@ import { usePlatformConfig } from '../hooks/use-platform-config'
 import { useUpdateConfig } from '../hooks/use-update-config'
 import { configSchema, toConfigUpdate, toFormValues, type ConfigField, type ConfigFormValues } from '../schemas/config.schemas'
 import type { PlatformConfig } from '../types'
-import { AuditLogTable } from './audit-log-table'
 import { PromotionPanel } from './promotion-panel'
 
 interface Setting {
@@ -199,7 +198,6 @@ export function ConfigPage() {
           <PromotionPanel config={config} />
         </>
       )}
-      <AuditLogTable />
     </PageWrapper>
   )
 }
