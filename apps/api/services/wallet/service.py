@@ -48,7 +48,9 @@ _ONGOING_STATES = [
     OrderStatus.QA_FAILED,
     OrderStatus.VENDOR_REMEDIATION,
     OrderStatus.OUT_FOR_DELIVERY,
+    OrderStatus.RESCHEDULED,
     OrderStatus.FAILED_DELIVERY,
+    OrderStatus.RETURNED,
 ]
 # Rider's pay is earned the moment the parcel is delivered; the vendor's waits out the dispute window.
 _VENDOR_CLEARING_STATES = [OrderStatus.DELIVERED, OrderStatus.PAYMENT_RELEASE_PENDING]

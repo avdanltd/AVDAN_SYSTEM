@@ -19,6 +19,8 @@ class OrderStatus:
     OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY"
     DELIVERED = "DELIVERED"
     FAILED_DELIVERY = "FAILED_DELIVERY"
+    RESCHEDULED = "RESCHEDULED"  # a delivery attempt was postponed; it goes out again later
+    RETURNED = "RETURNED"  # the parcel went back to the vendor
     PAYMENT_RELEASE_PENDING = "PAYMENT_RELEASE_PENDING"
     PAYMENT_RELEASED = "PAYMENT_RELEASED"
     COMPLETED = "COMPLETED"
@@ -83,6 +85,14 @@ TRANSITIONS: dict[str, dict[str, list[str]]] = {
     OrderStatus.OUT_FOR_DELIVERY: {
         OrderStatus.DELIVERED: ["rider"],
         OrderStatus.FAILED_DELIVERY: ["rider"],
+        OrderStatus.RESCHEDULED: ["rider"],
+    },
+    OrderStatus.RESCHEDULED: {
+        OrderStatus.OUT_FOR_DELIVERY: ["rider", "agent"],
+        OrderStatus.RETURNED: ["rider", "agent"],
+    },
+    OrderStatus.FAILED_DELIVERY: {
+        OrderStatus.RETURNED: ["rider", "agent"],
     },
     OrderStatus.DELIVERED: {
         OrderStatus.PAYMENT_RELEASE_PENDING: ["system"],
@@ -108,6 +118,7 @@ TERMINAL_STATES = {
     OrderStatus.COMPLETED,
     OrderStatus.REFUND_INITIATED,
     OrderStatus.FAILED_DELIVERY,
+    OrderStatus.RETURNED,
 }
 
 

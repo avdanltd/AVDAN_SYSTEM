@@ -32,6 +32,8 @@ export const STATUS: Record<OrderStatus, StatusInfo> = {
   OUT_FOR_DELIVERY: { label: ORDER_STATUS.OUT_FOR_DELIVERY.label, tab: 'in-transit', tone: 'info', note: 'On its way to the customer.' },
   DELIVERED: { label: ORDER_STATUS.DELIVERED.label, tab: 'history', tone: 'success', note: 'Delivered. Your payout clears after the review window.' },
   FAILED_DELIVERY: { label: ORDER_STATUS.FAILED_DELIVERY.label, tab: 'history', tone: 'danger', note: 'The delivery did not complete. AVDAN is handling it.' },
+  RESCHEDULED: { label: ORDER_STATUS.RESCHEDULED.label, tab: 'in-transit', tone: 'warning', note: 'The delivery was moved to another time. AVDAN will try again.' },
+  RETURNED: { label: ORDER_STATUS.RETURNED.label, tab: 'history', tone: 'danger', note: 'The parcel is coming back to you. AVDAN will be in touch.' },
   PAYMENT_RELEASE_PENDING: { label: ORDER_STATUS.PAYMENT_RELEASE_PENDING.label, tab: 'history', tone: 'warning', note: 'Your earnings are being released.' },
   PAYMENT_RELEASED: { label: ORDER_STATUS.PAYMENT_RELEASED.label, tab: 'history', tone: 'success', note: 'Your earnings were released to your wallet.' },
   COMPLETED: { label: ORDER_STATUS.COMPLETED.label, tab: 'history', tone: 'success', note: 'This order is complete.' },

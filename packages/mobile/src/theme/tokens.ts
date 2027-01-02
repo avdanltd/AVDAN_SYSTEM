@@ -189,6 +189,8 @@ export function statusColors(scheme: ColorScheme): Record<string, StatusTone> {
     OUT_FOR_DELIVERY: tone({ bg: c.warningMuted, fg: '#92400e' }, { bg: c.warningMuted, fg: c.warning }),
     DELIVERED: tone({ bg: c.successMuted, fg: '#166534' }, { bg: c.successMuted, fg: c.success }),
     FAILED_DELIVERY: tone({ bg: '#fee2e2', fg: '#991b1b' }, { bg: '#3a1218', fg: '#fca5a5' }),
+    RESCHEDULED: tone({ bg: c.warningMuted, fg: '#92400e' }, { bg: c.warningMuted, fg: c.warning }),
+    RETURNED: tone({ bg: '#fee2e2', fg: '#991b1b' }, { bg: '#3a1218', fg: '#fca5a5' }),
     PAYMENT_RELEASE_PENDING: tone({ bg: c.muted, fg: c.mutedForeground }, { bg: c.muted, fg: c.mutedForeground }),
     PAYMENT_RELEASED: tone({ bg: c.successMuted, fg: '#166534' }, { bg: c.successMuted, fg: c.success }),
     COMPLETED: tone({ bg: c.successMuted, fg: '#166534' }, { bg: c.successMuted, fg: c.success }),

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from core.reasons import Reason
+
 # ── Shared sub-objects ────────────────────────────────────────────────────────
 
 class DeliveryAddress(BaseModel):
@@ -160,7 +162,10 @@ class AdminOverrideStatusRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     status: str = Field(min_length=1)
-    reason: str = Field(min_length=1)
+    reason: Reason
+    # Delivered needs proof: the code the customer reads out, or a photo / signature of the handover.
+    delivery_code: str | None = Field(default=None, max_length=6)
+    proof_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
 
 
 class DeliveryQuoteResponse(BaseModel):

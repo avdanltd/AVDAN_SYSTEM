@@ -47,6 +47,7 @@ NOT_SPENT = {
     OrderStatus.VENDOR_REJECTED,
     OrderStatus.REFUND_INITIATED,
     OrderStatus.FAILED_DELIVERY,
+    OrderStatus.RETURNED,
 }
 KINDS = ("vendor", "rider", "customer")
 MAX_ORDER_LINES = 500

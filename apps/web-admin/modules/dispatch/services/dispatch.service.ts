@@ -48,8 +48,11 @@ export const dispatchService = {
   getAvailableRiders: (zoneId?: string) =>
     apiClient.get<AvailableRider[]>('/dispatch/riders/available', zoneId ? { zone_id: zoneId } : {}),
 
-  assignRider: (orderId: string, riderId?: string) =>
-    apiClient.post<AssignRiderResponse>(`/dispatch/assign/${orderId}`, { rider_id: riderId ?? null }),
+  assignRider: (orderId: string, riderId?: string, reassign?: { reason: string }) =>
+    apiClient.post<AssignRiderResponse>(`/dispatch/assign/${orderId}`, {
+      rider_id: riderId ?? null,
+      ...(reassign ? { reassign: true, reason: reassign.reason } : {}),
+    }),
 
   getAllRiders: () =>
     apiClient.get<AvailableRider[]>('/dispatch/riders'),

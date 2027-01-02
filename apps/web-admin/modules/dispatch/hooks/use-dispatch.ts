@@ -61,8 +61,8 @@ export function useAvailableRiders() {
 export function useAssignRider() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ orderId, riderId }: { orderId: string; riderId?: string }) =>
-      dispatchService.assignRider(orderId, riderId),
+    mutationFn: ({ orderId, riderId, reason }: { orderId: string; riderId?: string; reason?: string }) =>
+      dispatchService.assignRider(orderId, riderId, reason ? { reason } : undefined),
     onSuccess: (data) => {
       toast.success(`Rider assigned — ${data.message}`)
       void queryClient.invalidateQueries({ queryKey: ['dispatch-ready'] })
