@@ -79,7 +79,8 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         "analytics:money",       # money figures in analytics
         "disputes:respond",      # reply on a dispute
         "disputes:resolve",      # decide a dispute (refund / release)
-        "vendors:approve",       # approve, suspend, delete, restore a vendor
+        "vendors:approve",       # approve, suspend, reject or delete a vendor
+        "vendors:restore",       # bring a deleted vendor back (Super Admin only)
         "vendors:sensitive",     # change commission and payout / bank details
         "vendors:bank",          # see payout / bank details
         "products:delete",

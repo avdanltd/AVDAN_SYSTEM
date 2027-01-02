@@ -32,6 +32,8 @@ export const vendorsService = {
 
   unlinkVendor: (vendorId: string) => apiClient.delete<void>(`/admin/vendors/${vendorId}/business`),
 
-  updateStatus: (id: string, status: string, reason?: string) =>
+  updateStatus: (id: string, status: string, reason: string) =>
     apiClient.patch<AdminVendor>(`/admin/vendors/${id}/status`, { status, reason }),
+  deleteVendor: (id: string, reason: string) => apiClient.delete<AdminVendor>(`/admin/vendors/${id}`, { reason }),
+  restoreVendor: (id: string, reason: string) => apiClient.post<AdminVendor>(`/admin/vendors/${id}/restore`, { reason }),
 }

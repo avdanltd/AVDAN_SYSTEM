@@ -6,8 +6,13 @@ export function useUpdateVendorStatus() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: ({ id, status, reason }: { id: string; status: string; reason?: string }) =>
-      vendorsService.updateStatus(id, status, reason),
+    // 'deleted' and 'restored' have their own endpoints; every other status is a plain change.
+    mutationFn: ({ id, status, reason }: { id: string; status: string; reason: string }) =>
+      status === 'deleted'
+        ? vendorsService.deleteVendor(id, reason)
+        : status === 'restored'
+          ? vendorsService.restoreVendor(id, reason)
+          : vendorsService.updateStatus(id, status, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-vendors'] })
       queryClient.invalidateQueries({ queryKey: ['admin-attention'] })

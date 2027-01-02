@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AlertTriangle, CheckCircle2, MoreHorizontal, PauseCircle, Star, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, MoreHorizontal, PauseCircle, Star, Trash2, XCircle } from 'lucide-react'
 
 import {
   Button,
@@ -42,11 +42,13 @@ const STATUS_TABS = [
   { value: 'active', label: 'Active', count: 'active' },
   { value: 'suspended', label: 'Suspended', count: 'suspended' },
   { value: 'rejected', label: 'Rejected', count: 'rejected' },
+  { value: 'deleted', label: 'Deleted', count: 'deleted' },
 ]
 
 export function VendorsPage() {
   const router = useRouter()
-  const isAdmin = useCan('vendors:edit')
+  const isAdmin = useCan('vendors:approve')
+  const canRestore = useCan('vendors:restore')
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
   const [target, setTarget] = useState<VendorStatusTarget | null>(null)
@@ -135,7 +137,12 @@ export function VendorsPage() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="[&_[role=menuitem]]:min-h-11">
-                {row.status !== 'active' && (
+                {row.status === 'deleted' && canRestore && (
+                  <DropdownMenuItem onClick={() => ask(row, 'restore')}>
+                    <CheckCircle2 className="mr-2 h-4 w-4 text-success" aria-hidden /> Restore
+                  </DropdownMenuItem>
+                )}
+                {row.status !== 'active' && row.status !== 'deleted' && (
                   <DropdownMenuItem onClick={() => ask(row, 'approve')}>
                     <CheckCircle2 className="mr-2 h-4 w-4 text-success" aria-hidden /> Approve
                   </DropdownMenuItem>
@@ -145,13 +152,18 @@ export function VendorsPage() {
                     <PauseCircle className="mr-2 h-4 w-4 text-warning" aria-hidden /> Suspend
                   </DropdownMenuItem>
                 )}
-                {row.status !== 'rejected' && (
+                {row.status !== 'rejected' && row.status !== 'deleted' && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => ask(row, 'reject')}>
                       <XCircle className="mr-2 h-4 w-4" aria-hidden /> Reject
                     </DropdownMenuItem>
                   </>
+                )}
+                {row.status !== 'deleted' && (
+                  <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => ask(row, 'delete')}>
+                    <Trash2 className="mr-2 h-4 w-4" aria-hidden /> Delete
+                  </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -168,7 +180,7 @@ export function VendorsPage() {
   return (
     <PageWrapper>
       <PageHeader title="Vendors" description="Manage onboarding, business relationships and marketplace sellers." />
-      <ReadOnlyNotice permission="vendors:edit">You can view vendors and message them. Approvals, suspensions and branch decisions need an administrator.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="vendors:approve">You can view vendors and message them. Approvals, suspensions and branch decisions need an administrator.</ReadOnlyNotice>
 
       {incomplete > 0 && status !== 'incomplete' && (
         <Notice

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from services.auth.models import User
     from services.categories.models import Category
 
-VendorStatus = str  # "pending" | "active" | "suspended" | "rejected"
+VendorStatus = str  # "pending" | "active" | "suspended" | "rejected" | "deleted"
 
 
 class DeliveryZone(BaseModel):
@@ -40,6 +40,8 @@ class Vendor(BaseModel):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    # Set when an admin deletes the vendor (status "deleted"). Nothing is removed; a Super Admin can restore.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The vendor's own on/off switch (separate from admin approval in `status`). A closed store
     # stays visible to customers but cannot take new orders.
     is_open: Mapped[bool] = mapped_column(

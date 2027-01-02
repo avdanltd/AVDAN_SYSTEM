@@ -77,6 +77,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly string[]> = {
     "vendors:approve",
     "vendors:bank",
     "vendors:edit",
+    "vendors:restore",
     "vendors:sensitive",
     "vendors:view"
   ],
@@ -215,6 +216,7 @@ export const ALL_PERMISSIONS: readonly string[] = [
   "vendors:approve",
   "vendors:bank",
   "vendors:edit",
+  "vendors:restore",
   "vendors:sensitive",
   "vendors:view"
 ]

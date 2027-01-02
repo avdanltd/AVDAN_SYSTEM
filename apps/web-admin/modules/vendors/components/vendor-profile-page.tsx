@@ -33,7 +33,8 @@ const contactLink = 'inline-flex min-h-11 items-center text-info hover:underline
  * the conversation with them. Approve / suspend / reject live here too.
  */
 export function VendorProfilePage({ vendorId }: { vendorId: string }) {
-  const isAdmin = useCan('vendors:edit')
+  const isAdmin = useCan('vendors:approve')
+  const canRestore = useCan('vendors:restore')
   const { data: v, isLoading, error, refetch } = useVendorProfile(vendorId)
   const [action, setAction] = useState<VendorStatusAction | null>(null)
 
@@ -92,7 +93,12 @@ export function VendorProfilePage({ vendorId }: { vendorId: string }) {
         actions={
           isAdmin && (
             <>
-              {v.status !== 'active' && (
+              {v.status === 'deleted' && canRestore && (
+                <Button className="min-h-11" onClick={() => setAction('restore')}>
+                  Restore
+                </Button>
+              )}
+              {v.status !== 'active' && v.status !== 'deleted' && (
                 <Button className="min-h-11" onClick={() => setAction('approve')}>
                   <CheckCircle2 className="mr-2 h-4 w-4" aria-hidden /> Approve
                 </Button>
@@ -102,16 +108,21 @@ export function VendorProfilePage({ vendorId }: { vendorId: string }) {
                   Suspend
                 </Button>
               )}
-              {v.status !== 'rejected' && (
+              {v.status !== 'rejected' && v.status !== 'deleted' && (
                 <Button variant="outline" className="min-h-11" onClick={() => setAction('reject')}>
                   Reject
+                </Button>
+              )}
+              {v.status !== 'deleted' && (
+                <Button variant="outline" className="min-h-11 text-destructive" onClick={() => setAction('delete')}>
+                  Delete
                 </Button>
               )}
             </>
           )
         }
       />
-      <ReadOnlyNotice permission="vendors:edit">You can view this profile and message the vendor. Approvals and branch links need an administrator.</ReadOnlyNotice>
+      <ReadOnlyNotice permission="vendors:approve">You can view this profile and message the vendor. Approvals and branch links need an administrator.</ReadOnlyNotice>
 
       {v.missing.length > 0 && (
         <Notice tone="gold" icon={<AlertTriangle className="h-4 w-4" />}>
