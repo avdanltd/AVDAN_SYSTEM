@@ -50,6 +50,7 @@ const USER_STATUS_MAP: Record<string, StatusConfig> = {
   pending:   { label: 'Pending',   variant: 'secondary' },
   invited:   { label: 'Invited',   variant: 'outline' },
   suspended: { label: 'Suspended', variant: 'destructive' },
+  deleted:   { label: 'Deleted',   variant: 'destructive' },
   banned:    { label: 'Banned',    variant: 'destructive' },
 }
 

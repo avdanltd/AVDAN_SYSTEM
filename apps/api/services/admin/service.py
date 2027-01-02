@@ -8,7 +8,7 @@ from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from core.exceptions import AppError, NotFoundException, ValidationException
+from core.exceptions import AppError, ConflictException, NotFoundException, ValidationException
 from core.permissions import STAFF_ROLES
 from services.analytics.audit import record_audit
 from services.analytics.service import lagos_midnight_now
@@ -234,7 +234,8 @@ class AdminService:
             .where(self._incomplete_vendor_condition())
         )).scalar_one()
         return {
-            "all": sum(by_status.values()),
+            "all": sum(n for s, n in by_status.items() if s != "deleted"),
+            "deleted": by_status.get("deleted", 0),
             "pending": by_status.get("pending", 0), "active": by_status.get("active", 0),
             "suspended": by_status.get("suspended", 0), "rejected": by_status.get("rejected", 0),
             "incomplete": incomplete,
@@ -250,9 +251,10 @@ class AdminService:
         query = select(Vendor).join(User, User.id == Vendor.user_id)
         count_query = select(func.count()).select_from(Vendor).join(User, User.id == Vendor.user_id)
 
-        if status:
-            query = query.where(Vendor.status == status)
-            count_query = count_query.where(Vendor.status == status)
+        # Deleted vendors only show when asked for by name.
+        hide = Vendor.status == status if status else Vendor.status != "deleted"
+        query = query.where(hide)
+        count_query = count_query.where(hide)
         if incomplete:
             query = query.where(self._incomplete_vendor_condition())
             count_query = count_query.where(self._incomplete_vendor_condition())
@@ -371,9 +373,71 @@ class AdminService:
         if not vendor:
             raise NotFoundException("Vendor not found")
 
+        if vendor.status == "deleted":
+            raise ConflictException("This vendor is deleted. A Super Admin has to restore it first.")
         before = vendor.status
         vendor.status = new_status
         return vendor, before
+
+    async def vendor_delete_blockers(self, vendor: Vendor) -> list[str]:
+        """Why a vendor can't be deleted yet: orders still moving, money held in escrow, a payout
+        waiting, or earnings not yet withdrawn. Empty when it is safe."""
+        from services.orders.state_machine import OrderStatus
+        from services.payment.models import EscrowStatus, EscrowTransaction
+        from services.wallet.models import PayoutRequest, PayoutStatus, WalletEntry, WalletOwner
+
+        done = [OrderStatus.PENDING, OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.VENDOR_REJECTED,
+                OrderStatus.REFUND_INITIATED, OrderStatus.DISPUTE_RESOLVED, OrderStatus.PAYMENT_RELEASED,
+                OrderStatus.FAILED_DELIVERY]
+        blockers: list[str] = []
+        open_orders = (await self.db.execute(
+            select(func.count()).select_from(Order).where(Order.vendor_id == vendor.id, Order.status.notin_(done))
+        )).scalar_one()
+        if open_orders:
+            blockers.append(f"{open_orders} order{'s' if open_orders != 1 else ''} still in progress")
+        held = (await self.db.execute(
+            select(func.coalesce(func.sum(EscrowTransaction.amount_kobo), 0))
+            .join(Order, Order.id == EscrowTransaction.order_id)
+            .where(Order.vendor_id == vendor.id,
+                   EscrowTransaction.status.in_([EscrowStatus.HELD, EscrowStatus.PAYOUT_PENDING]))
+        )).scalar_one()
+        if held:
+            blockers.append("money held in escrow")
+        waiting = (await self.db.execute(
+            select(func.count()).select_from(PayoutRequest).where(
+                PayoutRequest.owner_type == WalletOwner.VENDOR, PayoutRequest.owner_id == vendor.id,
+                PayoutRequest.status.in_([PayoutStatus.REQUESTED, PayoutStatus.PROCESSING]))
+        )).scalar_one()
+        balance = (await self.db.execute(
+            select(func.coalesce(func.sum(WalletEntry.amount_kobo), 0)).where(
+                WalletEntry.owner_type == WalletOwner.VENDOR, WalletEntry.owner_id == vendor.id)
+        )).scalar_one()
+        if waiting or balance > 0:
+            blockers.append("an unpaid payout or earnings not yet withdrawn")
+        return blockers
+
+    async def delete_vendor(self, vendor_id: str) -> tuple[Vendor, str]:
+        vendor = (await self.db.execute(select(Vendor).where(Vendor.id == uuid.UUID(vendor_id)))).scalar_one_or_none()
+        if not vendor:
+            raise NotFoundException("Vendor not found")
+        if vendor.status == "deleted":
+            raise ConflictException("This vendor is already deleted.")
+        blockers = await self.vendor_delete_blockers(vendor)
+        if blockers:
+            raise ConflictException("Can't delete this vendor yet: " + "; ".join(blockers) + ".")
+        before = vendor.status
+        vendor.status = "deleted"
+        vendor.deleted_at = datetime.now(UTC)
+        return vendor, before
+
+    async def restore_vendor(self, vendor_id: str) -> Vendor:
+        vendor = (await self.db.execute(select(Vendor).where(Vendor.id == uuid.UUID(vendor_id)))).scalar_one_or_none()
+        if not vendor or vendor.status != "deleted":
+            raise NotFoundException("Deleted vendor not found")
+        # Back as suspended, so nothing goes live again until someone approves it on purpose.
+        vendor.status = "suspended"
+        vendor.deleted_at = None
+        return vendor
 
     # ── Product approval ──────────────────────────────────────────────────────
 

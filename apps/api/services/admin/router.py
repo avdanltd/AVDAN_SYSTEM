@@ -1,3 +1,4 @@
+import uuid
 from datetime import date, datetime
 from typing import Literal
 
@@ -56,6 +57,7 @@ from services.analytics.schemas import (
     UpdateConfigRequest,
     VendorAnalyticsResponse,
 )
+from services.auth.models import User
 from services.auth.schemas import (
     AdminCreateUserRequest,
     PaginatedUsersResponse,
@@ -84,6 +86,7 @@ from services.vendor.schemas import (
     PostVendorMessageRequest,
     UpdateVendorStatusRequest,
     VendorMessageResponse,
+    VendorReasonRequest,
 )
 
 router = APIRouter()
@@ -516,7 +519,51 @@ async def update_vendor_status(
 ) -> AdminVendorResponse:
     svc = AdminService(db)
     vendor, before = await svc.update_vendor_status(vendor_id, data.status)
-    record_audit(db, current_user.user_id, "vendor.status", "vendor", vendor_id, {"status": before}, {"status": vendor.status})
+    record_audit(db, current_user.user_id, "vendor.status", "vendor", vendor_id, {"status": before}, {"status": vendor.status},
+                 reason=data.reason, target_label=vendor.name)
+    await _tell_super_admins(db, current_user, vendor, {"active": "approved", "suspended": "suspended", "rejected": "rejected"}[data.status], data.reason)
+    return _admin_vendor_response(vendor)
+
+
+async def _tell_super_admins(db: AsyncSession, actor: CurrentUser, vendor: object, did: str, reason: str) -> None:
+    """Every vendor approval, suspension, rejection, deletion or restore is flagged to the Super Admins."""
+    from services.notification.staff import notify_roles
+
+    name = getattr(vendor, "name", "A vendor")
+    who = (await db.get(User, uuid.UUID(actor.user_id)))
+    await notify_roles(
+        db, ["super_admin"], "vendor_status", f"{name} was {did}",
+        f"{who.name if who else 'A staff member'} {did} {name}. Reason: {reason}",
+        data={"vendor_id": str(getattr(vendor, "id", ""))}, exclude_user_id=actor.user_id,
+    )
+
+
+@router.delete("/vendors/{vendor_id}", response_model=AdminVendorResponse)
+async def delete_vendor(
+    vendor_id: str,
+    data: VendorReasonRequest,
+    current_user: CurrentUser = Depends(require_permission("vendors:approve")),
+    db: AsyncSession = Depends(get_db),
+) -> AdminVendorResponse:
+    """Soft delete: the vendor and everything they did stays on record, and a Super Admin can
+    restore them. Blocked while they have orders in progress, money in escrow or an unpaid payout."""
+    vendor, before = await AdminService(db).delete_vendor(vendor_id)
+    record_audit(db, current_user.user_id, "vendor.delete", "vendor", vendor_id, {"status": before}, {"status": "deleted"},
+                 reason=data.reason, target_label=vendor.name)
+    await _tell_super_admins(db, current_user, vendor, "deleted", data.reason)
+    return _admin_vendor_response(vendor)
+
+
+@router.post("/vendors/{vendor_id}/restore", response_model=AdminVendorResponse)
+async def restore_vendor(
+    vendor_id: str,
+    data: VendorReasonRequest,
+    current_user: CurrentUser = Depends(require_permission("vendors:restore")),
+    db: AsyncSession = Depends(get_db),
+) -> AdminVendorResponse:
+    vendor = await AdminService(db).restore_vendor(vendor_id)
+    record_audit(db, current_user.user_id, "vendor.restore", "vendor", vendor_id, {"status": "deleted"}, {"status": "suspended"},
+                 reason=data.reason, target_label=vendor.name)
     return _admin_vendor_response(vendor)
 
 

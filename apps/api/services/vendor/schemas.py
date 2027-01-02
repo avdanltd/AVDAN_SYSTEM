@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from core.address import StructuredAddressFields
+from core.reasons import Reason
 from core.sizes import clean_colours, clean_size, clean_size_stock, clean_variant_stock
 
 # ── Product ──────────────────────────────────────────────────────────────────
@@ -320,6 +321,12 @@ class PayoutAccountResponse(BaseModel):
 
 class UpdateVendorStatusRequest(BaseModel):
     status: Literal["active", "suspended", "rejected"]
+    reason: Reason
+
+
+class VendorReasonRequest(BaseModel):
+    """Delete or restore a vendor: the note is compulsory."""
+    reason: Reason
 
 
 class AdminVendorResponse(VendorResponse):

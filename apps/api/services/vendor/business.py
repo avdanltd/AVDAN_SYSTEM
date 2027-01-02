@@ -119,7 +119,7 @@ async def request_join(
     db: AsyncSession, vendor: Vendor, *, business_id: str | None, vendor_id: str | None,
     brand_name: str | None, note: str | None,
 ) -> BusinessLinkRequest:
-    if vendor.status in ("rejected", "suspended"):
+    if vendor.status in ("rejected", "suspended", "deleted"):
         raise ValidationException("This store can't send requests right now.")
     if vendor.business_id:
         raise ValidationException("This store is already part of a business. Leave it first to join another.")
