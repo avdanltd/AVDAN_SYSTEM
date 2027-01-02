@@ -36,6 +36,8 @@ const ORDER_STATUS_MAP: Record<OrderStatus, StatusConfig> = {
   OUT_FOR_DELIVERY:         { label: 'Out for delivery',  variant: 'default',     className: infoBadge },
   DELIVERED:                { label: 'Delivered',         variant: 'default',     className: successBadge },
   FAILED_DELIVERY:          { label: 'Failed delivery',   variant: 'destructive' },
+  RESCHEDULED:              { label: 'Rescheduled',       variant: 'secondary' },
+  RETURNED:                 { label: 'Returned',          variant: 'destructive' },
   PAYMENT_RELEASE_PENDING:  { label: 'Release pending',   variant: 'secondary' },
   PAYMENT_RELEASED:         { label: 'Payment released',  variant: 'default',     className: successBadge },
   COMPLETED:                { label: 'Completed',         variant: 'default',     className: successBadge },

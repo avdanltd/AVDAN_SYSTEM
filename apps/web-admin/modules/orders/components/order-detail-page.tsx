@@ -9,6 +9,7 @@ import {
   Button,
   FilterSelect,
   InlineError,
+  Input,
   Notice,
   ORDER_STATUS,
   OrderStatusPill,
@@ -152,6 +153,11 @@ const NO_OVERRIDE_TO = new Set([
   'REFUND_INITIATED',
 ])
 const NO_OVERRIDE_FROM = new Set(['PAYMENT_RELEASED', 'COMPLETED', 'REFUND_INITIATED'])
+// Logistics can only move a parcel along its journey (DELIVERY_STATUSES in apps/api/services/admin/router.py).
+const DELIVERY_ONLY = new Set([
+  'PICKED_UP', 'IN_TRANSIT_TO_HUB', 'ARRIVED_AT_HUB', 'AT_HUB', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY',
+  'RESCHEDULED', 'RETURNED', 'DELIVERED',
+])
 
 const ACTORS: Record<string, string> = {
   customer: 'Customer',
@@ -197,11 +203,15 @@ function Timeline({ events }: { events: AdminOrderEvent[] }) {
 export function OrderDetailPage({ orderId }: { orderId: string }) {
   const canAssignRider = useCan('dispatch:edit')
   const canOverride = useCan('orders:status', 'orders:override')
+  const canForce = useCan('orders:override')
   const canRefund = useCan('escrow:edit')
   const { data: order, isLoading, error, refetch } = useAdminOrder(orderId)
   const override = useOverrideStatus(orderId)
 
   const [newStatus, setNewStatus] = useState('')
+  const [proofKind, setProofKind] = useState<'code' | 'photo'>('code')
+  const [proof, setProof] = useState('')
+  const [reassignOpen, setReassignOpen] = useState(false)
   const [overrideOpen, setOverrideOpen] = useState(false)
   const [refundOpen, setRefundOpen] = useState(false)
   const [assignOpen, setAssignOpen] = useState(false)
@@ -248,8 +258,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const hasGains = order.platform_product_gain_kobo != null || order.platform_delivery_gain_kobo != null
   const total = order.total_kobo + order.delivery_fee_kobo
 
+  const needsProof = newStatus === 'DELIVERED' && !canForce
+
   function openOverride() {
     setNewStatus('')
+    setProof('')
     override.reset()
     setOverrideOpen(true)
   }
@@ -269,6 +282,18 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       />
       <ReadOnlyNotice permission="orders:status" />
       {error && <InlineError message="Couldn't refresh this order. Showing the last loaded details." onRetry={() => void refetch()} />}
+      {canAssignRider && order.status === 'READY_FOR_PICKUP' && order.rider_id && (
+        <Notice
+          icon={<Bike className="h-4 w-4" />}
+          action={
+            <Button variant="outline" className="min-h-11" onClick={() => setReassignOpen(true)}>
+              Give to another rider
+            </Button>
+          }
+        >
+          <strong>{order.rider_name ?? 'A rider'}</strong> is assigned and has not picked this up yet.
+        </Notice>
+      )}
       {canAssignRider && needsRider && (
         <Notice
           tone="gold"
@@ -427,12 +452,19 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           confirmLabel="Override status"
           destructive
           requireText="CONFIRM"
-          reason={{ label: 'Reason for override' }}
-          disabled={!newStatus}
+          reason={{ label: 'Note (required)', minLength: 3, maxLength: 500 }}
+          disabled={!newStatus || (needsProof && proof.trim().length < (proofKind === 'code' ? 4 : 8))}
           loading={override.isPending}
           error={override.error?.message ?? null}
           onConfirm={({ reason }) =>
-            override.mutate({ status: newStatus, reason }, { onSuccess: () => setOverrideOpen(false) })
+            override.mutate(
+              {
+                status: newStatus,
+                reason,
+                proof: needsProof ? (proofKind === 'code' ? { delivery_code: proof.trim() } : { proof_url: proof.trim() }) : undefined,
+              },
+              { onSuccess: () => setOverrideOpen(false) },
+            )
           }
         >
           <Notice tone="gold">Changing order status can affect tracking and money. Verify the records first.</Notice>
@@ -446,11 +478,38 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               options={[
                 { value: '', label: 'Select a status' },
                 ...Object.entries(ORDER_STATUS)
-                  .filter(([value]) => value !== order.status && !NO_OVERRIDE_TO.has(value))
+                  .filter(([value]) => value !== order.status && !NO_OVERRIDE_TO.has(value) && (canForce || DELIVERY_ONLY.has(value)))
                   .map(([value, meta]) => ({ value, label: meta.label })),
               ]}
             />
           </div>
+          {needsProof && (
+            <div className="space-y-1.5">
+              <p className="text-[13px] font-bold">Proof of delivery (required)</p>
+              <FilterSelect
+                label="Proof type"
+                className="w-full"
+                value={proofKind}
+                onChange={(v) => {
+                  setProofKind(v === 'photo' ? 'photo' : 'code')
+                  setProof('')
+                }}
+                options={[
+                  { value: 'code', label: 'The code the customer read out' },
+                  { value: 'photo', label: 'Link to a photo or signature' },
+                ]}
+              />
+              <Input
+                className="h-11"
+                inputMode={proofKind === 'code' ? 'numeric' : 'url'}
+                maxLength={proofKind === 'code' ? 6 : 500}
+                placeholder={proofKind === 'code' ? '4-digit delivery code' : 'https://…'}
+                value={proof}
+                onChange={(e) => setProof(e.target.value)}
+                aria-label="Proof of delivery"
+              />
+            </div>
+          )}
         </ActionDialog>
       )}
 
@@ -484,6 +543,16 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           />
         </div>
       </ResponsiveDialog>
+
+      {canAssignRider && reassignOpen && order.status === 'READY_FOR_PICKUP' && order.rider_id && (
+        <AssignRiderDialog
+          orderId={order.id}
+          totalKobo={total}
+          vendorName={order.vendor_name}
+          fromRider={order.rider_name ?? null}
+          onOpenChange={setReassignOpen}
+        />
+      )}
 
       {canAssignRider && assignOpen && needsRider && (
         <AssignRiderDialog

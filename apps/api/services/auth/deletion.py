@@ -33,7 +33,7 @@ SELF_DELETE_ROLES = {"customer", "vendor", "rider"}
 # An order is "finished" for deletion purposes in these states (or never paid, for PENDING).
 _SETTLED = {
     OrderStatus.PENDING, OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.VENDOR_REJECTED,
-    OrderStatus.REFUND_INITIATED, OrderStatus.FAILED_DELIVERY, OrderStatus.PAYMENT_RELEASED,
+    OrderStatus.REFUND_INITIATED, OrderStatus.FAILED_DELIVERY, OrderStatus.RETURNED, OrderStatus.PAYMENT_RELEASED,
     OrderStatus.DISPUTE_RESOLVED,
 }
 

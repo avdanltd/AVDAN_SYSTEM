@@ -385,6 +385,7 @@ class DispatchService:
                     OrderStatus.VENDOR_REMEDIATION,
                     OrderStatus.QA_PASSED,
                     OrderStatus.OUT_FOR_DELIVERY,
+                    OrderStatus.RESCHEDULED,
                 ]),
             )
             .options(selectinload(Order.items))
@@ -437,7 +438,8 @@ class DispatchService:
         return order
 
     async def rider_transition(
-        self, user_id: str, order_id: str, to_state: str, delivery_code: str | None = None
+        self, user_id: str, order_id: str, to_state: str, delivery_code: str | None = None,
+        metadata: dict | None = None,
     ) -> Order:
         rider = await self.get_or_create_rider(user_id)
         result = await self.db.execute(
@@ -457,7 +459,7 @@ class DispatchService:
             to_state=to_state,
             actor_id=user_id,
             actor_role="rider",
-            metadata={},
+            metadata=metadata or {},
         )
 
         # Delivery starts the escrow hold. Nothing else in the codebase moved an order out of

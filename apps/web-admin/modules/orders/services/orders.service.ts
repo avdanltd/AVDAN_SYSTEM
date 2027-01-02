@@ -14,6 +14,6 @@ export const ordersService = {
 
   getOrder: (id: string) => apiClient.get<AdminOrder>(`/admin/orders/${id}`),
 
-  overrideStatus: (id: string, status: string, reason: string) =>
-    apiClient.patch<AdminOrder>(`/admin/orders/${id}/status`, { status, reason }),
+  overrideStatus: (id: string, status: string, reason: string, proof?: { delivery_code?: string; proof_url?: string }) =>
+    apiClient.patch<AdminOrder>(`/admin/orders/${id}/status`, { status, reason, ...proof }),
 }

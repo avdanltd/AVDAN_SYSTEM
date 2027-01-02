@@ -148,8 +148,8 @@ def test_sales_rules(client) -> None:  # type: ignore[no-untyped-def]
 def test_logistics_can_move_a_parcel_but_not_cancel_it(client) -> None:  # type: ignore[no-untyped-def]
     oid = uuid.uuid4()
     for state in ("CANCELLED", "REFUND_INITIATED", "COMPLETED", "PAYMENT_RELEASED"):
-        assert _status(client, "logistics", "PATCH", f"/admin/orders/{oid}/status", json={"status": state, "reason": "x"}) == 403, state
-    assert _status(client, "logistics", "PATCH", f"/admin/orders/{oid}/status", json={"status": "OUT_FOR_DELIVERY", "reason": "x"}) != 403
+        assert _status(client, "logistics", "PATCH", f"/admin/orders/{oid}/status", json={"status": state, "reason": "Not allowed"}) == 403, state
+    assert _status(client, "logistics", "PATCH", f"/admin/orders/{oid}/status", json={"status": "OUT_FOR_DELIVERY", "reason": "Customer asked"}) != 403
     for path in ("/admin/support/conversations", "/admin/disputes", "/admin/payouts", "/admin/config", "/admin/escrow"):
         assert _status(client, "logistics", "GET", path) in (403, 404), path
     assert _status(client, "logistics", "PATCH", f"/admin/vendors/{oid}/status", json={"status": "suspended"}) == 403

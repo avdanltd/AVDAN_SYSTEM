@@ -667,13 +667,13 @@ class AdminService:
         ("in_progress", "In progress", [
             "PAID", "VENDOR_ACCEPTED", "PREPARING", "READY_FOR_PICKUP", "PICKED_UP",
             "IN_TRANSIT_TO_HUB", "ARRIVED_AT_HUB", "AT_HUB", "QA_IN_PROGRESS", "QA_PASSED",
-            "QA_FAILED", "VENDOR_REMEDIATION", "OUT_FOR_DELIVERY",
+            "QA_FAILED", "VENDOR_REMEDIATION", "OUT_FOR_DELIVERY", "RESCHEDULED",
         ]),
         ("delivered", "Delivered", ["DELIVERED"]),
         ("release_pending", "Release pending", ["PAYMENT_RELEASE_PENDING"]),
         ("completed", "Completed", ["PAYMENT_RELEASED", "COMPLETED"]),
         ("cancelled", "Cancelled / rejected", ["CANCELLED", "VENDOR_REJECTED"]),
-        ("issues", "Disputes & refunds", ["DISPUTED", "DISPUTE_RESOLVED", "REFUND_INITIATED", "FAILED_DELIVERY"]),
+        ("issues", "Disputes & refunds", ["DISPUTED", "DISPUTE_RESOLVED", "REFUND_INITIATED", "FAILED_DELIVERY", "RETURNED"]),
     ]
     # Orders that never turned into money: unpaid, cancelled before/after, or rejected by the vendor.
     _NO_VALUE = ["PENDING", "CANCELLED", "VENDOR_REJECTED"]
@@ -990,7 +990,7 @@ class AdminService:
         return user
 
     async def override_order_status(
-        self, order_id: str, new_status: str, reason: str, admin_id: str
+        self, order_id: str, new_status: str, reason: str, admin_id: str, proof: dict | None = None
     ) -> Order:
         if new_status not in {v for k, v in vars(OrderStatus).items() if k.isupper()}:
             raise ValidationException(f"Unknown order status: {new_status}")
@@ -1017,15 +1017,25 @@ class AdminService:
                 to_state=new_status,
                 actor_id=uuid.UUID(admin_id),
                 actor_role="admin",
-                event_metadata={"reason": reason, "manual_override": True},
+                event_metadata={"reason": reason, "manual_override": True, **(proof or {})},
             )
         )
         record_audit(
             self.db, admin_id, "order.status_override", "order", order.id,
             {"status": order.status}, {"status": new_status, "reason": reason}, reason=reason,
+            target_label=f"Order {str(order.id)[:8]}", reference=(proof or {}).get("proof"),
         )
         order.status = new_status
         await self.db.flush()
+        if new_status == OrderStatus.DELIVERED:
+            # Same as a rider's delivery: the hold before the money is released starts now.
+            from services.orders.service import OrderService
+
+            await OrderService(self.db).transition(
+                str(order.id), OrderStatus.PAYMENT_RELEASE_PENDING, None, "system",
+                {"trigger": "admin_delivered", "by": admin_id},
+            )
+            await self.db.flush()
         # The caller serialises the order (items, updated_at). Reload it with its items now: a
         # lazy load inside the response builder runs outside the async greenlet and crashed
         # every override with a 500, so no override ever saved.

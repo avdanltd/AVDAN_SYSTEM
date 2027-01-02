@@ -12,6 +12,7 @@ from services.dispatch.schemas import (
     AssignRiderResponse,
     AvailabilityUpdate,
     DeliverRequest,
+    FailDeliveryRequest,
     LocationUpdate,
     RiderResponse,
 )
@@ -114,12 +115,37 @@ async def update_location(
 async def assign_rider(
     order_id: str,
     data: AssignRiderRequest,
-    _current_user: CurrentUser = Depends(require_permission("dispatch:edit")),
+    current_user: CurrentUser = Depends(require_permission("dispatch:edit")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> AssignRiderResponse:
+    import uuid
+
+    from core.exceptions import ValidationException
+    from services.analytics.audit import record_audit
+    from services.dispatch.models import Rider
+    from services.orders.models import Order
+
+    order = await db.get(Order, uuid.UUID(order_id))
+    previous_id = order.rider_id if order else None
+    if previous_id and data.reassign and not data.reason:
+        raise ValidationException("Say why the delivery is being given to another rider.")
     svc = DispatchService(db, redis)
     rider = await svc.assign_rider(order_id, rider_id=data.rider_id, reassign=data.reassign)
+    if previous_id != rider.id:
+        async def who(rid: uuid.UUID | None) -> dict | None:
+            r = await db.get(Rider, rid) if rid else None
+            if not r:
+                return None
+            from services.auth.models import User
+            u = await db.get(User, r.user_id)
+            return {"rider_id": str(r.id), "name": u.name if u else None}
+
+        record_audit(
+            db, current_user.user_id, "dispatch.reassign" if previous_id else "dispatch.assign", "order", order_id,
+            {"rider": await who(previous_id)}, {"rider": await who(rider.id)},
+            reason=data.reason, target_label=f"Order {order_id[:8]}",
+        )
     return AssignRiderResponse(
         order_id=order_id,
         rider_id=str(rider.id),
@@ -372,13 +398,24 @@ async def mark_delivered(
 @router.post("/me/orders/{order_id}/fail", response_model=dict)
 async def mark_failed_delivery(
     order_id: str,
+    data: FailDeliveryRequest | None = None,
     current_user: CurrentUser = Depends(require_role("rider")),
     db: AsyncSession = Depends(get_db),
     redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> dict:
     from services.orders.state_machine import OrderStatus
     svc = DispatchService(db, redis)
-    order = await svc.rider_transition(current_user.user_id, order_id, OrderStatus.FAILED_DELIVERY)
+    reason = data.reason if data else None
+    order = await svc.rider_transition(
+        current_user.user_id, order_id, OrderStatus.FAILED_DELIVERY, metadata={"reason": reason} if reason else None
+    )
+    from services.notification.staff import notify_roles
+
+    await notify_roles(
+        db, ["super_admin", "customer_service"], "delivery_issue", "Delivery failed",
+        f"Order {order_id[:8]} could not be delivered." + (f" Reason: {reason}" if reason else " The rider gave no reason."),
+        data={"order_id": order_id},
+    )
     return {"order_id": order_id, "status": order.status}
 
 

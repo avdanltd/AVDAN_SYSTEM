@@ -94,6 +94,7 @@ router = APIRouter()
 # What Logistics may set. DELIVERED joins this list once it needs proof of delivery.
 DELIVERY_STATUSES = {
     "PICKED_UP", "IN_TRANSIT_TO_HUB", "ARRIVED_AT_HUB", "AT_HUB", "OUT_FOR_DELIVERY", "FAILED_DELIVERY",
+    "RESCHEDULED", "RETURNED", "DELIVERED",
 }
 
 
@@ -977,21 +978,50 @@ async def get_order_detail(
     )
 
 
+async def _delivery_proof(db: AsyncSession, redis: aioredis.Redis, order_id: str, data: AdminOverrideStatusRequest) -> dict:  # type: ignore[type-arg]
+    """Delivered counts only with proof: the code the customer read out, or a photo / signature."""
+    from core.exceptions import ValidationException
+    from services.dispatch.service import DispatchService
+    from services.orders.models import Order
+
+    if data.proof_url:
+        return {"proof": "photo_or_signature", "proof_url": data.proof_url}
+    order = await db.get(Order, uuid.UUID(order_id))
+    if not order or not order.delivery_code or not data.delivery_code:
+        raise ValidationException("Delivered needs proof: the customer's delivery code, or a photo or signature of the handover.")
+    await DispatchService(db, redis)._check_delivery_code(order, data.delivery_code)
+    return {"proof": "delivery_code"}
+
+
 @router.patch("/orders/{order_id}/status", response_model=OrderResponse)
 async def override_order_status(
     order_id: str,
     data: AdminOverrideStatusRequest,
     current_user: CurrentUser = Depends(require_permission("orders:status", "orders:override")),
     db: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),  # type: ignore[type-arg]
 ) -> OrderResponse:
-    if not can(current_user.role, "orders:override") and data.status not in DELIVERY_STATUSES:
+    full = can(current_user.role, "orders:override")
+    if not full and data.status not in DELIVERY_STATUSES:
         # Logistics moves a parcel along its journey; cancelling or forcing any other state is
         # for a Super Admin.
         raise ForbiddenException("Your role can only update delivery progress, not cancel or force an order")
+    proof: dict | None = None
+    if data.status == "DELIVERED" and not full:
+        proof = await _delivery_proof(db, redis, order_id, data)
     svc = AdminService(db)
     order = await svc.override_order_status(
-        order_id, data.status, data.reason, current_user.user_id
+        order_id, data.status, data.reason, current_user.user_id, proof
     )
+    if data.status in ("FAILED_DELIVERY", "RESCHEDULED", "RETURNED"):
+        from services.notification.staff import notify_roles
+
+        said = {"FAILED_DELIVERY": "failed", "RESCHEDULED": "was rescheduled", "RETURNED": "was returned"}[data.status]
+        await notify_roles(
+            db, ["super_admin", "customer_service"], "delivery_issue", f"Delivery {said}",
+            f"Order {str(order.id)[:8]} {said}. Reason: {data.reason}",
+            data={"order_id": str(order.id)}, exclude_user_id=current_user.user_id,
+        )
     return _order_resp(
         order, await _rider_info(db, [order]), await _hub_info(db, [order]), await _party_info(db, [order])
     )

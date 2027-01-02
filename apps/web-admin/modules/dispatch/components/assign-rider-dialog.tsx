@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 
-import { Button, InlineError, RecordStatusPill, ResponsiveDialog, Skeleton } from '@avdan/ui'
+import { Button, InlineError, RecordStatusPill, ResponsiveDialog, Skeleton, Textarea } from '@avdan/ui'
 import { formatKobo } from '@/lib/format'
 import { useOnlineRiders } from '@/modules/analytics/hooks/use-drilldowns'
 import { useAssignRider, useAvailableRiders } from '../hooks/use-dispatch'
@@ -11,16 +11,20 @@ interface AssignRiderDialogProps {
   orderId: string
   totalKobo: number
   vendorName?: string | null
+  /** Set when the order already has a rider: the delivery is being taken from them and a note is compulsory. */
+  fromRider?: string | null
   onOpenChange: (open: boolean) => void
 }
 
 const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
 
-export function AssignRiderDialog({ orderId, totalKobo, vendorName, onOpenChange }: AssignRiderDialogProps) {
+export function AssignRiderDialog({ orderId, totalKobo, vendorName, fromRider, onOpenChange }: AssignRiderDialogProps) {
   const { data: riders, isLoading, isError, refetch } = useAvailableRiders()
   const { data: online } = useOnlineRiders()
   const assign = useAssignRider()
   const [selected, setSelected] = useState<string | null>(null)
+  const [why, setWhy] = useState('')
+  const reassigning = fromRider !== undefined
 
   // A rider who goes offline while the dialog is open drops out of the list and the selection.
   const chosen = riders?.find((r) => r.id === selected) ?? null
@@ -32,8 +36,8 @@ export function AssignRiderDialog({ orderId, totalKobo, vendorName, onOpenChange
       onOpenChange={(open) => {
         if (!assign.isPending) onOpenChange(open)
       }}
-      title="Assign rider"
-      description="Choose an available rider for pickup."
+      title={reassigning ? 'Give to another rider' : 'Assign rider'}
+      description={reassigning ? `This takes the delivery from ${fromRider ?? 'the current rider'}. They are told not to collect it.` : 'Choose an available rider for pickup.'}
       footer={
         <>
           <Button variant="outline" className="min-h-11" onClick={() => onOpenChange(false)} disabled={assign.isPending}>
@@ -41,12 +45,12 @@ export function AssignRiderDialog({ orderId, totalKobo, vendorName, onOpenChange
           </Button>
           <Button
             className="min-h-11"
-            disabled={!chosen || assign.isPending}
+            disabled={!chosen || assign.isPending || (reassigning && why.trim().length < 3)}
             onClick={() => {
-              if (chosen) assign.mutate({ orderId, riderId: chosen.id }, { onSuccess: () => onOpenChange(false) })
+              if (chosen) assign.mutate({ orderId, riderId: chosen.id, reason: reassigning ? why.trim() : undefined }, { onSuccess: () => onOpenChange(false) })
             }}
           >
-            {assign.isPending ? 'Assigning…' : 'Assign rider'}
+            {assign.isPending ? 'Saving…' : reassigning ? 'Reassign' : 'Assign rider'}
           </Button>
         </>
       }
@@ -101,6 +105,15 @@ export function AssignRiderDialog({ orderId, totalKobo, vendorName, onOpenChange
             )
           })}
         </fieldset>
+      )}
+
+      {reassigning && (
+        <div className="mt-3 space-y-1.5">
+          <label htmlFor="reassign-why" className="block text-[13px] font-bold">
+            Why is it being reassigned? (required)
+          </label>
+          <Textarea id="reassign-why" value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} />
+        </div>
       )}
 
       {assign.error && <InlineError className="mt-3" message={assign.error.message} />}

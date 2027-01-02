@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from core.reasons import Reason
+
 
 class LocationUpdate(BaseModel):
     lat: float = Field(ge=-90, le=90)
@@ -16,6 +18,12 @@ class DeliverRequest(BaseModel):
     """The code the customer reads out at handover (see Order.delivery_code)."""
 
     code: str | None = Field(default=None, max_length=6)
+
+
+class FailDeliveryRequest(BaseModel):
+    """Why the delivery didn't happen. Optional so older rider apps keep working."""
+
+    reason: Reason | None = None
 
 
 class RiderResponse(BaseModel):
@@ -37,6 +45,7 @@ class RiderResponse(BaseModel):
 class AssignRiderRequest(BaseModel):
     rider_id: str | None = None  # if None, auto-picks nearest online rider
     reassign: bool = False  # must be set to replace a rider who is already on the order
+    reason: Reason | None = None  # compulsory when reassign replaces a rider
 
 
 class AssignRiderResponse(BaseModel):

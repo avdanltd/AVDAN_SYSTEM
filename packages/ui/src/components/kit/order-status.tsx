@@ -21,6 +21,8 @@ export const ORDER_STATUS: Record<OrderStatus, { label: string; tone: PillTone }
   OUT_FOR_DELIVERY: { label: 'Out for delivery', tone: 'blue' },
   DELIVERED: { label: 'Delivered', tone: 'green' },
   FAILED_DELIVERY: { label: 'Delivery failed', tone: 'red' },
+  RESCHEDULED: { label: 'Rescheduled', tone: 'amber' },
+  RETURNED: { label: 'Returned to vendor', tone: 'red' },
   PAYMENT_RELEASE_PENDING: { label: 'Payout pending', tone: 'amber' },
   PAYMENT_RELEASED: { label: 'Payment released', tone: 'green' },
   COMPLETED: { label: 'Completed', tone: 'green' },

@@ -31,6 +31,7 @@ _TERMINAL_STATES = {
     OrderStatus.COMPLETED,
     OrderStatus.REFUND_INITIATED,
     OrderStatus.FAILED_DELIVERY,
+    OrderStatus.RETURNED,
     OrderStatus.CANCELLED,
     OrderStatus.VENDOR_REJECTED,
 }
